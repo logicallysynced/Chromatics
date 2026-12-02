@@ -91,8 +91,8 @@
 
   <ItemGroup>
     <PackageReference Include="HidSharp" Version="2.6.4" />
-    <PackageReference Include="HueApi" Version="3.3.0" />
-    <PackageReference Include="HueApi.ColorConverters" Version="3.3.0" />
+    <PackageReference Include="HueApi" Version="3.11.0" />
+    <PackageReference Include="HueApi.ColorConverters" Version="3.11.0" />
     <PackageReference Include="HueApi.Entertainment" Version="3.3.0" />
     <PackageReference Include="System.Drawing.Common" Version="10.0.12" />
     <PackageReference Include="NAudio" Version="3.1.0" />
