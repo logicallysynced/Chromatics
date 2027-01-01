@@ -36,6 +36,14 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
+            var reader = GameController.GetGameData()?.Reader;
+            var player = reader != null && reader.CanGetActors() ? reader.GetCurrentPlayer().Entity : null;
+            Show(layer, player is null ? null : (player.HPCurrent, player.HPMax));
+        }
+
+        /// <summary>Shows the player's HP. Null leaves the bar as it is.</summary>
+        public void Show(IMappingLayer layer, (int Current, int Max)? hp)
+        {
             if (_disposed) return;
 
             HPTrackerDynamicModel model;
@@ -61,17 +69,9 @@ namespace Chromatics.Layers
                 if (!layer.Enabled) return;
             }
 
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetActors())
+            if (hp is var (currentVal, maxVal))
             {
-                var getCurrentPlayer = _memoryHandler.Reader.GetCurrentPlayer();
-                if (getCurrentPlayer.Entity == null) return;
-
-                var currentVal = getCurrentPlayer.Entity.HPCurrent;
                 var minVal = 0;
-                var maxVal = getCurrentPlayer.Entity.HPMax;
-                var valPercentage = MathHelper.CalculatePercentage(currentVal, maxVal);
 
                 var full_col = ColorHelper.ColorToRGBColor(_colorPalette.HpFull.Color);
                 var critical_col = ColorHelper.ColorToRGBColor(_colorPalette.HpCritical.Color);
@@ -79,30 +79,11 @@ namespace Chromatics.Layers
 
                 if (maxVal <= 0) maxVal = currentVal + 1;
 
-                if (model.critical_brush == null || model.critical_brush.Color != critical_col) model.critical_brush = new SolidColorBrush(critical_col);
-                if (model.full_brush == null || model.full_brush.Color != full_col) model.full_brush = new SolidColorBrush(full_col);
-
-                var criticalHpPercentage = AppSettings.GetSettings().criticalHpPercentage;
-                if (criticalHpPercentage < 0) criticalHpPercentage = 0;
-                if (criticalHpPercentage > maxVal) criticalHpPercentage = maxVal;
-
-                if (valPercentage < criticalHpPercentage)
-                {
-                    model.full_brush = model.critical_brush;
-                }
-                else
-                {
-                    model.full_brush.Color = full_col;
-                }
-
-                if (layer.allowBleed)
-                {
-                    model.empty_brush = new SolidColorBrush(Color.Transparent);
-                }
-                else
-                {
-                    model.empty_brush = new SolidColorBrush(empty_col);
-                }
+                // The keys keep these two brushes, so a new colour shows even
+                // when the number of lit keys stays the same.
+                var isCritical = MathHelper.CalculatePercentage(currentVal, maxVal) < AppSettings.GetSettings().criticalHpPercentage;
+                model.full_brush.Color = isCritical ? critical_col : full_col;
+                model.empty_brush.Color = layer.allowBleed ? Color.Transparent : empty_col;
 
                 if (model._currentMode != layer.layerModes)
                 {
@@ -113,9 +94,11 @@ namespace Chromatics.Layers
                 if (layer.layerModes == Enums.LayerModes.Interpolate)
                 {
                     var currentVal_Interpolate = LinearInterpolation.Interpolate(currentVal, minVal, maxVal, 0, countKeys);
-                    currentVal_Interpolate = Math.Max(0, Math.Min(currentVal_Interpolate, countKeys));
+                    // One key stays lit until the player is dead, or a short bar
+                    // goes dark before it can show the critical colour.
+                    currentVal_Interpolate = Math.Clamp(currentVal_Interpolate, currentVal > 0 ? Math.Min(1, countKeys) : 0, countKeys);
 
-                    if (currentVal_Interpolate != model._interpolateValue || layer.requestUpdate)
+                    if (currentVal_Interpolate != model._interpolateValue || model._localgroups.Count == 0)
                     {
                         var ledGroups = new List<EffectLedGroup>();
 
@@ -140,18 +123,8 @@ namespace Chromatics.Layers
                 else if (layer.layerModes == Enums.LayerModes.Fade)
                 {
                     var currentVal_Fader = ColorHelper.GetInterpolatedColor(currentVal, minVal, maxVal, model.empty_brush.Color, model.full_brush.Color);
-                    if (currentVal_Fader != model._faderValue || layer.requestUpdate)
+                    if (currentVal_Fader != model._faderValue || model._localgroups.Count == 0)
                     {
-                        if (valPercentage < criticalHpPercentage)
-                        {
-                            model.full_brush.Color = full_col;
-                            model.empty_brush.Color = critical_col;
-                        }
-                        else
-                        {
-                            model.empty_brush.Color = empty_col;
-                        }
-
                         var ledGroup = new EffectLedGroup(surface, ledArray)
                         {
                             ZIndex = layer.zindex,
@@ -166,14 +139,8 @@ namespace Chromatics.Layers
                 }
 
                 var lg = model._localgroups.ToArray();
-                if (_layergroups.ContainsKey(layer.layerID))
-                {
-                    _layergroups[layer.layerID] = lg;
-                }
-                else
-                {
-                    _layergroups[layer.layerID] = lg;
-                }
+                _layergroups[layer.layerID] = lg;
+                layer.requestUpdate = false;
             }
 
             foreach (var layergroup in model._localgroups)
@@ -182,7 +149,6 @@ namespace Chromatics.Layers
             }
 
             model.init = true;
-            layer.requestUpdate = false;
         }
 
         private void DetachAndClearGroups(List<EffectLedGroup> groups)
@@ -224,9 +190,8 @@ namespace Chromatics.Layers
         private class HPTrackerDynamicModel
         {
             public List<EffectLedGroup> _localgroups { get; set; } = new List<EffectLedGroup>();
-            public SolidColorBrush critical_brush { get; set; }
-            public SolidColorBrush empty_brush { get; set; }
-            public SolidColorBrush full_brush { get; set; }
+            public SolidColorBrush empty_brush { get; } = new(Color.Transparent);
+            public SolidColorBrush full_brush { get; } = new(Color.Transparent);
             public LayerModes _currentMode { get; set; }
             public int _interpolateValue { get; set; }
             public Color _faderValue { get; set; }

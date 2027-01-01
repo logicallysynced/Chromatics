@@ -122,6 +122,58 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
         Assert.All(Shown(), c => Assert.Equal(Hex(_palette.TargetCastbarEmpty), c));
     }
 
+    [Theory]
+    [InlineData(100, 4, false)]
+    [InlineData(74, 2, false)]
+    [InlineData(22, 1, false)]
+    [InlineData(20, 1, false)]
+    [InlineData(19, 1, true)]
+    [InlineData(1, 1, true)]
+    [InlineData(0, 0, true)]
+    public void HpBar_ShowsTheWarningUntilThePlayerIsDead(int hp, int lit, bool isCritical)
+    {
+        HPTrackerProcessor.Instance.Show(_layer, (hp * 1000, 100_000));
+        var colour = Hex(isCritical ? _palette.HpCritical : _palette.HpFull);
+        Assert.Equal(Enumerable.Range(0, 4).Select(i => i < lit ? colour : Hex(_palette.HpEmpty)), Shown());
+    }
+
+    // The number of lit keys is the same before and after.
+    [Fact]
+    public void HpBar_ChangesColourWithoutLosingAKey()
+    {
+        var hp = HPTrackerProcessor.Instance;
+        hp.Show(_layer, (30, 100));
+        Assert.Equal(Hex(_palette.HpFull), Shown()[0]);
+        hp.Show(_layer, (10, 100));
+        Assert.Equal(Hex(_palette.HpCritical), Shown()[0]);
+        hp.Show(_layer, (30, 100));
+        Assert.Equal(Hex(_palette.HpFull), Shown()[0]);
+    }
+
+    [Theory]
+    [InlineData(LayerModes.Interpolate)]
+    [InlineData(LayerModes.Fade)]
+    public void HpBar_IsPaintedAgainAfterAChange(LayerModes mode)
+    {
+        _layer.layerModes = mode;
+        HPTrackerProcessor.Instance.Show(_layer, (100, 100));
+        _layer.requestUpdate = true;
+        HPTrackerProcessor.Instance.Show(_layer, null);
+        HPTrackerProcessor.Instance.Show(_layer, (100, 100));
+        Assert.All(Shown(), c => Assert.Equal(Hex(_palette.HpFull), c));
+    }
+
+    [Fact]
+    public void HpBar_IsPaintedAgainInEveryMode()
+    {
+        foreach (var mode in new[] { LayerModes.Interpolate, LayerModes.Fade, LayerModes.Interpolate, LayerModes.Fade })
+        {
+            _layer.layerModes = mode;
+            HPTrackerProcessor.Instance.Show(_layer, (100, 100));
+            Assert.All(Shown(), c => Assert.Equal(Hex(_palette.HpFull), c));
+        }
+    }
+
     public static TheoryData<char, LayerModes> Gauges() => new MatrixTheoryData<char, LayerModes>(['A', 'B', 'C'], [LayerModes.Interpolate, LayerModes.Fade]);
 
     private void ShowGauge(char gauge, Actor.Job? job, JobGaugeResponse? value)

@@ -905,6 +905,15 @@ namespace Chromatics.Helpers
                 changed = true;
             }
 
+            // Up to 4.5.39 the M11 colours carried the names of the M10 ones.
+            ColorMapping[] m11 = [palette.RaidEffectM11Base, palette.RaidEffectM11KeyHighlight, palette.RaidEffectM11KeyHighlight1,
+                palette.RaidEffectM11KeyHighlight2, palette.RaidEffectM11KeyHighlight3, palette.RaidEffectM11KeyHighlight4];
+            foreach (var mapping in m11.Where(m => m?.Name?.StartsWith("Arcadion M10 ", StringComparison.Ordinal) == true))
+            {
+                mapping.Name = mapping.Name.Replace("Arcadion M10 ", "Arcadion M11 ");
+                changed = true;
+            }
+
             return changed;
         }
 

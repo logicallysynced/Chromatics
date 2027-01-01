@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.39
+## 4.5.40
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -47,6 +47,8 @@ All notable changes to Chromatics are documented here.
 - Fixed Keybinds layers on two keyboards turning each other off.
 - Fixed Sprint, Teleport and other commands in the Keybinds layer all showing the same colour instead of their own from the Palette tab.
 - Fixed keys staying lit in the Keybinds layer after you let go of Ctrl, Alt or Shift.
+- Fixed the HP Tracker layer going dark at low HP instead of showing the critical colour.
+- Fixed the Arcadion M11 colours in the Palette tab being labelled "Arcadion M10".
 - Fixed the Target Castbar layer freezing when you no longer have a target.
 - Fixed Job Gauge layers going dark after you changed them in Fade mode, and keeping the old gauge after you switched to a job without one.
 - Fixed deleted layers staying lit on your devices.

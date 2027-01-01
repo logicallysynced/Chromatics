@@ -11,7 +11,7 @@ Checks on what the layer processors show and when. Parent: [Tests](../AGENTS.md)
 - `DeletedLayerTests.cs`: a deleted layer leaves the device.
 - `EffectCatalogTests.cs`: every effect equals its text in `EffectCatalog.txt`, and runs on any size of device.
 - `KeybindColorTests.cs`: the colour of a hotbar action.
-- `LayersOnADeviceTests.cs`: key layers, the duty finder bell and raid effects on a device in the app's own surface.
+- `LayersOnADeviceTests.cs`: key layers, the HP bar, the duty finder bell and raid effects on a device in the app's own surface.
 - `RaidDirectorTests.cs`: when raid effects start, stop and change with the music.
 - `RaidOverlaysTests.cs`: raid effects keep running, stay under dynamic layers, hide the background and come back with a device.
 

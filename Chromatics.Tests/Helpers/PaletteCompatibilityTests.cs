@@ -90,6 +90,27 @@ public class PaletteCompatibilityTests
         Assert.False(Chromatics.Helpers.FileOperationsHelper.NormalizePaletteDisplayNames(palette));
     }
 
+    [Fact]
+    public void RaidColours_AreNamedAfterTheirOwnFight()
+    {
+        var palette = new PaletteColorModel();
+        var fields = typeof(PaletteColorModel).GetFields().Where(f => f.Name.StartsWith("RaidEffectM11")).ToList();
+        Assert.Equal(6, fields.Count);
+        foreach (var field in fields)
+        {
+            var mapping = (ColorMapping)field.GetValue(palette)!;
+            Assert.StartsWith("Arcadion M11 ", mapping.Name);
+            mapping.Name = mapping.Name.Replace("M11", "M10");
+        }
+        var m10 = palette.RaidEffectM10Base.Name;
+
+        Assert.True(Chromatics.Helpers.FileOperationsHelper.NormalizePaletteDisplayNames(palette));
+
+        Assert.All(fields, f => Assert.Equal(((ColorMapping)f.GetValue(new PaletteColorModel())!).Name, ((ColorMapping)f.GetValue(palette)!).Name));
+        Assert.Equal(m10, palette.RaidEffectM10Base.Name);
+        Assert.False(Chromatics.Helpers.FileOperationsHelper.NormalizePaletteDisplayNames(palette));
+    }
+
     // A genuinely old palette carries every stale name at once. All renames
     // must be corrected in a single pass - this pins against a future edit
     // that returns after the first match.
