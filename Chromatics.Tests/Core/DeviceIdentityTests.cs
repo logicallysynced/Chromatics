@@ -207,6 +207,42 @@ public class DeviceIdentityTests : IAsyncLifetime
         int Red(string port, int led) => (int)Math.Round(Device(port)!.Leds.ElementAt(led).Color.R * 255);
     }
 
+    // Devices of providers that closed their connection come back as new objects.
+    [Fact]
+    public async Task TakingDevicesBack_RestartsTheStartupAnimation()
+    {
+        await PlugAsync("Pad", "a");
+        await PlugAsync("Pad", "b");
+        var before = Device("a");
+        var host = (DeviceHost)typeof(RGBController).GetProperty("Devices", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var loaded = typeof(RGBController).GetField("_loaded", BindingFlags.Static | BindingFlags.NonPublic)!;
+        loaded.SetValue(null, true);
+        try
+        {
+            RGBController.RunStartupEffects();
+            await Wait.For(host.SetReleasedAsync(true));
+            Assert.False(RGBController.HasActiveTaggedEffect("startup"));
+
+            await Wait.For(host.SetReleasedAsync(false));
+            await Wait.UntilAsync(() => Device("a") != null && Device("b") != null);
+            Assert.NotSame(before, Device("a"));
+
+            await Wait.UntilAsync(() =>
+            {
+                RGBController.GetLiveSurfaces().Update();
+                return IsLit("a") && IsLit("b");
+            });
+        }
+        finally
+        {
+            loaded.SetValue(null, false);
+            await host.SetReleasedAsync(false);
+            RGBController.StopTaggedEffects("startup");
+        }
+
+        bool IsLit(string port) => Device(port)!.Leds.Any(led => led.Color.R + led.Color.G + led.Color.B > 0);
+    }
+
     [Fact]
     public async Task TurningEffectsBackOn_RestartsTheStartupAnimation()
     {

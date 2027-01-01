@@ -33,9 +33,8 @@ namespace Chromatics.Core
 
         /// <summary>Gives the devices to their own apps while FFXIV is not running, if the user wants that.</summary>
         public static DeviceControl Control { get; } = new(
-            () => _loaded && !GameController.IsGameConnected() && AppSettings.GetSettings().releaseDevicesWhenDisconnected,
-            released => Devices.SetReleasedAsync(released),
-            TimeSpan.FromSeconds(10));
+            () => _loaded && AppSettings.GetSettings().releaseDevicesWhenDisconnected && !GameController.IsGameConnected() && !GameController.IsGameRunning(),
+            released => Devices.SetReleasedAsync(released));
 
         private static bool _loaded;
 
@@ -385,11 +384,18 @@ namespace Chromatics.Core
 
         private static void OnDeviceRemoved(IRGBDevice device)
         {
+            List<Guid> guids;
             lock (_devicesLock)
             {
-                foreach (var guid in _devices.Where(d => ReferenceEquals(d.Value, device)).Select(d => d.Key).ToList())
-                    _devices.Remove(guid);
+                guids = _devices.Where(d => ReferenceEquals(d.Value, device)).Select(d => d.Key).ToList();
+                foreach (var guid in guids) _devices.Remove(guid);
             }
+
+            // It can come back as a new object with the same id, which would
+            // count as animated while the animation holds the old lights.
+            foreach (var guid in guids)
+                foreach (var tag in new[] { "startup", "title" })
+                    TakeTaggedEffect(tag, guid)?.Detach();
 
             lock (_activeDevicesLock) _activeDevices.Remove(device);
             surface.AlignDevices();
@@ -559,16 +565,7 @@ namespace Chromatics.Core
             {
                 // Effects just turned OFF for this device — detach its group
                 // without disturbing groups on other devices.
-                lock (_taggedEffectsLock)
-                {
-                    if (_taggedEffects.TryGetValue(tag, out var groups))
-                        groups.Remove(existing);
-                    if (_taggedEffectsByDevice.TryGetValue(tag, out var byDevice))
-                        byDevice.Remove(deviceGuid);
-                }
-                lock (_runningEffectsLock)
-                    _runningEffects.Remove(existing);
-                StopAndClear([existing]);
+                if (TakeTaggedEffect(tag, deviceGuid) is { } stopped) StopAndClear([stopped]);
             }
             else if (effectsEnabled && existing == null)
             {
@@ -577,6 +574,18 @@ namespace Chromatics.Core
                 // shared MoveGradientDecorator (if any).
                 buildIfEnabled?.Invoke();
             }
+        }
+
+        private static EffectLedGroup TakeTaggedEffect(string tag, Guid deviceGuid)
+        {
+            EffectLedGroup group;
+            lock (_taggedEffectsLock)
+            {
+                if (!_taggedEffectsByDevice.TryGetValue(tag, out var byDevice) || !byDevice.Remove(deviceGuid, out group)) return null;
+                if (_taggedEffects.TryGetValue(tag, out var groups)) groups.Remove(group);
+            }
+            lock (_runningEffectsLock) _runningEffects.Remove(group);
+            return group;
         }
 
         // Builds the startup-rainbow ledgroup for a single device. Mirrors

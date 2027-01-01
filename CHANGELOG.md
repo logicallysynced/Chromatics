@@ -2,13 +2,13 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.26
+## 4.5.27
 
-- Your layers and settings move to this version by themselves. Chromatics saves a backup in its settings folder before it changes them.
-- If Chromatics can't tell which device some saved layers belong to, it asks you once. You can change your mind with Match devices in Settings.
-- The Mappings tab shows which devices are not connected.
-- The console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
-- Devices can be unplugged and plugged back in while Chromatics runs. They keep their layers and light up again.
+- Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
+- If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selection using the new "Match devices" option in the Settings tab.
+- The Mappings tab now shows which devices are not connected.
+- The Console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
+- Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics connects by itself when you start G HUB, iCUE, the OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB stay turned on when their app isn't running.
 - Smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices are brighter when a brightness slider is below 100%. They used to be dimmed twice.

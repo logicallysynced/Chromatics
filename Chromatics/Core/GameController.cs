@@ -446,6 +446,9 @@ namespace Chromatics.Core
                 else
                 {
                     ConnectFFXIVClient();
+
+                    // The game can start or close without Chromatics ever attaching.
+                    RGBController.Control.Update();
                 }
 
                 if (cancellationToken.IsCancellationRequested || _isShuttingDown)
@@ -460,7 +463,7 @@ namespace Chromatics.Core
             }
         }
 
-        private static bool IsGameRunning()
+        public static bool IsGameRunning()
         {
             var processes = Process.GetProcessesByName("ffxiv_dx11");
             try

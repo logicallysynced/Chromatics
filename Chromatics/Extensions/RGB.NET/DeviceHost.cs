@@ -105,7 +105,7 @@ public sealed class DeviceHost
             _released = released;
             if (_slots.Values.Any(slot => slot.Provider != null))
                 Logger.WriteConsole(LoggerTypes.Devices, released
-                    ? "FFXIV isn't running, so your devices are back with their own apps."
+                    ? "Chromatics released your devices because \"Let other lighting apps control your devices while FFXIV is not running\" is turned on in Settings."
                     : "Chromatics is taking your devices back.");
             return _handover = HandOverAllAsync(_handover);
         }
