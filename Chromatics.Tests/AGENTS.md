@@ -2,10 +2,19 @@
 
 xUnit v3 on Microsoft.Testing.Platform. `global.json` turns that runner on.
 
+Parent: [repo guide](../AGENTS.md).
+
+**Belongs here:** automated tests for the app, and checks on its locale files and guides.
+**Does not belong here:** app code, which goes in [Chromatics](../Chromatics/AGENTS.md); manual effect testing, which uses the [decorator harness](../Chromatics.DecoratorHarnessUI/AGENTS.md).
+
 ```
 ./test.cmd
 dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*MappingLayersTests"
 ```
+
+## Child guides
+
+[Core](Core/AGENTS.md), [Docs](Docs/AGENTS.md), [Extensions](Extensions/AGENTS.md), [Helpers](Helpers/AGENTS.md), [Localization](Localization/AGENTS.md), [Mapping](Mapping/AGENTS.md), [Models](Models/AGENTS.md), [ViewModels](ViewModels/AGENTS.md).
 
 ## Rules
 
@@ -14,7 +23,7 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 - Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time.
 - Pass `TestContext.Current.CancellationToken` to async calls that accept a token.
 - Tests must pass with no game, no RGB hardware and no internet. Use a local simulator for network devices, as `NanoleafSimulator` does.
-- Folders match the app's folders.
+- Folders mostly follow the app's folders.
 
 ## Tests that guard data
 

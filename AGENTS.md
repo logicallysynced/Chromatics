@@ -2,7 +2,7 @@
 
 Chromatics lights RGB devices from live Final Fantasy XIV game data. It is a Windows-only .NET 10 Avalonia app that reads the game through Sharlayan and drives hardware through RGB.NET.
 
-Read this file first, then the `AGENTS.md` nearest the code you are changing.
+Read this file first, then the `AGENTS.md` in the folder you are changing. Every code folder has one that says what belongs there and what each file is for. These are the main areas:
 
 | Area | Guide |
 |---|---|
@@ -34,6 +34,7 @@ Read this file first, then the `AGENTS.md` nearest the code you are changing.
 - **Changelog.** Every version bump updates `CHANGELOG.md` in the same commit. The app shows it to users, so write what changed for them, one sentence per bullet.
 - **User-visible text** needs a key in `Chromatics/locale/en.json` and every other locale file. See the localization guide.
 - **Saved files.** A change to what a `.chromatics4` file can hold needs a schema bump and a safe load path for older and newer files. See the helpers guide.
+- **Guides.** When you add, rename or remove a code file, update the file list in that folder's `AGENTS.md` in the same commit. A test checks this, along with the 80-line limit.
 - **Dependencies** must be free to ship in an open source app without a per-contributor licence key.
 - **Git.** Work on a branch and target `master` with a pull request. Ask before you push, publish or open one.
 - **Secrets and personal details** stay out of the repo, including signing certificate names.
@@ -51,7 +52,7 @@ Read this file first, then the `AGENTS.md` nearest the code you are changing.
 - The app targets `net10.0-windows10.0.19041.0` and ships as x64 only.
 - `Chromatics.csproj` references the Windows Desktop framework explicitly because NAudio stopped bringing it in. `System.Drawing` comes from there. Do not add `UseWindowsForms` or the `System.Drawing.Common` package.
 - `app.manifest` stays `asInvoker`. Reading the game needs administrator rights, and `AdminElevationHelper` asks for them at startup.
-- `Build Dependencies/RGB.NET/` holds our own builds of RGB.NET and some vendor providers. They replace the NuGet versions through `HintPath`, and a matching package reference with excluded assets stops NuGet overwriting them.
+- `Build Dependencies/RGB.NET/` holds our own builds of RGB.NET and some vendor providers. `HintPath` references pull them in. `RGB.NET.Core` also keeps a package reference with its assets excluded, because other packages would bring the NuGet copy back.
 
 ## RGB.NET v4 migration
 

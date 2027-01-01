@@ -1,17 +1,38 @@
-# Core
+# Core services
 
-- `GameController` attaches to the game, runs the loop and hands each layer to its processor.
-- `RGBController` owns the RGB.NET surface, the providers and every live device.
-- `KeyController` watches the keyboard.
-- `AppSettings`, `Logger`, `SentryService` and `CrashHandler` do what their names say.
+The long-lived services behind the app: the game connection and loop, the devices, settings, logging and crash reporting. Parent guide: [Chromatics](../AGENTS.md).
+
+**Belongs here:** app-wide lifetime services and Windows integration.
+**Does not belong here:** layer painting ([Layers](../Layers/AGENTS.md)), device providers ([Devices](../Extensions/RGB.NET/Devices/AGENTS.md)), file formats ([Helpers](../Helpers/AGENTS.md)), UI ([Views](../Views/AGENTS.md)).
+
+## Files
+
+- `AdminElevationHelper.cs`: prompts for and performs the relaunch as administrator, which reading game memory needs.
+- `AppSettings.cs`: holds the live `SettingsModel`, loads and saves it, repairs bad values and raises the keyboard layout event.
+- `CrashHandler.cs`: single path for fatal errors. Shows the feedback dialog, then kills the process. Does nothing under a debugger.
+- `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
+- `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
+- `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
+- `RGBController.cs`: owns the RGB.NET surface, providers and devices, plus the active palette, effect settings and running effect groups.
+- `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.
+- `SentryService.cs`: crash reporting and telemetry setup, consent filtering and heartbeat. Not started under a debugger.
+- `SparsePackageRegistrar.cs`: registers the sparse package that lets Dynamic Lighting run in the background.
 
 ## Devices and surface
 
 - `RGBController` and RGB.NET own every `IRGBDevice`. UI code must never dispose one.
-- Load and unload providers through `LoadDeviceProvider` and `UnloadDeviceProvider`. They handle disabled devices, duplicate names and load errors.
-- `_devices`, `_activeDevices`, the tagged effects and the running effects each have their own lock. Take it for reads as well as writes.
-- A device's GUID is a hash of its name, and saved layers point at that GUID. Changing how names are built disconnects users from their layers.
+- Load and unload providers through `LoadDeviceProvider` and `UnloadDeviceProvider`. They handle disabled devices and load errors.
+- The RGB.NET surface is not thread-safe. `Surface_Updating` and the preview callback run off the UI thread.
+- `_devices`, `_activeDevices`, the tagged effects and the running effects each have their own lock. Take it for reads too.
+- Add and remove effect groups with `AddRunningEffect`, `RemoveRunningEffect` and `RegisterLiveLayerGroup`.
+- A device's GUID is a hash of its name, and saved layers point at it. Changing how names are built disconnects users from their layers.
 - A provider's `Exception` event also fires when one device out of many fails. Only `IsCritical` means the provider failed.
+
+## Game loop
+
+- `GameLoop` runs on the thread pool. Let processor exceptions reach it, since it alone decides between retry and reconnect.
+- Change the cancellation sources and tear down the memory handler only under `_shutdownLock`.
+- `GetGameData()` returns null until the game is attached. Check it.
 
 ## Blocked assemblies
 
@@ -19,18 +40,17 @@ Windows App Control can block unsigned vendor DLLs. The failure happens when .NE
 
 ## Keyboard hook
 
-- `KeyController` uses a low-level global hook so it sees keys while the game has focus and Chromatics sits in the tray.
-- Install the hook on the UI thread. It needs a message loop.
+- The hook sees keys while the game has focus and Chromatics sits in the tray.
+- Install it on the UI thread. It needs a message loop.
 - Keep the callback in a static field. The garbage collector frees it otherwise and the hook dies.
 
-## Logging and crash reports
+## Logging, crashes and startup
 
-- `Logger.WriteConsole` shows a line in the Console tab and sends error lines to Sentry. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app.
+- `Logger.WriteConsole` sends error lines to Sentry. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app.
 - `Logger.WriteVerbose` writes to the log file only.
-- `BackgroundFaultPolicy` in Helpers decides which background errors are harmless. The crash dialog and the Sentry filter both use it, so add new cases there and add a test.
-- Sentry must respect the user's telemetry setting.
-
-## Startup
-
+- `OnConsoleLogged` fires on the caller's thread inside the logger's lock. A subscriber posts to the UI thread and returns.
+- Add harmless background errors to `BackgroundFaultPolicy` in Helpers, with a test. The crash dialog and the Sentry filter both use it.
+- Sentry follows the user's telemetry setting. A crash report the user sends from the dialog goes out regardless.
 - `VelopackApp.Build().Run()` must run on every launch, including debug. The updater depends on it.
-- The administrator prompt is skipped while a debugger is attached. Without administrator rights the app still runs but cannot read the game.
+- The administrator prompt is skipped while a debugger is attached. Without administrator rights the app cannot read the game.
+- `PackagePublisher` in `SparsePackageRegistrar` is a placeholder that publishing replaces. Commit only the placeholder.

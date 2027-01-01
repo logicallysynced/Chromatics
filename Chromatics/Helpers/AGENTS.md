@@ -1,35 +1,58 @@
 # Helpers and saved files
 
+Shared logic with no better home, including everything that reads and writes user data. Parent guide: [Chromatics](../AGENTS.md).
+
+**Belongs here:** file formats and migrations, conversions, lookup tables and small static utilities used across folders.
+**Does not belong here:** app lifetime services ([Core](../Core/AGENTS.md)), data classes ([Models](../Models/AGENTS.md)), key grids and translation ([Localization](../Localization/AGENTS.md)).
+
+## Files
+
+- `AssemblyLoadGuard.cs`: runs code that may load a blocked DLL and turns the load failure into console guidance.
+- `BackgroundFaultPolicy.cs`: decides which off-thread exceptions are harmless. Every member of an aggregate must be.
+- `ClipboardHelper.cs`: flushes the OLE clipboard so copied text survives the process exiting.
+- `ColorHelper.cs`: converts between `System.Drawing` and RGB.NET colours and interpolates in HSL. Alpha 0 becomes opaque.
+- `CustomComparers.cs`: the integer comparer that orders layers by z-index.
+- `DefaultLayoutInference.cs`: invents LEDs for keyboards and headsets that report none.
+- `DeviceHelper.cs`: derives a device GUID from its name.
+- `DictionaryConverter.cs`: Newtonsoft converter that reads enum-keyed dictionaries. It never writes.
+- `FileOperationsHelper.cs`: loads, saves, migrates, imports and exports the `.chromatics4` files.
+- `GameHelper.cs`: job categories, job palette colours and zone names.
+- `HotbarModifierParser.cs`: reads Ctrl, Alt and Shift from the game's keybind hints in each client language.
+- `LayerCopier.cs`: copies layers between devices. Replaces the target's base or effect layer.
+- `LedKeyHelper.cs`: LED id to key name tables, LED lists per device type and default keys for new layers.
+- `LogCollectionHelper.cs`: zips logs, system details and config files for a support request.
+- `LogitechLayoutFixup.cs`: gives Logitech keyboard LEDs real positions, which the provider lacks.
+- `MathHelper.cs`: interpolation, percentage and clamp.
+- `NetworkFailureHelper.cs`: recognises a network device that did not answer.
+- `SizeHelper.cs`: resizes a size while keeping its aspect ratio.
+- `SystemHelpers.cs`: reads the Windows dark mode setting.
+- `SystemMonitorHelper.cs`: reads total CPU usage.
+- `TextHelper.cs`: fills `{name}` placeholders in layer help text.
+- `UpdateService.cs`: checks and applies Velopack updates. Portable builds skip it.
+- `VersionHelper.cs`: the version string shown to users.
+
 ## Where user data lives
 
-`FileOperationsHelper` reads and writes `layers`, `palette`, `effects` and `settings` as `.chromatics4` files in `%AppData%\Chromatics`. Never save next to the exe. The updater replaces that folder.
+`FileOperationsHelper` keeps `layers`, `palette`, `effects` and `settings` as `.chromatics4` files in `%AppData%\Chromatics`. Never save next to the exe. The updater replaces that folder.
 
 These files hold hours of a user's work:
 
-- Write layer files through `WriteJsonAtomic`, so a crash mid-save leaves the old file intact.
+- Write them through `WriteJsonAtomic`, so a crash mid-save leaves the old file intact. Exports of layer files use it too.
 - Load files from every earlier version. Missing fields get defaults.
 - A newer file opened in an older build must not crash it. Reset values the build does not know.
 - Keep a backup before any one-way migration.
+- Tests call `SetConfigDirectoryOverride` so they never touch real user files.
 
 ## Layer file schema
 
-Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. The number is in three places and they must match:
+Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. Three places must match: `MappingFileV3` in `Layers/MappingLayers.cs`, and `SaveLayerMappings` and `ExportLayerMappingsToPath` here.
 
-- `MappingFileV3` in `Layers/MappingLayers.cs`
-- `SaveLayerMappings` in `FileOperationsHelper.cs`
-- `ExportLayerMappingsToPath` in `FileOperationsHelper.cs`
+Add a line to the version history above `MappingFileV3`. `SanitizeLayerTypeIndexes` in `MappingLayers` resets unknown layer types on load and import.
 
-Add a line to the version history above `MappingFileV3`. `MappingLayers.SanitizeLayerTypeIndexes` resets unknown layer types on load and import.
-
-Palette, effects and settings files have no schema number. When you rename a palette entry, add a migration and a test like `PaletteRenameMigrationTests`.
-
-## Device ids
-
-`DeviceHelper.GenerateDeviceGuid` hashes the device name with MD5 and `Encoding.Default`. Saved layers depend on that exact result, so leave both alone.
-
-`Chromatics.Helpers.DeviceHelper` and `RGB.NET.Core.DeviceHelper` share a name. Write the full name when both are in scope.
+Other files have no `schemaVersion`. The palette has `PaletteColorModel.CurrentVersion`, which triggers a re-save on load. When you rename a palette entry, add a migration and a test like `PaletteRenameMigrationTests`.
 
 ## Other traps
 
-- `LedKeyHelper` uses `FrozenDictionary`, which does not keep insertion order. Read from a normal dictionary when order matters.
-- Use `NetworkFailureHelper.IsUnreachable` to recognise a device that did not answer.
+- `GenerateDeviceGuid` uses MD5 over `Encoding.Default`. Saved layers depend on that exact result.
+- `Chromatics.Helpers.DeviceHelper` and `RGB.NET.Core.DeviceHelper` share a name. Write the full name when both are in scope.
+- `LedKeyHelper` uses `FrozenDictionary`, which does not keep insertion order. Read the plain dictionary when order matters.

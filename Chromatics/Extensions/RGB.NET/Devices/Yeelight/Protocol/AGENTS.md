@@ -1,0 +1,20 @@
+# Yeelight LAN protocol
+
+Finds lights and sends them commands over TCP. Parent guide: [Yeelight](../AGENTS.md).
+
+**Belongs here:** the command connection, Music Mode handshake and discovery.
+**Does not belong here:** throttling and repeat checks, which go in [Yeelight](../AGENTS.md).
+
+## Files
+
+- `YeelightConnection.cs`: one light's TCP channel, Music Mode reverse connection and command builders.
+- `YeelightDiscovery.cs`: sends an SSDP search and parses the replies.
+
+## Rules
+
+- Each command is one JSON object ending in CR LF.
+- Discovery uses port 1982, not the usual SSDP port, with search type `wifi_bulb`.
+- Lights answer only when the user has turned on LAN Control.
+- In Music Mode the bulb connects back to us. Commands then use that socket, with no rate cap.
+- The firmware rejects RGB 0, so black is sent as 1. Brightness stays between 1 and 100.
+- Dispose the connection to close both sockets.

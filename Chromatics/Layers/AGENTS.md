@@ -1,6 +1,32 @@
 # Layers
 
-Every tick, `GameController` walks the layers in z-order and calls `Process(layer)` on the processor for each layer's type. Processors are singletons shared by all layers of that type, so keep state per `layerID`.
+The layer model, the live layer store and the code that picks a processor for each layer. Every tick, `GameController` walks the layers in z-order and calls `Process(layer)`. Read the [app project guide](../AGENTS.md) first.
+
+**Belongs here:** the `Layer` model, saved mappings in memory, the processor base class and the factories.
+**Does not belong here:** painting code (the child folders), file reading and writing ([Helpers](../Helpers/AGENTS.md)), animations ([Decorators](../Extensions/RGB.NET/Decorators/AGENTS.md)), layer UI ([ViewModels](../ViewModels/AGENTS.md)).
+
+## Files
+
+- `LayerProcessor.cs`: processor base class and LED lookups, plus `NoneProcessor` and `EffectLayerProcessorFactory`.
+- `LayerProcessorFactory.cs`: maps base, dynamic and effect types to processors, and disposes the ones it handed out.
+- `MappingLayers.cs`: the `Layer` class, the live store, per-device settings, keyboard layout remapping, load and import.
+
+## Child guides
+
+| Folder | Holds |
+|---|---|
+| [BaseLayers](BaseLayers/AGENTS.md) | Backgrounds |
+| [DynamicLayers](DynamicLayers/AGENTS.md) | Game data on chosen keys |
+| [EffectLayers](EffectLayers/AGENTS.md) | Whole-device effects and raid effects |
+
+## Rules
+
+- Processors are singletons shared by every layer of a type. Keep state per `layerID`.
+- Processors run on the game loop thread. `surface.Updating` handlers run on the render thread, so lock state that both touch.
+- `DisposeAll` runs on the return to the title screen, and new instances replace the old ones. Ask `LayerProcessorFactory` for base and dynamic processors instead of holding one.
+- Several `Dispose` overrides clear the whole live group registry. Dispose processors only through `DisposeAll`.
+- The game loop does not skip devices with effects switched off. A processor that paints effects checks `MappingLayers.IsDeviceEffectsEnabled` itself.
+- Put processors in the `Chromatics.Layers` namespace, whatever their folder.
 
 ## Layer types are saved as numbers
 
@@ -20,20 +46,11 @@ To add a layer type:
 - Store the layer's LED groups in `RGBController.GetLiveLayerGroups()[layerID]` at the end of `Process`.
 - `layer.requestUpdate` means the type, keys or settings changed. `GameController` detaches the old groups before it calls the processor. The processor sets the flag back to false.
 - Base and effect layers also get `RemoveAllDecorators()` there. That call releases the audio capture when a user leaves Audio Visualizer.
-- Override `CleanupLayer` only for state the shared cleanup cannot see.
+- Override `CleanupLayer` only for state the shared cleanup cannot see. The game loop calls it on dynamic processors, not base or effect ones.
 - Fade-mode processors must detach and clear their old groups before adding new ones. `Contains` compares references, so a new group never matches an old one and the list grows every tick.
 
 ## Saved mappings
 
 - Background threads serialise the mappings. Replace dictionaries instead of editing them in place, as `SetDeviceKeyPosition` does.
 - Get the next id from the highest key. `LastOrDefault()` on a `ConcurrentDictionary` returns any key.
-
-## Raid effects
-
-`RaidEffectProcessor` paints its own overlay group per layer, separate from the live layer groups, so a type change does not remove it.
-
-- Add a fight as a case in `ApplyRaidEffect`. There is no other list to update.
-- Decorator effects run on the overlay at z-index 500 and cover dynamic layers.
-- Gradient effects put the decorator on the gradient, so `overlay.Decorators.Count` is 0. They use the base layer's z-index and dynamic layers stay on top.
-- The base layer's group is detached every tick while an overlay runs, because its processor attaches it again every tick.
-- `RaidEffectHighlightProcessor` covers highlight layers only. Gauges, trackers and cast bars keep showing game data.
+- `LoadMappings` can swap the layer dictionary for a new one. Call `GetLayers()` each time.
