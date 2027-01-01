@@ -24,6 +24,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Helpers](../../Chromatics
 - `PaletteCompatibilityTests.cs`: palettes from older and newer builds, unique status names and display name fixes.
 - `SizeHelperTests.cs`: resizing while keeping the aspect ratio.
 - `UpdateNotesTests.cs`: trimming release notes to one version's section.
+- `WindowsStartupTests.cs`: the startup entry and the one-time repair of the two swapped switches.
 
 ## Rules
 

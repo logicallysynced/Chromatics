@@ -124,6 +124,7 @@ namespace Chromatics
             FileOperationsHelper.MigrateLegacyChromatics3Files();
 
             AppSettings.Startup();
+            WindowsStartup.RepairSwitchesOnce(AppSettings.GetSettings());
             var appSettings = AppSettings.GetSettings();
 
             // Apply real consent / channel / language tags now that settings

@@ -30,6 +30,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `TextHelper.cs`: fills `{name}` placeholders in layer help text.
 - `UpdateService.cs`: checks and applies Velopack updates. Portable builds skip it.
 - `VersionHelper.cs`: the version string shown to users.
+- `WindowsStartup.cs`: the registry entry that starts Chromatics with Windows.
 
 ## Where user data lives
 

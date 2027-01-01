@@ -231,10 +231,29 @@ namespace Chromatics.Views
             public static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore propStore);
         }
 
+        private Task _backendStart;
+        private bool _backendStopped;
+        private bool _updateChecked;
+
         private async void OnOpened(object sender, EventArgs e)
         {
             ForceTaskbarIcon();
+            await StartBackendAsync();
 
+            if (_updateChecked || !AppSettings.GetSettings().checkupdates) return;
+            _updateChecked = true;
+            _ = CheckForUpdateAsync();
+        }
+
+        /// <summary>
+        /// Starts devices, the keyboard hook and the game connection. Runs once
+        /// however often it is called: Opened fires every time the window comes
+        /// back from the tray, and a start in the tray has no window to open.
+        /// </summary>
+        public Task StartBackendAsync() => _backendStart ??= StartBackendCoreAsync();
+
+        private async Task StartBackendCoreAsync()
+        {
             // Match Fm_MainWindow's bring-up order so backend subsystems initialize
             // exactly as they did under WinForms. Settings are already loaded by
             // Program.Main. Offload BOTH RGBController.Setup (device enumeration)
@@ -302,9 +321,18 @@ namespace Chromatics.Views
             Avalonia.Threading.Dispatcher.UIThread.Post(
                 () => (DataContext as MainWindowViewModel)?.InitializeAfterRgb(),
                 Avalonia.Threading.DispatcherPriority.Loaded);
+        }
 
-            if (AppSettings.GetSettings().checkupdates)
-                _ = CheckForUpdateAsync();
+        public void StopBackend()
+        {
+            if (_backendStopped) return;
+            _backendStopped = true;
+
+            GameController.Exit();
+            KeyController.Stop();
+            RGBController.Unload();
+
+            (DataContext as MainWindowViewModel)?.Dispose();
         }
 
         private async Task CheckForUpdateAsync()
@@ -354,11 +382,7 @@ namespace Chromatics.Views
 
         private void OnClosed(object sender, EventArgs e)
         {
-            GameController.Exit();
-            KeyController.Stop();
-            RGBController.Unload();
-
-            (DataContext as MainWindowViewModel)?.Dispose();
+            StopBackend();
 
             if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {

@@ -35,6 +35,8 @@ Parent: [app guide](../AGENTS.md). Child guides: [dialogs](Dialogs/AGENTS.md), [
 
 ## Avalonia traps
 
+- `Opened` fires every time a window is shown, including from the tray. Startup work goes in `MainWindow.StartBackendAsync`, which runs once.
+- Avalonia shows `desktop.MainWindow` when the app lifetime starts. Set it after that point to keep the window hidden.
 - A `ToggleButton` changes `IsChecked` before it runs its command. React in `partial void OnFooChanged(bool value)` instead.
 - `DispatcherPriority.Render` runs before `Loaded`, and `Background` runs after both. Use `Loaded` or lower for work that needs the first layout to finish.
 - An `ItemsControl` in a tab that has never been shown can come up empty. Set `ItemsSource` to null and back when it attaches to the visual tree.

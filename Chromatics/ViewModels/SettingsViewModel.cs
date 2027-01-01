@@ -1061,6 +1061,7 @@ namespace Chromatics.ViewModels
                 {
                     var s = AppSettings.GetSettings();
                     s.winstart = value;
+                    WindowsStartup.Set(value);
                     AppSettings.SaveSettings(s);
                 }
             }
@@ -1091,20 +1092,6 @@ namespace Chromatics.ViewModels
                 {
                     var s = AppSettings.GetSettings();
                     s.trayonstartup = value;
-
-                    try
-                    {
-                        using var runKey = Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true);
-                        if (value)
-                            runKey?.SetValue("Chromatics4", Environment.ProcessPath ?? Assembly.GetExecutingAssembly().Location);
-                        else
-                            runKey?.DeleteValue("Chromatics4", false);
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.WriteConsole(LoggerTypes.Error, $"Failed to update Windows startup registry: {ex.Message}");
-                    }
-
                     AppSettings.SaveSettings(s);
                 }
             }

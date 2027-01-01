@@ -2,8 +2,11 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.1
+## 4.5.2
 
+- Fixed the window opening when Chromatics was set to start minimised to the tray.
+- Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
+- Fixed every device being set up again each time you opened Chromatics from the tray.
 - Updated backend dependencies.
 
 ## 4.4.5

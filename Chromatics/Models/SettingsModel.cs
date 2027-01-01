@@ -19,6 +19,7 @@ namespace Chromatics.Models
         public double? ffxivExpansion { get; set; } = 6.0;
         public bool firstrun { get; set; } = true;
         public bool winstart { get; set; } = false;
+        public bool startupSwitchesRepaired { get; set; } = false;
         public bool minimizetray { get; set; } = false;
         public bool trayonstartup { get; set; } = false;
         public bool checkupdates { get; set; } = true;

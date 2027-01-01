@@ -53,7 +53,7 @@ namespace Chromatics
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
                         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
-                            d.Shutdown();
+                            ShutDown(d);
 
                         // Same rationale as OnTrayCloseClick: cooperative
                         // shutdown leaves background threads alive, which
@@ -110,11 +110,13 @@ namespace Chromatics
                     try
                     {
                         var mainWindow = new MainWindow();
-                        desktop.MainWindow = mainWindow;
                         if (settings.trayonstartup)
-                            mainWindow.Hide();
+                            StartInTray(desktop, mainWindow);
                         else
+                        {
+                            desktop.MainWindow = mainWindow;
                             mainWindow.Show();
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -140,7 +142,7 @@ namespace Chromatics
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                desktop.Shutdown();
+                ShutDown(desktop);
             }
 
             // desktop.Shutdown() ends the Avalonia message loop but leaves
@@ -162,6 +164,27 @@ namespace Chromatics
             try { Chromatics.Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
             try { Chromatics.Core.SentryService.Shutdown(); } catch { }
             try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
+        }
+
+        // Avalonia shows whatever MainWindow holds when the lifetime starts,
+        // which happens after this method returns and undoes any earlier
+        // Hide(). Posting the assignment puts it after that point.
+        private static void StartInTray(IClassicDesktopStyleApplicationLifetime desktop, MainWindow mainWindow)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                desktop.MainWindow = mainWindow;
+                await mainWindow.StartBackendAsync();
+            });
+        }
+
+        // A window that was never shown never raises Closed, so the backend
+        // needs stopping here too or the lights are not handed back.
+        private static void ShutDown(IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var mainWindow = desktop.MainWindow as MainWindow;
+            desktop.Shutdown();
+            mainWindow?.StopBackend();
         }
 
         private void ShowMainWindow()
