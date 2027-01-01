@@ -33,8 +33,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.PlayStation
             }
         }
 
-        // Call after LoadDeviceProvider(PlayStationDeviceProvider.Instance)
-        // returns. Replaces the original Chromatics provider's "No PlayStation
+        // Call after the provider has loaded. Replaces the original Chromatics provider's "No PlayStation
         // controllers detected" hint, which the upstream provider doesn't
         // emit. Per-device open failures (exclusive access, descriptor query
         // refused) come through the Trace listener already.

@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.16
+## 4.5.17
 
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
@@ -12,6 +12,10 @@ All notable changes to Chromatics are documented here.
 - Fixed the Audio Visualizer layer staying dark.
 - Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony.
 - Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
+- Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
+- Turning on OpenRGB now tells you when its server isn't running, instead of saying it has no devices.
+- Fixed smart lights coming back on after you turned their provider off while it was still connecting.
+- Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
 - Added support for FFXIV patch 7.58.
 - Updated backend dependencies.
 

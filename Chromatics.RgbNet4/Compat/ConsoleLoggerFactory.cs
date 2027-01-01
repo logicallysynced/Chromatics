@@ -1,0 +1,36 @@
+using Chromatics.Core;
+using Chromatics.Enums;
+using Microsoft.Extensions.Logging;
+
+namespace Chromatics.Extensions.RGB.NET;
+
+/// <summary>Sends RGB.NET's warnings to the console tab and its other messages to verbose.log.</summary>
+public sealed class ConsoleLoggerFactory : ILoggerFactory, ILogger
+{
+    // A failed connect and a lost session. DeviceHost reports both in plainer words.
+    private static readonly int[] _reportedByHost = [2011, 2014];
+
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public void AddProvider(ILoggerProvider provider) { }
+
+    public void Dispose() { }
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    // Debug messages repeat on every retry and would fill the log.
+    public bool IsEnabled(LogLevel logLevel) => logLevel is >= LogLevel.Information and < LogLevel.None;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (!IsEnabled(logLevel)) return;
+
+        var message = formatter(state, exception);
+        if (exception != null) message += $" {exception.Message}";
+
+        if (logLevel < LogLevel.Warning || _reportedByHost.Contains(eventId.Id))
+            Logger.WriteVerbose($"[RGB.NET] {message}");
+        else
+            Logger.WriteConsole(logLevel >= LogLevel.Error ? LoggerTypes.Error : LoggerTypes.Devices, message, forwardToSentry: false);
+    }
+}

@@ -9,8 +9,10 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 
 ## Files
 
+- `DeviceProvidersTests.cs`: the provider registry covers every setting, reports load errors and survives blocked libraries.
 - `GameControllerTests.cs`: exit and getters are safe when the game loop was never set up.
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice.
+- `ProviderSetupTests.cs`: saved settings reach each provider, and setting one up twice changes nothing.
 - `ScreenCaptureProcessorLifetimeTests.cs`: the screen capture processor is rebuilt after disposal instead of reused.
 
 ## Rules

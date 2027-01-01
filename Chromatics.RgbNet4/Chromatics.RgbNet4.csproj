@@ -37,6 +37,8 @@
     <Compile Include="..\Chromatics\Models\KeyboardKeyModel.cs" LinkBase="Shared" />
     <Compile Include="..\Chromatics\Enums\DeviceLocalizationTypes.cs" LinkBase="Shared" />
     <Compile Include="..\Chromatics\Helpers\DeviceHelper.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics\Helpers\AssemblyLoadGuard.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics\Enums\LoggerTypes.cs" LinkBase="Shared" />
     <Compile Include="..\Chromatics.Tests\Effects\EffectRecorder.cs" LinkBase="Shared\Effects" />
     <Compile Include="..\Chromatics.Tests\Effects\EffectGoldenTests.cs" LinkBase="Shared\Effects" />
     <Compile Include="..\Chromatics.Tests\Effects\EffectVariant.cs" LinkBase="Shared\Effects" />

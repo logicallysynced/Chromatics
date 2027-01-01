@@ -15,7 +15,7 @@ internal static class TestBoard
         TimeProvider = clock ?? TimeProvider.System,
     });
 
-    public static DeviceLayout OneKey() => Layout(RGBDeviceType.Keyboard, [(LedId.Keyboard_A, 0, 0)]);
+    public static DeviceLayout OneKey(RGBDeviceType type = RGBDeviceType.Keyboard) => Layout(type, [(LedId.Keyboard_A, 0, 0)]);
 
     public static (RGBSurface, IReadOnlyList<Led>) Create(
         RGBDeviceType type, IEnumerable<(LedId Id, int Row, int Column)> keys, TimeProvider? clock = null)

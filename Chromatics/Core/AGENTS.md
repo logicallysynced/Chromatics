@@ -1,6 +1,6 @@
 # Core services
 
-The long-lived services behind the app: the game connection and loop, the devices, settings, logging and crash reporting. Parent guide: [Chromatics](../AGENTS.md).
+The long-lived services behind the app: the game connection and loop, the devices, settings, logging and crash reporting. Parent guide: [Chromatics](../AGENTS.md). Child guide: [Providers](Providers/AGENTS.md).
 
 **Belongs here:** app-wide lifetime services and Windows integration.
 **Does not belong here:** layer painting ([Layers](../Layers/AGENTS.md)), device providers ([Devices](../Extensions/RGB.NET/Devices/AGENTS.md)), file formats ([Helpers](../Helpers/AGENTS.md)), UI ([Views](../Views/AGENTS.md)).
@@ -13,7 +13,7 @@ The long-lived services behind the app: the game connection and loop, the device
 - `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
 - `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
-- `RGBController.cs`: owns the RGB.NET surface, providers and devices, plus the active palette, effect settings and running effect groups.
+- `RGBController.cs`: owns the RGB.NET surface, loaded providers and devices, plus the active palette, effect settings and running effect groups.
 - `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.
 - `SentryService.cs`: crash reporting and telemetry setup, consent filtering and heartbeat. Not started under a debugger.
 - `SparsePackageRegistrar.cs`: registers the sparse package that lets Dynamic Lighting run in the background.
@@ -21,7 +21,7 @@ The long-lived services behind the app: the game connection and loop, the device
 ## Devices and surface
 
 - `RGBController` and RGB.NET own every `IRGBDevice`. UI code must never dispose one.
-- Load and unload providers through `LoadDeviceProvider` and `UnloadDeviceProvider`. They handle disabled devices and load errors.
+- Load and unload providers through [DeviceProviders](Providers/AGENTS.md). Launch, Settings and the first-run wizard all use it.
 - The RGB.NET surface is not thread-safe. `Surface_Updating` and the preview callback run off the UI thread.
 - `_devices`, `_activeDevices`, the tagged effects and the running effects each have their own lock. Take it for reads too.
 - Add and remove effect groups with `AddRunningEffect`, `RemoveRunningEffect` and `RegisterLiveLayerGroup`.

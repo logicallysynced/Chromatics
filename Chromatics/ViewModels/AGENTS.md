@@ -13,6 +13,7 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `ConsoleViewModel.cs`: takes log lines from `Logger`, including ones buffered before it existed, and trims old ones.
 - `CopyLayersDialogViewModel.cs`: source, destination and key mapping for layer copying. Unplugged devices can only be sources.
 - `DeviceToggleItem.cs`: provider tile. It flips at once and reverts if enabling returns false or throws.
+- `DeviceToggleList.cs`: builds the provider tiles and shows each provider's pairing, hint and error windows.
 - `EffectToggleItem.cs`: effect tile. Saves through a callback and translates its label and tooltip keys on each read.
 - `EffectsViewModel.cs`: builds the Effects tab tiles. The startup and title toggles also start or stop their animation.
 - `HueAdoptionDialogViewModel.cs`: lists a bridge's lights, ticking the ones already adopted.
@@ -22,7 +23,7 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `NanoleafAdoptionDialogViewModel.cs`: discovery, button-press pairing and removal, with its controller row type.
 - `PaletteMappingItem.cs`: one palette row. Setting its colour writes into the active palette.
 - `PaletteViewModel.cs`: category filter, colour editor, import, export and restore default. Some unused entries are hidden.
-- `SettingsViewModel.cs`: settings that save as soon as they change, every provider toggle, and reset.
+- `SettingsViewModel.cs`: settings that save as soon as they change, and reset.
 - `ViewModelBase.cs`: shared base class over `ObservableObject`.
 - `YeelightAdoptionDialogViewModel.cs`: merges discovered Yeelight devices with adopted ones that are offline.
 

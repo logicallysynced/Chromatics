@@ -8,7 +8,8 @@ Gives effects on RGB.NET 4.0 the behaviour they had on 3.2, plus the few classes
 ## Files
 
 - `BrightnessCorrection.cs`: dims a device. Replaces the two identical 3.2 corrections.
-- `DevicePresence.cs`: tells an unplugged device from a removed one.
+- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab and the rest to `verbose.log`.
+- `DeviceHost.cs`: turns providers on and off, prepares new devices, and reports them found, lost, returned and removed.
 - `EffectLedGroup.cs`: an LED group that takes effects and can be enumerated.
 - `GradientMotion.cs`: turns BPM into a gradient speed. Replaces both `MoveBPM` decorators.
 - `IGroupDecorator.cs`: marks an effect that paints its group's LEDs itself.
@@ -20,6 +21,8 @@ Gives effects on RGB.NET 4.0 the behaviour they had on 3.2, plus the few classes
 
 ## Rules
 
+- Add and remove providers through `DeviceHost`. RGB.NET throws on the blocking calls inside provider events.
+- `DeviceHost` events come from provider threads. Move to the UI thread before touching a view model.
 - On 3.2 the same names are aliases in [RgbNetCompat.cs](../../Chromatics/Extensions/RGB.NET/AGENTS.md). Change both together.
 - The surface needs `ClearAfterCommit` and `CompositeOverBlack` set to false. The 4.0 defaults turn LEDs black when an effect leaves them alone.
 - 4.0 has no `new Color(int, int, int)`, and the version with alpha always throws. Use `Rgb.Of`.

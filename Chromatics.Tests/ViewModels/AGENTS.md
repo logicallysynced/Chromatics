@@ -10,6 +10,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [view models](../../Chroma
 ## Files
 
 - `DeviceToggleItemTests.cs`: a provider toggle reverts when enabling or disabling fails or is refused.
+- `DeviceToggleListTests.cs`: every provider has one tile, and which tiles warn about Dynamic Lighting.
 - `MatchDevicesDialogViewModelTests.cs`: preselected, unanswered and repeated choices in the device matching window.
 
 ## Rules

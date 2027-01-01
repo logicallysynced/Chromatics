@@ -3,13 +3,13 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Chromatics.Core;
+using Chromatics.Core.Providers;
 using Chromatics.Enums;
 using Chromatics.Extensions;
 using Chromatics.Extensions.RGB.NET.Devices.Hue;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight;
 using Chromatics.Localization;
-using RGB.NET.Devices.Logitech;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -278,34 +278,19 @@ namespace Chromatics.Views.Dialogs
             // just produce zero devices), so this probe is Logitech-only.
             if (TileLogitech.IsChecked == true)
             {
-                // The provider reference has to sit inside the lambda. A vendor
-                // type named in this method's own body resolves while OnContinue
-                // is being JIT-compiled, which is before any try here exists, so
-                // App Control blocking RGB.NET.Core took the whole handler down
-                // instead of the probe (CHROMATICS-1N).
-                Exception? loadError = null;
-                bool probeRan = Helpers.AssemblyLoadGuard.TryRun("Logitech", () =>
-                {
-                    RGBController.LoadDeviceProvider(LogitechDeviceProvider.Instance, out var probeError);
-                    loadError = probeError;
-                });
+                var load = DeviceProviders.Load(DeviceProviders.Logitech);
 
-                // The guard swallowing the fault leaves loadError null, so
-                // without this the wizard would save Logitech as enabled for a
-                // provider whose library never loaded - the exact outcome this
-                // probe exists to prevent. The guard has already told the user
-                // what happened, so just untick and carry on.
-                if (!probeRan)
+                // A blocked library has already been explained in the console.
+                // Saving it as enabled would only repeat that on every launch.
+                if (load.State == ProviderLoadState.Blocked)
                 {
                     TileLogitech.IsChecked = false;
                     UpdateContinueState();
                 }
 
-                if (loadError != null
-                    && loadError.Message.Contains("Failed to initialize Logitech-SDK", StringComparison.OrdinalIgnoreCase))
+                if (DeviceProviders.IsGHubMissing(load.Error))
                 {
-                    Helpers.AssemblyLoadGuard.TryRun("Logitech",
-                        () => RGBController.UnloadDeviceProvider(LogitechDeviceProvider.Instance));
+                    _ = DeviceProviders.Unload(DeviceProviders.Logitech);
                     TileLogitech.IsChecked = false;
                     UpdateContinueState();
                     await Views.Dialogs.DialogService.ShowAsync(
@@ -375,8 +360,7 @@ namespace Chromatics.Views.Dialogs
                 // path shows on first enable.
                 try
                 {
-                    await ViewModels.SettingsViewModel.ShowDynamicLightingOverlapPopupIfNeededAsync(
-                        "Windows Dynamic Lighting (Beta)");
+                    await ViewModels.DeviceToggleList.ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
                 }
                 catch { /* advisory popup; never block first-run completion */ }
 
