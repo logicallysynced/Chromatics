@@ -98,6 +98,18 @@ Chromatics uses [Sentry](https://sentry.io/) for two independent reporting paths
 
 <br><br>
 
+### AI Use ###
+
+Chromatics was originally created in 2014, long before the emergence of modern generative AI. As FFXIV and its community have grown, maintaining the application, introducing new features and meeting the expectations of its users has become increasingly challenging as a solo developer.
+
+The introduction of agentic AI has made these challenges considerably more manageable. As the original creator, these tools have allowed me to bring more of my original vision for Chromatics to life.
+
+While Chromatics was not originally developed using AI, AI-assisted development has since been adopted to support its ongoing maintenance, improvement and feature development.
+
+Every effort is made to ensure that AI-generated code is reviewed, tested and validated before release, with the project's direction and development remaining under human oversight.
+
+<br><br>
+
 ### Disclaimer ###
 Chromatics is not in any way affiliated with Square Enix or FINAL FANTASY. All rights to their respective owners.
 
