@@ -54,6 +54,28 @@ public sealed class WindowsStartupTests : IDisposable
         Assert.NotNull(_runKey.GetValue("Chromatics4"));
     }
 
+    // A portable or debug copy can be the first to run the repair.
+    [Fact]
+    public void Repair_KeepsPointingAtACopyThatStillExists()
+    {
+        var installed = Environment.ProcessPath!;
+        _runKey.SetValue("Chromatics4", installed);
+
+        WindowsStartup.RepairSwitches(new SettingsModel(), _runKey, ExePath);
+
+        Assert.Equal($"\"{installed}\"", _runKey.GetValue("Chromatics4"));
+    }
+
+    [Fact]
+    public void Repair_ReplacesAnEntryWhoseFileIsGone()
+    {
+        _runKey.SetValue("Chromatics4", @"C:\Gone\Chromatics.exe");
+
+        WindowsStartup.RepairSwitches(new SettingsModel(), _runKey, ExePath);
+
+        Assert.Equal($"\"{ExePath}\"", _runKey.GetValue("Chromatics4"));
+    }
+
     [Fact]
     public void Repair_UserWithNeither_IsLeftAlone()
     {

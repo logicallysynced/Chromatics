@@ -3,6 +3,7 @@ using Chromatics.Enums;
 using Chromatics.Models;
 using Microsoft.Win32;
 using System;
+using System.IO;
 
 namespace Chromatics.Helpers
 {
@@ -58,10 +59,19 @@ namespace Chromatics.Helpers
 
         public static void RepairSwitches(SettingsModel settings, RegistryKey runKey, string exePath)
         {
-            settings.winstart |= runKey.GetValue(ValueName) != null;
+            var existing = runKey.GetValue(ValueName) as string;
+            settings.winstart |= existing != null;
             if (settings.winstart)
-                Set(runKey, true, exePath);
+                Set(runKey, true, InstalledPath(existing) ?? exePath);
             settings.startupSwitchesRepaired = true;
+        }
+
+        // Installed and portable copies share one settings folder and one
+        // startup entry, so whichever runs first must not take the entry over.
+        private static string InstalledPath(string entry)
+        {
+            var path = entry?.Trim().Trim('"');
+            return File.Exists(path) ? path : null;
         }
     }
 }
