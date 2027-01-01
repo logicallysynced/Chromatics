@@ -1,5 +1,6 @@
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET;
+using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
@@ -217,7 +218,7 @@ namespace Chromatics.Core.Providers
 
         public static List<QmkRawHidAdoptedDevice> FindQmkKeyboards()
         {
-            return QmkRawHidDiscovery.Discover()
+            return QmkRawHidDiscovery.Discover(UsbBus.Local)
                 .Select(c => new QmkRawHidAdoptedDevice
                 {
                     VendorId = c.Hid.VendorID,

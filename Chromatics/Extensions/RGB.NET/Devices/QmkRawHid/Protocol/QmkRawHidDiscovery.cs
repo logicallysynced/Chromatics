@@ -1,294 +1,120 @@
 using Chromatics.Core;
-using Chromatics.Helpers;
 using Chromatics.Enums;
 using HidSharp;
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 {
-    // Enumerates the host's HID devices, picks out the ones exposing the
-    // QMK Raw HID interface (usage page 0xFF60, usage 0x61), and
-    // classifies each by which protocol(s) the firmware actually
-    // implements via the handshake probe.
+    /// <summary>
+    /// Finds keyboards with the QMK Raw HID interface and asks each one which
+    /// protocol it speaks.
+    /// </summary>
     internal static class QmkRawHidDiscovery
     {
         public enum ProtocolSupport
         {
-            None,        // Discovered but neither VIA nor OpenRGB-QMK responded — skip.
-            ViaOnly,     // Tier 1: drive base hue/sat/val via VIA's RGB matrix sub-commands.
-            OpenRgbQmk,  // Tier 2: per-LED control via OpenRGB-QMK direct mode.
+            None,
+            ViaOnly,
+            OpenRgbQmk,
         }
 
-        public readonly struct Candidate
-        {
-            public readonly HidDevice Hid;
-            public readonly ProtocolSupport Protocol;
-            public readonly int LedCount;
-            public readonly byte MatrixColumns;
-            public readonly byte MatrixRows;
-            public readonly string FirmwareDeviceName;
-            public readonly bool HasKeyboardSibling;
-            public readonly int InputReportByteLength;
-            public readonly int OutputReportByteLength;
+        public sealed record Candidate(HidDevice Hid, ProtocolSupport Protocol, int LedCount, byte MatrixColumns, byte MatrixRows,
+            string FirmwareDeviceName, int InputReportByteLength, int OutputReportByteLength);
 
-            public Candidate(HidDevice hid, ProtocolSupport protocol, int ledCount, byte columns, byte rows, string firmwareDeviceName, bool hasKeyboardSibling, int inputReportByteLength, int outputReportByteLength)
+        /// <param name="wanted">Which devices to ask. Asking opens a keyboard for a moment, so leave out the ones in use.</param>
+        /// <param name="isQuiet">For searches that repeat. Leaves out what the first one already said.</param>
+        public static IReadOnlyList<Candidate> Discover(UsbBus bus, Func<HidDevice, bool> wanted = null, bool isQuiet = false)
+        {
+            IReadOnlyList<HidDevice> all;
+            try { all = bus.List(); }
+            catch (Exception ex)
             {
-                Hid = hid; Protocol = protocol; LedCount = ledCount;
-                MatrixColumns = columns; MatrixRows = rows;
-                FirmwareDeviceName = firmwareDeviceName ?? string.Empty;
-                HasKeyboardSibling = hasKeyboardSibling;
-                InputReportByteLength = inputReportByteLength;
-                OutputReportByteLength = outputReportByteLength;
+                if (!isQuiet) Logger.WriteConsole(LoggerTypes.Devices, $"[QMK] HID enumeration failed: {ex.Message}", forwardToSentry: false);
+                return [];
             }
-        }
 
-        public static IReadOnlyList<Candidate> Discover()
-        {
             var results = new List<Candidate>();
-            HidDevice[] all;
-            try { all = DeviceList.Local.GetHidDevices() as HidDevice[] ?? new List<HidDevice>(DeviceList.Local.GetHidDevices()).ToArray(); }
-            catch (Exception ex)
+            foreach (var hid in all)
             {
-                Logger.WriteConsole(LoggerTypes.Devices,
-                    $"[QMK] HID enumeration failed: {ex.Message}",
-                    forwardToSentry: false);
-                return results;
+                if (wanted != null && !wanted(hid)) continue;
+                if (!bus.TryReadCapabilities(hid, out var caps)) continue;
+                if (caps.UsagePage != QmkRawHidConstants.RawHidUsagePage || caps.Usage != QmkRawHidConstants.RawHidUsage) continue;
+
+                var name = $"{ReadName(hid.GetProductName)} ({hid.VendorID:X4}:{hid.ProductID:X4}, reports of {caps.InputReportByteLength} and {caps.OutputReportByteLength} bytes)";
+                var found = Ask(hid, caps.InputReportByteLength, caps.OutputReportByteLength, out var problem, out var isOpen);
+                if (found != null)
+                {
+                    Logger.WriteVerbose($"[QMK] {name}: {found.Protocol}, {found.LedCount} LEDs.");
+                    results.Add(found);
+                }
+                else if (!isQuiet && isOpen)
+                    Logger.WriteConsole(LoggerTypes.Devices,
+                        $"[QMK] {name} did not answer as VIA or OpenRGB-QMK: {problem} " +
+                        "If you build the firmware yourself, its RAW_EPSIZE has to be the same everywhere. Add OPT_DEFS += -DRAW_EPSIZE=64 to rules.mk.",
+                        forwardToSentry: false);
+                else if (!isQuiet)
+                    Logger.WriteConsole(LoggerTypes.Devices, $"[QMK] {name} could not be opened. {problem}", forwardToSentry: false);
             }
 
-            Logger.WriteVerbose(
-                $"[QMK] Enumerated {all.Length} HID device(s) on the USB bus; scanning for the Raw HID interface (usage page 0x{QmkRawHidConstants.RawHidUsagePage:X4}, usage 0x{QmkRawHidConstants.RawHidUsage:X2})...");
-
-            int rawHidCandidates = 0;
-            int openFailures = 0;
-            int handshakeMisses = 0;
-
-            foreach (HidDevice hid in all)
-            {
-                if (!HidCapabilities.TryRead(hid.DevicePath, out var caps)) continue;
-                if (caps.UsagePage != QmkRawHidConstants.RawHidUsagePage) continue;
-                if (caps.Usage != QmkRawHidConstants.RawHidUsage) continue;
-                rawHidCandidates++;
-
-                int inLen = caps.InputReportByteLength;
-                int outLen = caps.OutputReportByteLength;
-                Logger.WriteVerbose(
-                    $"[QMK] Candidate: VID=0x{hid.VendorID:X4} PID=0x{hid.ProductID:X4} ({SafeProductName(hid)} / {SafeManufacturer(hid)}); report sizes in={inLen}, out={outLen}");
-
-                if (!TryHandshake(hid, inLen, outLen, out var protocol, out int ledCount, out byte cols, out byte rows, out string fwName, out string failureReason))
-                {
-                    openFailures++;
-                    Logger.WriteVerbose($"[QMK]   handshake skipped — {failureReason}");
-                    continue;
-                }
-
-                if (protocol == ProtocolSupport.None)
-                {
-                    handshakeMisses++;
-                    string detail = string.IsNullOrEmpty(failureReason)
-                        ? "neither VIA nor OpenRGB-QMK responded; firmware probably doesn't have Raw HID enabled."
-                        : $"firmware enumerated the Raw HID interface but didn't reply to either VIA or OpenRGB-QMK ({failureReason}). "
-                          + $"This Raw HID interface advertises {inLen}-byte input / {outLen}-byte output reports. "
-                          + "The usual culprit on the firmware side is a RAW_EPSIZE mismatch — the USB descriptor and openrgb.c's raw_hid_send disagree on packet size, so the kernel drops every reply at the length check. "
-                          + "OpenRGB-QMK upstream convention is 64-byte reports; if you're rolling your own build, add OPT_DEFS += -DRAW_EPSIZE=64 to the keymap rules.mk so the 64 propagates into every translation unit, not just openrgb.c.";
-                    // Keep this on the Console tab — it's actionable troubleshooting
-                    // for a user whose Raw HID device enumerated but didn't respond.
-                    Logger.WriteConsole(LoggerTypes.Devices, $"[QMK]   {detail}");
-                    continue;
-                }
-
-                bool hasKeyboardSibling = HasKeyboardInterface(all, hid.VendorID, hid.ProductID);
-                Logger.WriteVerbose(
-                    $"[QMK]   handshake OK — protocol: {protocol}, LEDs: {ledCount}, matrix: {cols}x{rows}, keyboardSibling: {hasKeyboardSibling}");
-                results.Add(new Candidate(hid, protocol, ledCount, cols, rows, fwName, hasKeyboardSibling, inLen, outLen));
-            }
-
-            results.Sort((a, b) =>
-            {
-                int v = a.Hid.VendorID.CompareTo(b.Hid.VendorID);
-                if (v != 0) return v;
-                return a.Hid.ProductID.CompareTo(b.Hid.ProductID);
-            });
-
-            Logger.WriteVerbose(
-                $"[QMK] Discovery done: {all.Length} HID devices total, {rawHidCandidates} with Raw HID interface, " +
-                $"{openFailures} could not be opened, {handshakeMisses} did not respond to handshake, {results.Count} usable.");
-
-            return results;
+            return [.. results.OrderBy(c => c.Hid.VendorID).ThenBy(c => c.Hid.ProductID)];
         }
 
-        private static string SafeManufacturer(HidDevice hid)
-        { try { return hid.GetManufacturer() ?? ""; } catch { return "?"; } }
-        private static string SafeProductName(HidDevice hid)
-        { try { return hid.GetProductName() ?? ""; } catch { return "?"; } }
-
-        private const ushort GenericDesktopUsagePage = 0x01;
-        private const ushort KeyboardUsage           = 0x06;
-        private static bool HasKeyboardInterface(HidDevice[] all, int vid, int pid)
+        internal static string ReadName(Func<string> read)
         {
-            foreach (HidDevice sibling in all)
-            {
-                if (sibling.VendorID != vid || sibling.ProductID != pid) continue;
-                if (HidCapabilities.TryRead(sibling.DevicePath, out var caps))
-                {
-                    if (caps.UsagePage == GenericDesktopUsagePage && caps.Usage == KeyboardUsage)
-                        return true;
-                }
-            }
-            return false;
+            try { return read() ?? ""; }
+            catch { return ""; }
         }
 
-        // Open the candidate's HID stream and probe both protocols. VIA's
-        // id_get_protocol_version and OpenRGB-QMK's GetProtocolVersion are
-        // BOTH command 0x01 — only one raw_hid_receive() handler is compiled
-        // in at a time (OpenRGB-QMK replaces VIA's when OPENRGB_ENABLE is
-        // set), so a single 0x01 probe tells us which firmware is running.
-        // We distinguish by the OpenRGB-QMK END_OF_MESSAGE terminator (0x64)
-        // the firmware writes at the last byte of every reply — VIA never
-        // sets that byte to 0x64.
-        private static bool TryHandshake(HidDevice hid, int inputReportByteLength, int outputReportByteLength,
-            out ProtocolSupport protocol, out int ledCount, out byte cols, out byte rows, out string firmwareDeviceName, out string failureReason)
+        // Both protocols use command 1 for their version. Only OpenRGB-QMK ends
+        // the answer with an end mark.
+        private static Candidate Ask(HidDevice hid, int inputLength, int outputLength, out string problem, out bool isOpen)
         {
-            protocol = ProtocolSupport.None;
-            ledCount = 0; cols = 0; rows = 0; firmwareDeviceName = string.Empty;
-            failureReason = string.Empty;
-
-            if (outputReportByteLength <= 1 || inputReportByteLength <= 1)
-            {
-                failureReason = $"unusable report sizes (in={inputReportByteLength}, out={outputReportByteLength})";
-                return false;
-            }
-
-            HidStream stream;
+            problem = null;
+            isOpen = false;
             try
             {
-                if (!hid.TryOpen(out stream))
+                if (inputLength <= 1 || outputLength <= 1)
                 {
-                    failureReason = "could not open the Raw HID interface (likely held exclusively by another app — close VIA / Vial / OpenRGB and try again)";
-                    return false;
+                    problem = "Its report sizes cannot be used.";
+                    return null;
                 }
-            }
-            catch (Exception ex)
-            {
-                failureReason = $"open threw: {ex.Message}";
-                return false;
-            }
-
-            try
-            {
-                stream.ReadTimeout  = QmkRawHidConstants.ResponseTimeoutMs;
-                stream.WriteTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-
-                int payloadOut = outputReportByteLength - 1; // strip leading report id
-                int payloadIn  = inputReportByteLength - 1;
-
-                byte[] outBuf = new byte[outputReportByteLength];
-                byte[] inBuf  = new byte[inputReportByteLength];
-
-                // Probe 0x01 (GetProtocolVersion in both protocols). The firmware
-                // routes this to whichever handler is compiled in.
-                ClearReport(outBuf);
-                OpenRgbQmkProtocol.BuildGetProtocolVersion(new Span<byte>(outBuf, 1, payloadOut));
-                Logger.WriteVerbose(
-                    $"[QMK]   sending GetProtocolVersion probe (cmd=0x01) — {outputReportByteLength}-byte report...");
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                if (!SendAndReceive(stream, outBuf, inBuf, out int rxBytes, out string probeError))
+                if (!hid.TryOpen(out HidStream stream))
                 {
-                    sw.Stop();
-                    failureReason = $"protocol-version probe failed after {sw.ElapsedMilliseconds}ms ({probeError})";
-                    return true; // not an open failure — just a non-responsive device
+                    problem = "Another app such as VIA, Vial or OpenRGB may be using it.";
+                    return null;
                 }
-                sw.Stop();
-                Logger.WriteVerbose(
-                    $"[QMK]   received {rxBytes} bytes in {sw.ElapsedMilliseconds}ms; first 4 bytes: 0x{inBuf[0]:X2} 0x{inBuf[1]:X2} 0x{(rxBytes > 2 ? inBuf[2] : 0):X2} 0x{(rxBytes > 3 ? inBuf[3] : 0):X2}, terminator at [{inputReportByteLength - 1}]: 0x{(rxBytes >= inputReportByteLength ? inBuf[inputReportByteLength - 1] : 0):X2}");
 
-                bool openRgbTerminator = rxBytes >= inputReportByteLength
-                    && inBuf[inputReportByteLength - 1] == OpenRgbQmkProtocol.Response_EndOfMessage;
-
-                ReadOnlySpan<byte> reply = StripReportId(inBuf);
-
-                if (openRgbTerminator && OpenRgbQmkProtocol.TryParseProtocolVersion(reply) > 0)
+                isOpen = true;
+                using (stream)
                 {
-                    // Pull device info (LED count + name) while we have the stream.
-                    ClearReport(outBuf);
-                    OpenRgbQmkProtocol.BuildGetDeviceInfo(new Span<byte>(outBuf, 1, payloadOut));
-                    if (SendAndReceive(stream, outBuf, inBuf, out _, out _) &&
-                        OpenRgbQmkProtocol.TryParseDeviceInfo(StripReportId(inBuf),
-                            out byte fwLedCount, out byte matrixSize, out string fwProduct, out string _))
+                    var link = new QmkRawHidLink(stream, inputLength, outputLength);
+                    var version = link.Ask(1, OpenRgbQmkProtocol.BuildGetProtocolVersion);
+                    if (version[^1] != OpenRgbQmkProtocol.Response_EndOfMessage || OpenRgbQmkProtocol.TryParseProtocolVersion(version) == 0)
                     {
-                        ledCount = fwLedCount;
-                        firmwareDeviceName = fwProduct;
-                        // Best-effort split of matrixSize into cols/rows by
-                        // sqrt — the firmware only reports the product, not
-                        // the dimensions. Caller can override via mapping
-                        // overrides if this guess is wrong.
-                        if (matrixSize > 0)
-                        {
-                            int approx = (int)Math.Round(Math.Sqrt(matrixSize));
-                            cols = (byte)Math.Max(1, approx);
-                            rows = (byte)Math.Max(1, (matrixSize + cols - 1) / cols);
-                        }
+                        if (ViaProtocol.TryParseProtocolVersion(version) > 0)
+                            return new Candidate(hid, ProtocolSupport.ViaOnly, 1, 0, 0, "", inputLength, outputLength);
+                        problem = "Its version is missing.";
+                        return null;
                     }
-                    protocol = ProtocolSupport.OpenRgbQmk;
-                    return true;
+
+                    // Without the LED count the keys would get other ids and lose
+                    // their layers, so a keyboard that does not say is asked again later.
+                    var info = link.Ask(1, OpenRgbQmkProtocol.BuildGetDeviceInfo);
+                    OpenRgbQmkProtocol.TryParseDeviceInfo(info, out var ledCount, out var matrixSize, out var product, out _);
+
+                    // The firmware only gives columns times rows.
+                    var columns = (byte)Math.Round(Math.Sqrt(matrixSize));
+                    var rows = columns == 0 ? (byte)0 : (byte)((matrixSize + columns - 1) / columns);
+                    return new Candidate(hid, ProtocolSupport.OpenRgbQmk, ledCount, columns, rows, product, inputLength, outputLength);
                 }
-
-                // Treat any non-OpenRGB reply with a valid VIA protocol-version
-                // payload as VIA. ViaProtocol.TryParseProtocolVersion expects
-                // the reply layout VIA actually uses (echo at [0], version at
-                // [1..2]) — when the firmware is OpenRGB-QMK without the
-                // terminator (older builds), this still falls through to None.
-                ushort viaVersion = ViaProtocol.TryParseProtocolVersion(reply);
-                if (viaVersion > 0)
-                {
-                    protocol = ProtocolSupport.ViaOnly;
-                    return true;
-                }
-
-                return true;
-            }
-            finally
-            {
-                try { stream.Dispose(); } catch { /* ignore */ }
-            }
-        }
-
-        private static void ClearReport(byte[] buf) => Array.Clear(buf, 0, buf.Length);
-
-        private static bool SendAndReceive(HidStream stream, byte[] outBuf, byte[] inBuf, out int rxBytes, out string error)
-        {
-            rxBytes = 0;
-            error = string.Empty;
-            try
-            {
-                stream.Write(outBuf);
             }
             catch (Exception ex)
             {
-                error = $"write threw: {ex.Message}";
-                return false;
-            }
-            try
-            {
-                rxBytes = stream.Read(inBuf, 0, inBuf.Length);
-                return rxBytes > 0;
-            }
-            catch (TimeoutException)
-            {
-                error = $"read timed out after {QmkRawHidConstants.ResponseTimeoutMs}ms (firmware likely doesn't recognise this command)";
-                return false;
-            }
-            catch (Exception ex)
-            {
-                error = $"read threw: {ex.Message}";
-                return false;
+                problem = ex.Message;
+                return null;
             }
         }
-
-        // HidStream prepends a report-id byte to inputs on Windows; QMK Raw
-        // HID always uses report id 0 so we strip it unconditionally.
-        private static ReadOnlySpan<byte> StripReportId(byte[] inBuf) =>
-            new ReadOnlySpan<byte>(inBuf, 1, inBuf.Length - 1);
     }
 }

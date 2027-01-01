@@ -30,6 +30,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         public const byte Id_CustomGetValue       = 0x08;
         public const byte Id_CustomSave           = 0x09;
 
+        /// <summary>Replaces the command in the answer to one the firmware does not know.</summary>
+        public const byte Id_Unhandled            = 0xFF;
+
         // Channel selector (data[1]) for the RGB Matrix subsystem.
         // QMK also defines id_qmk_backlight_channel (0x00),
         // id_qmk_rgblight_channel (0x01), id_qmk_led_matrix_channel (0x02),
@@ -98,6 +101,24 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[2] = ValueId_RgbMatrixColor;
             payload[3] = hue0to255;
             payload[4] = sat0to255;
+        }
+
+        /// <summary>The answer repeats the first three bytes and puts the value behind them.</summary>
+        public static void BuildGetRgbMatrixValue(Span<byte> payload, byte valueId)
+        {
+            payload.Clear();
+            payload[0] = Id_CustomGetValue;
+            payload[1] = Channel_QmkRgbMatrix;
+            payload[2] = valueId;
+        }
+
+        public static void BuildSetRgbMatrixSpeed(Span<byte> payload, byte speed)
+        {
+            payload.Clear();
+            payload[0] = Id_CustomSetValue;
+            payload[1] = Channel_QmkRgbMatrix;
+            payload[2] = ValueId_RgbMatrixEffectSpeed;
+            payload[3] = speed;
         }
 
         // Persist the current RGB matrix settings to EEPROM so they

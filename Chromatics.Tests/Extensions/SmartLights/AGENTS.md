@@ -9,7 +9,6 @@ Parent: [extension tests guide](../AGENTS.md). Code under test: [LIFX](../../../
 
 ## Files
 
-- `SmartLightTest.cs`: base class that starts a provider, paints, and turns a light off and on.
 - `HueProviderTests.cs`: painting, restoring, a busy or missing bridge, and a bulb that lost its power.
 - `HueSimulator.cs`: a bridge with one bulb, in place of the HTTP connection.
 - `LifxProviderTests.cs`: bulbs and strips, lost packets, lost power and a light that starts late.

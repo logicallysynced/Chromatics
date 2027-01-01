@@ -5,7 +5,7 @@ using RGB.NET.Core;
 namespace Chromatics.Tests.Extensions.SmartLights;
 
 [Collection("MappingLayers")]
-public sealed class YeelightProviderTests : SmartLightTest
+public sealed class YeelightProviderTests : ProviderTest
 {
     private const string Red = "16711680";
     private const string Blue = "255";

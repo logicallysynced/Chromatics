@@ -2,7 +2,7 @@
 
 Tests for the code under `Chromatics/Extensions`.
 
-Parent: [tests guide](../AGENTS.md). Child guides: [Nanoleaf](Nanoleaf/AGENTS.md), [SmartLights](SmartLights/AGENTS.md). Code under test: [Extensions](../../Chromatics/Extensions/AGENTS.md).
+Parent: [tests guide](../AGENTS.md). Child guides: [Nanoleaf](Nanoleaf/AGENTS.md), [SmartLights](SmartLights/AGENTS.md), [Usb](Usb/AGENTS.md). Code under test: [Extensions](../../Chromatics/Extensions/AGENTS.md).
 
 **Belongs here:** screen capture and effect helper tests, and device provider tests in a folder per provider.
 **Does not belong here:** colour and other helper tests, which go in [Helpers](../Helpers/AGENTS.md). Enum extension tests sit there too.
@@ -20,6 +20,7 @@ Parent: [tests guide](../AGENTS.md). Child guides: [Nanoleaf](Nanoleaf/AGENTS.md
 - `ConsoleLoggerFactoryTests.cs`: which RGB.NET messages reach the console tab.
 - `DeviceHostTests.cs`: plugging, unplugging, disabled devices, vendor app restarts, slow and failing providers, quick toggling and closing.
 - `OwnDeviceProviderTests.cs`: what our own providers share: restoring lights, ids, replugging, retries, searching again and pausing.
+- `ProviderTest.cs`: base class that starts a provider, paints, and turns a device off and on.
 
 ## Rules
 

@@ -1,449 +1,230 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol;
-using HidSharp;
 using RGB.NET.Core;
 using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
+    /// <summary>
+    /// Sends colours to one keyboard and puts its own lighting back. Nothing is
+    /// saved on the keyboard, so unplugging it also brings its lighting back.
+    /// </summary>
     public class QmkRawHidUpdateQueue : OwnUpdateQueue
     {
-        #region Properties & Fields
-
         private readonly QmkRawHidClientDefinition _def;
-        private readonly HidStream _stream;
+        private readonly QmkRawHidLink _link;
+
+        // Every exchange with the keyboard happens inside it, so the restore
+        // cannot land in the middle of a frame.
         private readonly Lock _lock = new();
-        private readonly Dictionary<LedId, int> _ledIndexByLedId;
 
-        private byte[] _ledBytes;
+        private Lighting? _original;
+        private bool _isReady;
 
-        private ushort _lastViaHsbHash = 0xFFFF;
+        private (byte Hue, byte Sat, byte Val)? _sentColor;
 
-        private bool _openRgbDirectModeArmed;
-        private byte _openRgbDirectModeIndex;
+        // The colours the keyboard should show, and which packets it still needs.
+        private readonly byte[] _leds;
+        private readonly bool[] _unsent;
+        private readonly int _ledsPerPacket;
+        private readonly Dictionary<LedId, int> _indexes;
 
-        // Captured before we switch the firmware into OPENRGB_DIRECT so we
-        // can restore the user's prior mode/speed/HSV on shutdown. Without
-        // this, the LEDs freeze on the last frame Chromatics sent because
-        // the firmware stays in direct mode with no host driving it.
-        private bool _priorModeCaptured;
-        private byte _priorMode;
-        private byte _priorSpeed;
-        private byte _priorHue;
-        private byte _priorSat;
-        private byte _priorVal;
-
-        // Buffer size derived from the device's reported OutputReportByteLength.
-        // VIA boards typically run with RAW_EPSIZE=32 → 33-byte reports; the
-        // OpenRGB-QMK plugin bumps RAW_EPSIZE to 64 → 65-byte reports. Sending
-        // a too-short report to a 64-byte endpoint leaves the firmware waiting
-        // for the rest of the packet and times out the read.
-        private readonly int _outputReportByteLength;
-        private readonly int _inputReportByteLength;
-        private readonly int _payloadOutBytes;
-
-        // Pre-allocated output buffer for the VIA path. Only ever written on
-        // the update thread (inside _lock), so no additional synchronisation
-        // is needed.
-        private byte[] _outBuf;
-
-        #endregion
-
-        #region Constructors
-
-        public QmkRawHidUpdateQueue(DeviceUpdateLoop loop, QmkRawHidClientDefinition def, HidStream stream)
+        internal QmkRawHidUpdateQueue(DeviceUpdateLoop loop, QmkRawHidClientDefinition def, QmkRawHidLink link)
             : base(loop)
         {
             _def = def;
-            _stream = stream;
-            _outputReportByteLength = def.OutputReportByteLength > 0 ? def.OutputReportByteLength : 33;
-            _inputReportByteLength  = def.InputReportByteLength  > 0 ? def.InputReportByteLength  : 33;
-            _payloadOutBytes        = _outputReportByteLength - 1;
-            _ledIndexByLedId = new Dictionary<LedId, int>(def.Layout.Count);
-            for (int i = 0; i < def.Layout.Count; i++)
-                _ledIndexByLedId[def.Layout[i].PreferredLedId] = def.Layout[i].FirmwareIndex;
-            _outBuf = new byte[_outputReportByteLength];
+            _link = link;
+            _ledsPerPacket = Math.Max(1, OpenRgbQmkProtocol.MaxLedsPerSetLeds(link.PayloadBytes));
+            _indexes = def.Layout.ToDictionary(led => led.PreferredLedId, led => led.FirmwareIndex);
+            _leds = new byte[def.LedCount * 3];
+            _unsent = new bool[(def.LedCount + _ledsPerPacket - 1) / _ledsPerPacket];
         }
 
-        #endregion
+        /// <summary>Effect, speed and colour as the firmware stores them.</summary>
+        private readonly record struct Lighting(byte Mode, byte Speed, byte Hue, byte Sat, byte Val);
 
-        #region Methods
+        private bool IsPerKey => _def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk;
 
-        public override void BeginShutdown()
+        /// <summary>Gives the keyboard the effect it had before Chromatics.</summary>
+        public Task RestoreAsync() => Task.Run(() =>
         {
-            // Take _lock so this serializes with any in-flight Update() —
-            // otherwise the provider can call BeginShutdown,
-            // dispose the stream, and an Update mid-write will throw
-            // ObjectDisposedException at WritePayload's _stream.Write call.
             lock (_lock)
             {
-                if (_def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk && _priorModeCaptured)
+                // Turned on again before this ran, so Chromatics is painting.
+                if (!IsSilent || _original is not { } original) return;
+
+                if (IsPerKey) SetMode(original);
+                else
                 {
-                    try
-                    {
-                        byte[] outBuf = new byte[_outputReportByteLength];
-                        OpenRgbQmkProtocol.BuildSetMode(
-                            new Span<byte>(outBuf, 1, _payloadOutBytes),
-                            hue: _priorHue, sat: _priorSat, val: _priorVal,
-                            mode: _priorMode, speed: _priorSpeed, save: false);
-                        _stream?.Write(outBuf);
-                        Logger.WriteVerbose(
-                            $"[QMK] {_def.Product}: restored prior mode={_priorMode}, speed={_priorSpeed}, HSV=({_priorHue},{_priorSat},{_priorVal}) on shutdown.");
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.WriteVerbose(
-                            $"[QMK] {_def.Product}: restore-on-shutdown SET_MODE failed: {ex.Message}");
-                    }
+                    // The effect goes last. 0 turns the lighting off, and then the rest is ignored.
+                    _link.Send(payload => ViaProtocol.BuildSetRgbMatrixSpeed(payload, original.Speed));
+                    _link.Send(payload => ViaProtocol.BuildSetRgbMatrixColor(payload, original.Hue, original.Sat));
+                    _link.Send(payload => ViaProtocol.BuildSetRgbMatrixBrightness(payload, original.Val));
+                    _link.Send(payload => ViaProtocol.BuildSetRgbMatrixEffect(payload, original.Mode));
                 }
-                _priorModeCaptured = false;
-                base.BeginShutdown();
+
+                // The user can change the effect before Chromatics takes over again.
+                _original = null;
             }
-        }
+        });
 
         protected override void ResetCache()
         {
             lock (_lock)
             {
-                _ledBytes = null;
-                _lastViaHsbHash = 0xFFFF;
-                _openRgbDirectModeArmed = false;
-                _firstFrameLogged = false;
+                _isReady = false;
+                _sentColor = null;
             }
         }
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            // For OpenRGB-QMK, dirty chunks are collected inside the lock
-            // and sent outside it so that ResetCache / BeginShutdown don't
-            // block behind the 1ms inter-chunk pacing sleeps.
-            OpenRgbPendingWrite pending = default;
             lock (_lock)
             {
                 if (IsSilent) return true;
-                if (_def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk)
+
+                try
                 {
-                    pending = CollectOpenRgbQmkChunks(changed);
-                    // Fall through to send pending packets outside the lock.
-                }
-                else
-                {
-                    SendViaFrame(changed);
+                    if (!_isReady) TakeOver();
+                    if (IsPerKey) PaintKeys(changed);
+                    else PaintWhole(changed[0].Color);
                     return true;
                 }
-            }
-
-            if (pending.Packets == null) return true;
-
-            for (int i = 0; i < pending.Packets.Length; i++)
-            {
-                if (IsSilent || IsLost) return true;
-                if (i > 0) Thread.Sleep(1);
-                WritePayload(pending.Packets[i]);
-            }
-
-            if (pending.LogFirst)
-                Logger.WriteVerbose(
-                    $"[QMK] {_def.Product}: first paint frame — {pending.Packets.Length} SET_LEDS packet(s), {pending.ChunkSize} LEDs/packet, first LED RGB = ({pending.FirstR}, {pending.FirstG}, {pending.FirstB}).");
-
-            return true;
-        }
-
-        // Deferred write descriptor for the OpenRGB-QMK chunked path.
-        private struct OpenRgbPendingWrite
-        {
-            public byte[][] Packets;
-            public int ChunkSize;
-            public bool LogFirst;
-            public byte FirstR, FirstG, FirstB;
-        }
-
-        // ── VIA path (Tier 1: single representative colour) ──────────
-
-        private void SendViaFrame(ReadOnlySpan<LedUpdate<LedId>> changed)
-        {
-            Color picked = PickRepresentativeColor(changed);
-            ToHsv255(picked, out byte hue, out byte sat, out byte val);
-
-            ushort hash = (ushort)(((hue >> 1) & 0x7F) << 9
-                                | ((sat >> 3) & 0x1F) << 4
-                                |  ((val >> 4) & 0x0F));
-            if (hash == _lastViaHsbHash) return;
-            _lastViaHsbHash = hash;
-
-            byte[] outBuf = _outBuf;
-
-            ViaProtocol.BuildSetRgbMatrixEffect(new Span<byte>(outBuf, 1, _payloadOutBytes), ViaProtocol.Effect_SolidColor);
-            WritePayload(outBuf);
-
-            ViaProtocol.BuildSetRgbMatrixColor(new Span<byte>(outBuf, 1, _payloadOutBytes), hue, sat);
-            WritePayload(outBuf);
-
-            ViaProtocol.BuildSetRgbMatrixBrightness(new Span<byte>(outBuf, 1, _payloadOutBytes), val);
-            WritePayload(outBuf);
-        }
-
-        // ── OpenRGB-QMK path (Tier 2: per-LED) ───────────────────────
-
-        // Collect all dirty-chunk packets under the caller's lock. The actual
-        // I/O + inter-chunk pacing happens in Update() after the lock is
-        // released, keeping ResetCache / BeginShutdown from blocking behind
-        // the sleep loop.
-        private OpenRgbPendingWrite CollectOpenRgbQmkChunks(
-            ReadOnlySpan<LedUpdate<LedId>> changed)
-        {
-            int total = _def.LedCount;
-            if (total <= 0) return default;
-
-            if (_ledBytes == null) _ledBytes = new byte[total * 3];
-
-            // Switch the firmware to OPENRGB_DIRECT mode once per session.
-            // SET_LEDS writes to g_openrgb_direct_mode_colors[] regardless of
-            // active mode, but those colours only reach the hardware when the
-            // active rgb_matrix effect is OPENRGB_DIRECT (the custom effect
-            // appended to the enum by the firmware module).
-            if (!_openRgbDirectModeArmed)
-            {
-                ArmOpenRgbDirectMode();
-                _openRgbDirectModeArmed = true;
-            }
-
-            int chunkSize = OpenRgbQmkProtocol.MaxLedsPerSetLeds(_payloadOutBytes);
-            if (chunkSize <= 0) chunkSize = 1;
-            int chunkCount = (total + chunkSize - 1) / chunkSize;
-            Span<bool> dirty = chunkCount <= 256 ? stackalloc bool[chunkCount] : new bool[chunkCount];
-
-            foreach (var (key, color) in changed)
-            {
-                int idx = TryResolveLedIndex(key);
-                if (idx < 0 || idx >= total) continue;
-
-                ToRgb255(color, out byte r, out byte g, out byte b);
-                int off = idx * 3;
-                if (_ledBytes[off] == r && _ledBytes[off + 1] == g && _ledBytes[off + 2] == b) continue;
-
-                _ledBytes[off]     = r;
-                _ledBytes[off + 1] = g;
-                _ledBytes[off + 2] = b;
-                dirty[idx / chunkSize] = true;
-            }
-
-            int dirtyCount = 0;
-            for (int c = 0; c < chunkCount; c++)
-                if (dirty[c]) dirtyCount++;
-
-            if (dirtyCount == 0) return default;
-
-            bool logFirst = !_firstFrameLogged;
-            if (logFirst) _firstFrameLogged = true;
-
-            // Build the pre-filled packet array under the lock. Each packet
-            // is a separate byte[] so the caller can send them with arbitrary
-            // pacing without holding the lock or re-entering it.
-            byte[][] packets = new byte[dirtyCount][];
-            int pIdx = 0;
-            for (int c = 0; c < chunkCount; c++)
-            {
-                if (!dirty[c]) continue;
-                int start = c * chunkSize;
-                int count = Math.Min(chunkSize, total - start);
-                byte[] pkt = new byte[_outputReportByteLength];
-                OpenRgbQmkProtocol.BuildDirectModeSetLeds(
-                    new Span<byte>(pkt, 1, _payloadOutBytes),
-                    (byte)start, (byte)count,
-                    new ReadOnlySpan<byte>(_ledBytes, start * 3, count * 3));
-                packets[pIdx++] = pkt;
-            }
-
-            return new OpenRgbPendingWrite
-            {
-                Packets   = packets,
-                ChunkSize = chunkSize,
-                LogFirst  = logFirst,
-                FirstR    = _ledBytes[0],
-                FirstG    = _ledBytes[1],
-                FirstB    = _ledBytes[2],
-            };
-        }
-
-        private bool _firstFrameLogged;
-
-        // OPENRGB_DIRECT's position in the firmware's rgb_matrix effect enum
-        // depends on the include order in rgb_matrix_effects.inc. Two
-        // conventions in the wild:
-        //   - Front-loaded (Keychron + modern qmk_firmware forks): openrgb
-        //     _direct_anim.h is the FIRST include, so OPENRGB_DIRECT = 1.
-        //     The literals in openrgb_rgb_matrix_effects_indexes[] are off
-        //     by one from real enum positions in this layout.
-        //   - Tail-loaded (vanilla upstream OpenRGB-QMK): openrgb_direct
-        //     _anim.h is included last, so OPENRGB_DIRECT = max(enabled)+1.
-        // Try mode=1 first; if the firmware returns FAILURE (mode >= MAX),
-        // fall back to max(enabled)+1. Diagnostic GET_MODE_INFO after each
-        // SET_MODE tells us what the firmware ended up on.
-        private void ArmOpenRgbDirectMode()
-        {
-            CapturePriorMode();
-            byte highestEnabled = ResolveHighestEnabledMode();
-
-            if (TrySetMode(1)) { _openRgbDirectModeIndex = 1; return; }
-
-            byte fallback = highestEnabled == 0 ? (byte)0 : (byte)(highestEnabled + 1);
-            if (fallback > 0 && TrySetMode(fallback)) { _openRgbDirectModeIndex = fallback; return; }
-
-            Logger.WriteConsole(LoggerTypes.Devices,
-                $"[QMK] {_def.Product}: neither mode=1 nor mode={fallback} (max enabled + 1) was accepted. " +
-                "OpenRGB direct mode couldn't be armed — per-LED paint will write to the firmware's direct-mode buffer but the active rgb_matrix effect will overwrite it. " +
-                "Cycle the keyboard's RGB mode key until you find the OpenRGB direct effect, or open an issue with the SET_MODE reply bytes above.");
-        }
-
-        private bool TrySetMode(byte mode)
-        {
-            Logger.WriteVerbose(
-                $"[QMK] {_def.Product}: trying SET_MODE with mode={mode} (h=0, s=0, v=255)...");
-
-            byte[] outBuf = new byte[_outputReportByteLength];
-            byte[] inBuf  = new byte[_inputReportByteLength];
-            OpenRgbQmkProtocol.BuildSetMode(
-                new Span<byte>(outBuf, 1, _payloadOutBytes),
-                hue: 0, sat: 0, val: 255, mode: mode, speed: 0, save: false);
-            byte status;
-            try
-            {
-                _stream.Write(outBuf);
-                int n = _stream.Read(inBuf, 0, inBuf.Length);
-                if (n <= 1) { Logger.WriteVerbose($"[QMK] {_def.Product}:   SET_MODE returned {n} bytes (no payload)."); return false; }
-                status = (n >= 64) ? inBuf[n - 2] : (byte)0;
-            }
-            catch (Exception ex)
-            {
-                Logger.WriteVerbose($"[QMK] {_def.Product}:   SET_MODE I/O failed: {ex.Message}");
-                return false;
-            }
-
-            string statusName = status == OpenRgbQmkProtocol.Response_Success ? "SUCCESS"
-                : status == OpenRgbQmkProtocol.Response_Failure ? "FAILURE"
-                : $"0x{status:X2}";
-            Logger.WriteVerbose(
-                $"[QMK] {_def.Product}:   SET_MODE reply status = {statusName}");
-            return status == OpenRgbQmkProtocol.Response_Success;
-        }
-
-        // Query GET_MODE_INFO to record the firmware's current mode + HSV.
-        // Run once per session, before we switch into OPENRGB_DIRECT. On
-        // shutdown BeginShutdown() replays these values via SET_MODE so the
-        // user's prior lighting state comes back instead of freezing on the
-        // last frame we sent.
-        private void CapturePriorMode()
-        {
-            if (_priorModeCaptured) return;
-
-            byte[] outBuf = new byte[_outputReportByteLength];
-            byte[] inBuf  = new byte[_inputReportByteLength];
-            Span<byte> payload = new Span<byte>(outBuf, 1, _payloadOutBytes);
-            payload.Clear();
-            payload[0] = OpenRgbQmkProtocol.Cmd_GetModeInfo;
-
-            try
-            {
-                _stream.Write(outBuf);
-                int n = _stream.Read(inBuf, 0, inBuf.Length);
-                if (n < 7 || inBuf[1] != OpenRgbQmkProtocol.Cmd_GetModeInfo) return;
-                // Reply layout from openrgb.c openrgb_get_mode_info:
-                //   [1]=mode, [2]=speed, [3]=h, [4]=s, [5]=v (after the
-                //   leading report-id byte at [0] which HidSharp prepends).
-                _priorMode  = inBuf[2];
-                _priorSpeed = inBuf[3];
-                _priorHue   = inBuf[4];
-                _priorSat   = inBuf[5];
-                _priorVal   = inBuf[6];
-                _priorModeCaptured = true;
-                Logger.WriteVerbose(
-                    $"[QMK] {_def.Product}: captured prior firmware state — mode={_priorMode}, speed={_priorSpeed}, HSV=({_priorHue},{_priorSat},{_priorVal}).");
-            }
-            catch (Exception ex)
-            {
-                // Keep on Console: if we can't capture, the keyboard *will*
-                // freeze on the last paint frame at shutdown — the user
-                // should know that's the cause.
-                Logger.WriteConsole(LoggerTypes.Devices,
-                    $"[QMK] {_def.Product}: couldn't capture prior mode ({ex.Message}); the keyboard will freeze on the last paint frame when Chromatics releases it.");
-            }
-        }
-
-        private byte ResolveHighestEnabledMode()
-        {
-            byte[] outBuf = new byte[_outputReportByteLength];
-            byte[] inBuf  = new byte[_inputReportByteLength];
-
-            OpenRgbQmkProtocol.BuildGetEnabledModes(new Span<byte>(outBuf, 1, _payloadOutBytes));
-            int n;
-            try
-            {
-                _stream.Write(outBuf);
-                n = _stream.Read(inBuf, 0, inBuf.Length);
-                if (n <= 1)
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException)
                 {
-                    Logger.WriteVerbose(
-                        $"[QMK] {_def.Product}: GET_ENABLED_MODES returned no data ({n} bytes).");
-                    return 0;
+                    Logger.WriteVerbose($"[QMK] {_def.Product}: write failed ({ex.Message}).");
+                    if (ex is not TimeoutException) LoseConnection();
+                    return false;
                 }
             }
-            catch (Exception ex)
-            {
-                Logger.WriteVerbose(
-                    $"[QMK] {_def.Product}: GET_ENABLED_MODES I/O failed ({ex.Message}).");
-                return 0;
-            }
-
-            byte highest = 0;
-            for (int i = 2; i < inBuf.Length - 1; i++)
-            {
-                byte mode = inBuf[i];
-                if (mode == 0) break;
-                if (mode > highest) highest = mode;
-            }
-
-            Logger.WriteVerbose(
-                $"[QMK] {_def.Product}: GET_ENABLED_MODES returned {n} bytes; highest enabled built-in mode = {highest}.");
-            return highest;
         }
 
-        private int TryResolveLedIndex(LedId key)
+        private void TakeOver()
         {
-            return _ledIndexByLedId.TryGetValue(key, out int idx) ? idx : -1;
+            try { _original ??= ReadLighting(); }
+            catch (TimeoutException) { /* said below */ }
+            if (_original == null)
+                Logger.WriteConsole(LoggerTypes.Devices,
+                    $"[QMK] {_def.Product} did not say which effect it shows. It keeps its last Chromatics colours until you unplug it or change its effect.", forwardToSentry: false);
+
+            if (IsPerKey)
+            {
+                TurnOnDirectMode();
+
+                // The firmware remembers the colours of the last session, also for keys that start black.
+                Array.Fill(_unsent, true);
+            }
+            _isReady = true;
         }
 
-        private void WritePayload(byte[] outBuf)
+        private Lighting? ReadLighting()
         {
-            if (_stream == null) return;
-            try { _stream.Write(outBuf); }
-            catch (System.IO.IOException ex)
+            if (IsPerKey)
             {
-                Logger.WriteVerbose($"[QMK] {_def.Product}: write failed ({ex.Message}).");
-                LoseConnection();
+                var reply = _link.Ask(1, OpenRgbQmkProtocol.BuildGetModeInfo);
+                return new Lighting(Mode: reply[1], Speed: reply[2], Hue: reply[3], Sat: reply[4], Val: reply[5]);
             }
-            catch (ObjectDisposedException)
+
+            if (Read(ViaProtocol.ValueId_RgbMatrixEffect) is { } mode
+                && Read(ViaProtocol.ValueId_RgbMatrixEffectSpeed) is { } speed
+                && Read(ViaProtocol.ValueId_RgbMatrixColor) is { } color
+                && Read(ViaProtocol.ValueId_RgbMatrixBrightness) is { } brightness)
+                return new Lighting(mode.First, speed.First, color.First, color.Second, brightness.First);
+            return null;
+
+            (byte First, byte Second)? Read(byte valueId)
             {
-                LoseConnection();
+                var reply = _link.Ask(3, payload => ViaProtocol.BuildGetRgbMatrixValue(payload, valueId));
+                return reply.IsEmpty ? null : (reply[3], reply[4]);
             }
         }
 
-        private static Color PickRepresentativeColor(ReadOnlySpan<LedUpdate<LedId>> changed)
+        // Keys painted from a PC only show while the firmware runs the effect
+        // made for it. OpenRGB expects that at 1. Some builds add it at the end.
+        private void TurnOnDirectMode()
         {
-            if (changed.Length == 1) return changed[0].Color;
-            int maxIdx = 0;
-            double maxL = -1;
-            for (int i = 0; i < changed.Length; i++)
+            if (TryDirectMode(1)) return;
+
+            byte last = 0;
+            try
             {
-                double l = changed[i].Color.R + changed[i].Color.G + changed[i].Color.B;
-                if (l > maxL) { maxL = l; maxIdx = i; }
+                foreach (var mode in _link.Ask(1, OpenRgbQmkProtocol.BuildGetEnabledModes)[1..^1])
+                {
+                    if (mode == 0) break;
+                    last = Math.Max(last, mode);
+                }
             }
-            return changed[maxIdx].Color;
+            catch (TimeoutException) { /* said below */ }
+            if (last > 0 && TryDirectMode((byte)(last + 1))) return;
+
+            Logger.WriteConsole(LoggerTypes.Devices,
+                $"[QMK] {_def.Product} refused the OpenRGB direct effect, so its own effect hides the Chromatics colours. " +
+                "Press the RGB mode key on the keyboard until the keys follow Chromatics.", forwardToSentry: false);
+
+            bool TryDirectMode(byte mode)
+            {
+                try { return SetMode(new Lighting(mode, 0, 0, 0, 255)); }
+                catch (TimeoutException) { return false; }
+            }
+        }
+
+        // The answer is always read, or the next question would find it first.
+        private bool SetMode(Lighting lighting)
+        {
+            var reply = _link.Ask(1, payload => OpenRgbQmkProtocol.BuildSetMode(payload,
+                hue: lighting.Hue, sat: lighting.Sat, val: lighting.Val, mode: lighting.Mode, speed: lighting.Speed, save: false));
+            return reply[^2] == OpenRgbQmkProtocol.Response_Success;
+        }
+
+        private void PaintWhole(Color color)
+        {
+            ToHsv255(color, out var hue, out var sat, out var val);
+            if (_sentColor == (hue, sat, val)) return;
+
+            _sentColor = null;
+            _link.Send(payload => ViaProtocol.BuildSetRgbMatrixEffect(payload, ViaProtocol.Effect_SolidColor));
+            _link.Send(payload => ViaProtocol.BuildSetRgbMatrixColor(payload, hue, sat));
+            _link.Send(payload => ViaProtocol.BuildSetRgbMatrixBrightness(payload, val));
+            _sentColor = (hue, sat, val);
+        }
+
+        private void PaintKeys(ReadOnlySpan<LedUpdate<LedId>> changed)
+        {
+            foreach (var (key, color) in changed)
+            {
+                if (!_indexes.TryGetValue(key, out var index)) continue;
+
+                ToRgb255(color, out var r, out var g, out var b);
+                var led = _leds.AsSpan(index * 3, 3);
+                if (led[0] == r && led[1] == g && led[2] == b) continue;
+
+                (led[0], led[1], led[2]) = (r, g, b);
+                _unsent[index / _ledsPerPacket] = true;
+            }
+
+            var isFirst = true;
+            for (var packet = 0; packet < _unsent.Length; packet++)
+            {
+                if (!_unsent[packet]) continue;
+                if (IsSilent) return;
+
+                // The firmware loses packets that arrive at once.
+                if (!isFirst) Thread.Sleep(1);
+                isFirst = false;
+
+                var first = packet * _ledsPerPacket;
+                var count = Math.Min(_ledsPerPacket, _def.LedCount - first);
+                _link.Send(payload => OpenRgbQmkProtocol.BuildDirectModeSetLeds(payload, (byte)first, (byte)count, _leds.AsSpan(first * 3, count * 3)));
+                _unsent[packet] = false;
+            }
         }
 
         private static void ToHsv255(Color rgb, out byte hue, out byte sat, out byte val)
@@ -473,7 +254,5 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             sat = (byte)Math.Round(s * 255);
             val = (byte)Math.Round(v * 255);
         }
-
-        #endregion
     }
 }

@@ -1,7 +1,6 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol;
-using Chromatics.Localization;
 using HidSharp;
 using RGB.NET.Core;
 using System;
@@ -12,30 +11,12 @@ using System.Threading;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
-    // Custom RGB.NET device provider for QMK Raw HID keyboards — covers
-    // NovelKeys, KBDFans, Drop, GMMK, Glorious and anything else running
-    // QMK firmware with Raw HID enabled. Talks to two protocols on the
-    // same HID interface:
-    //   - VIA (universal, exposes only RGB matrix mode + base hue/sat/val)
-    //   - OpenRGB-QMK firmware module (per-key control via direct mode)
-    //
-    // Protocol is decided per device at handshake. VIA-only keyboards
-    // get a synthetic ANSI-104 layout built from KeyLocalization.QWERTY_Grid
-    // — every LedId.Keyboard_* maps to firmware index 0 because VIA can't
-    // address individual keys. Chromatics keyboard layers paint the keys
-    // normally; the UpdateQueue picks one representative colour per frame
-    // and sends it as the RGB matrix base colour. OpenRGB-QMK keyboards
-    // get a full per-key keyboard with semantic LedId.Keyboard_* IDs when
-    // a VIA keymap is fetchable from www.caniusevia.com (Custom1..N
-    // fallback otherwise).
-    //
-    // Hot-plug parity with PlayStationControllerRGBDeviceProvider —
-    // DeviceList.Local.Changed reconciles the open set on USB connect /
-    // disconnect events. Adoption picker UX parity with LIFX/Hue —
-    // ClientDefinitions is hydrated from SettingsModel before LoadDevices
-    // runs; an empty list short-circuits the load so users explicitly opt
-    // in to which boards Chromatics drives.
-    public class QmkRawHidRGBDeviceProvider() : UsbDeviceProvider<QmkRawHidDevice>("QMK")
+    /// <summary>
+    /// QMK keyboards with Raw HID, such as NovelKeys, KBDFans, Drop, GMMK and
+    /// Keychron. VIA firmware shows one colour on the whole keyboard. Firmware
+    /// with the OpenRGB module lights every key.
+    /// </summary>
+    public class QmkRawHidRGBDeviceProvider(UsbBus bus = null) : UsbDeviceProvider<QmkRawHidDevice>("QMK", bus)
     {
         /// <summary>The keyboards the user chose to control.</summary>
         public List<QmkRawHidAdoptedDeviceFilter> AdoptedDevices { get; } = [];
@@ -46,7 +27,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         {
             if (AdoptedDevices.Count == 0) yield break;
 
-            var candidates = QmkRawHidDiscovery.Discover();
+            var candidates = QmkRawHidDiscovery.Discover(Bus, hid => !IsOpen(hid.DevicePath) && AdoptedDevices.Any(a => a.Matches(hid)), isQuiet: !IsFirstSearch);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[QMK] No QMK Raw HID keyboards detected on the USB bus. " +
@@ -55,188 +36,101 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                     forwardToSentry: false);
 
             foreach (var candidate in candidates)
-                if (IsAdopted(candidate) && !IsOpen(candidate.Hid.DevicePath) && Open(candidate) is { } device) yield return device;
+                if (Open(candidate) is { } device) yield return device;
         }
 
         private QmkRawHidDevice Open(QmkRawHidDiscovery.Candidate c)
         {
+            var product = QmkRawHidDiscovery.ReadName(c.Hid.GetProductName);
+            HidStream stream = null;
             try
             {
-                if (!c.Hid.TryOpen(out HidStream stream))
+                if (!c.Hid.TryOpen(out stream))
                 {
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Error,
-                            $"[QMK] Could not open {SafeProductName(c.Hid)} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
+                            $"[QMK] Could not open {product} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
                             "Another app may be holding the Raw HID interface exclusively (VIA, Vial, OpenRGB).",
                             forwardToSentry: false);
                     return null;
                 }
-                stream.ReadTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-                stream.WriteTimeout = QmkRawHidConstants.ResponseTimeoutMs;
 
-                var layout = BuildLayoutForCandidate(stream, c);
+                var link = new QmkRawHidLink(stream, c.InputReportByteLength, c.OutputReportByteLength);
+                var isPerKey = c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk;
+                var layout = isPerKey ? BuildLayout(link, c) : [];
                 var def = new QmkRawHidClientDefinition(
                     vendorId: c.Hid.VendorID,
                     productId: c.Hid.ProductID,
-                    manufacturer: SafeManufacturer(c.Hid),
-                    product: SafeProductName(c.Hid),
+                    manufacturer: QmkRawHidDiscovery.ReadName(c.Hid.GetManufacturer),
+                    product: product,
                     firmwareDeviceName: c.FirmwareDeviceName,
                     ledCount: layout.Count == 0 ? 1 : layout.Count,
-                    protocol: c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
-                              ? QmkRawHidProtocolMode.OpenRgbQmk
-                              : QmkRawHidProtocolMode.ViaOnly,
-                    matrixColumns: c.MatrixColumns,
-                    matrixRows: c.MatrixRows,
-                    viaKeymapKey: string.Empty,
-                    layout: layout,
-                    inputReportByteLength: c.InputReportByteLength,
-                    outputReportByteLength: c.OutputReportByteLength);
+                    protocol: isPerKey ? QmkRawHidProtocolMode.OpenRgbQmk : QmkRawHidProtocolMode.ViaOnly,
+                    layout: layout);
 
                 // Faster than 30 a second drops packets on keyboards with many keys.
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / 30.0);
 
                 var info = new QmkRawHidDeviceInfo(def);
-                var device = new QmkRawHidDevice(MakeId(def.VendorId, def.ProductId, info.DeviceName), info, new QmkRawHidUpdateQueue(loop, def, stream), def, stream, c.Hid.DevicePath);
+                var device = new QmkRawHidDevice(MakeId(def.VendorId, def.ProductId, info.DeviceName), info, new QmkRawHidUpdateQueue(loop, def, link), def, stream, c.Hid.DevicePath);
                 PauseIfDisabled(device);
                 return device;
             }
             catch (Exception ex)
             {
-                Core.Logger.WriteConsole(LoggerTypes.Error, $"[QMK] Failed to set up {SafeProductName(c.Hid)}: {ex.Message}", forwardToSentry: false);
+                stream?.Dispose();
+                ReportFailure($"Failed to set up {product}", ex);
                 return null;
             }
         }
 
-        // For VIA-only:
-        //   - Keyboards (HasKeyboardSibling): synthetic ANSI-104 layout
-        //     from KeyLocalization.QWERTY_Grid. VIA's protocol only
-        //     exposes a single RGB-matrix base colour + effect mode (not
-        //     per-key addressing), but Chromatics's keyboard layers paint
-        //     individual LedId.Keyboard_* LEDs — and a device that only
-        //     owns Custom1 never receives those paints, so the firmware
-        //     would never see a frame. Exposing the full key set lets
-        //     keyboard processors paint normally; the UpdateQueue picks
-        //     one representative colour from the dataset and sends it as
-        //     the matrix colour. Every entry maps to firmware index 0.
-        //   - Non-keyboards (macropads, knob boards, etc.): single Custom1
-        //     entry. Keyboard layers would paint nonsense onto these so
-        //     we don't expose phantom keyboard keys.
-        //   Both paths include a Custom1 slot so saved layer configs from
-        //   pre-4.2.34 builds (when every VIA-only device was a single
-        //   Custom1 LED) keep painting after upgrade.
-        // For OpenRGB-QMK: enumerate the firmware's LED records (paged via
-        //   Cmd_GetLedInfo), then merge against the optional VIA keymap to
-        //   produce the semantic LedId list.
-        private static IReadOnlyList<QmkLedLayoutEntry> BuildLayoutForCandidate(
-            HidStream stream,
-            QmkRawHidDiscovery.Candidate candidate)
+        private static IReadOnlyList<QmkLedLayoutEntry> BuildLayout(QmkRawHidLink link, QmkRawHidDiscovery.Candidate candidate)
         {
-            if (candidate.Protocol == QmkRawHidDiscovery.ProtocolSupport.ViaOnly)
-            {
-                if (!candidate.HasKeyboardSibling)
-                {
-                    return new[]
-                    {
-                        new QmkLedLayoutEntry(0, 0, 0, LedId.Custom1, new Point(0, 0), new Size(60, 60)),
-                    };
-                }
+            var leds = ReadLeds(link, candidate.LedCount);
 
-                const float Cell = 19f;
-                var grid = KeyLocalization.QWERTY_Grid;
-                var list = new List<QmkLedLayoutEntry>(grid.Count + 1);
-                foreach (var (ledId, rowCol) in grid)
-                {
-                    int row = rowCol[0];
-                    int col = rowCol[1];
-                    list.Add(new QmkLedLayoutEntry(
-                        firmwareIndex: 0,
-                        matrixCol: (byte)col,
-                        matrixRow: (byte)row,
-                        preferredLedId: ledId,
-                        location: new Point(col * Cell, row * Cell),
-                        size: new Size(Cell, Cell)));
-                }
-                // Backward-compat Custom1 slot: layers.chromatics4 entries
-                // generated against the original single-Custom1 layout keep
-                // painting after upgrade. Off-grid position so it doesn't
-                // show up alongside the keyboard layout in the Mappings tab.
-                list.Add(new QmkLedLayoutEntry(
-                    firmwareIndex: 0,
-                    matrixCol: 0, matrixRow: 0,
-                    preferredLedId: LedId.Custom1,
-                    location: new Point(-1000, -1000),
-                    size: new Size(0, 0)));
-                return list;
-            }
-
-            var raw = FetchAllLedRecords(stream, candidate);
-            if (raw.Count == 0)
-            {
-                // OpenRGB-QMK responded to GetDeviceInfo but failed to return
-                // LED records — degrade to a synthetic grid sized by LedCount
-                // so the device still appears for the user to position
-                // manually in the Mapping tab.
-                return SyntheticGrid(candidate.LedCount, candidate.MatrixColumns);
-            }
-
-            return BuildLayoutFromKeycodes(raw);
+            // The user can still place the lights by hand in the Mappings tab.
+            return leds.Count == 0 ? SyntheticGrid(candidate.LedCount, candidate.MatrixColumns) : BuildLayoutFromKeycodes(leds);
         }
 
-        // Pulls the firmware's per-LED records via Cmd_GetLedInfo. Each record
-        // is 7 bytes: x | y | flags | r | g | b | keycode. The keycode byte
-        // is the HID usage ID for the keymap[0][row][col] entry at the
-        // matrix position this LED occupies — QmkKeycodeMap.FromKeycodeByte
-        // resolves that to LedId.Keyboard_* directly, skipping the lossy
-        // x/y → col/row binning the previous implementation used.
-        private static List<(int firmwareIndex, byte x, byte y, byte keycode)> FetchAllLedRecords(HidStream stream, QmkRawHidDiscovery.Candidate candidate)
+        private static List<(int firmwareIndex, byte x, byte y, byte keycode)> ReadLeds(QmkRawHidLink link, int count)
         {
-            int outLen = candidate.OutputReportByteLength > 0 ? candidate.OutputReportByteLength : 33;
-            int inLen  = candidate.InputReportByteLength  > 0 ? candidate.InputReportByteLength  : 33;
-            int payloadOut = outLen - 1;
-
-            int recordsPerPacket = OpenRgbQmkProtocol.MaxLedRecordsPerGetLedInfo(payloadOut);
-            if (recordsPerPacket <= 0) recordsPerPacket = 1;
-
-            byte[] outBuf = new byte[outLen];
-            byte[] inBuf  = new byte[inLen];
-
-            int totalLeds = candidate.LedCount;
-            var raw = new List<(int idx, byte x, byte y, byte keycode)>(totalLeds);
-
-            int next = 0;
-            while (next < totalLeds)
+            var leds = new List<(int firmwareIndex, byte x, byte y, byte keycode)>(count);
+            var perPacket = Math.Max(1, OpenRgbQmkProtocol.MaxLedRecordsPerGetLedInfo(link.PayloadBytes));
+            while (leds.Count < count)
             {
-                int wantCount = Math.Min(recordsPerPacket, totalLeds - next);
-                Array.Clear(outBuf, 0, outBuf.Length);
-                OpenRgbQmkProtocol.BuildGetLedInfo(
-                    new Span<byte>(outBuf, 1, payloadOut),
-                    (byte)next, (byte)wantCount);
+                var first = leds.Count;
+                var asked = Math.Min(perPacket, count - first);
+                if (!TryReadPage(link, first, asked, leds))
+                {
+                    // Half a layout would give the keys other ids and lose their
+                    // layers. The next search tries again.
+                    if (first > 0) throw new TimeoutException("The keyboard stopped answering.");
+                    break;
+                }
+                if (leds.Count < first + asked) break;
+            }
+            return leds;
+        }
+
+        private static bool TryReadPage(QmkRawHidLink link, int first, int count, List<(int, byte, byte, byte)> leds)
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
                 try
                 {
-                    stream.Write(outBuf);
-                    int n = stream.Read(inBuf, 0, inBuf.Length);
-                    if (n <= 1) break;
+                    var reply = link.Ask(1, payload => OpenRgbQmkProtocol.BuildGetLedInfo(payload, (byte)first, (byte)count));
+                    for (var i = 0; i < count; i++)
+                    {
+                        if (!OpenRgbQmkProtocol.TryParseLedInfoRecord(reply, i, out var x, out var y, out var flags, out var keycode)) break;
+                        if (flags == OpenRgbQmkProtocol.Response_Failure) break; // no such LED
+                        leds.Add((first + i, x, y, keycode));
+                    }
+                    return true;
                 }
-                catch { break; }
-
-                var reply = new ReadOnlySpan<byte>(inBuf, 1, inBuf.Length - 1);
-                bool gotAny = false;
-                for (int i = 0; i < wantCount; i++)
-                {
-                    if (!OpenRgbQmkProtocol.TryParseLedInfoRecord(reply, i, out byte x, out byte y, out byte flags, out byte keycode))
-                        break;
-                    // Firmware writes OPENRGB_FAILURE (25) into the flags slot
-                    // when the LED index is out of range — bail.
-                    if (flags == OpenRgbQmkProtocol.Response_Failure) { gotAny = false; break; }
-                    raw.Add((next + i, x, y, keycode));
-                    gotAny = true;
-                }
-                if (!gotAny) break;
-                next += wantCount;
+                catch (TimeoutException) { /* asked again */ }
             }
-
-            return raw;
+            return false;
         }
 
         // Maps each LED to a semantic LedId via its firmware-reported keycode.
@@ -277,7 +171,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
                 var location = new Point(rec.x * scale, rec.y * scale);
                 var size = new Size(cell, cell);
-                entries.Add(new QmkLedLayoutEntry(rec.firmwareIndex, rec.x, rec.y, finalId, location, size));
+                entries.Add(new QmkLedLayoutEntry(rec.firmwareIndex, finalId, location, size));
             }
 
             Core.Logger.WriteVerbose(diag.ToString());
@@ -344,37 +238,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             {
                 int col = i % cols;
                 int row = i / cols;
-                list.Add(new QmkLedLayoutEntry(
-                    firmwareIndex: i,
-                    matrixCol: (byte)col,
-                    matrixRow: (byte)row,
-                    preferredLedId: (LedId)((int)LedId.Custom1 + i),
-                    location: new Point(col * cell, row * cell),
-                    size: new Size(cell, cell)));
+                list.Add(new QmkLedLayoutEntry(i, (LedId)((int)LedId.Custom1 + i), new Point(col * cell, row * cell), new Size(cell, cell)));
             }
             return list;
-        }
-
-        // ── Adopted-device matching ───────────────────────────────────
-
-        private bool IsAdopted(QmkRawHidDiscovery.Candidate candidate)
-        {
-            foreach (var ad in AdoptedDevices)
-            {
-                if (ad.Matches(candidate.Hid)) return true;
-            }
-            return false;
-        }
-
-        private static string SafeManufacturer(HidDevice hid)
-        {
-            try { return hid.GetManufacturer() ?? string.Empty; }
-            catch { return string.Empty; }
-        }
-        private static string SafeProductName(HidDevice hid)
-        {
-            try { return hid.GetProductName() ?? string.Empty; }
-            catch { return string.Empty; }
         }
     }
 
@@ -401,11 +267,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         {
             if (hid.VendorID != VendorId) return false;
             if (hid.ProductID != ProductId) return false;
-            string mfg, prod;
-            try { mfg = hid.GetManufacturer() ?? string.Empty; } catch { mfg = string.Empty; }
-            try { prod = hid.GetProductName() ?? string.Empty; } catch { prod = string.Empty; }
-            return string.Equals(mfg, Manufacturer, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(prod, Product, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(QmkRawHidDiscovery.ReadName(hid.GetManufacturer), Manufacturer, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(QmkRawHidDiscovery.ReadName(hid.GetProductName), Product, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

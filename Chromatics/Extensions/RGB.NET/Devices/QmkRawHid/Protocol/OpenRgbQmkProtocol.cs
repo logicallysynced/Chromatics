@@ -33,11 +33,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         public const byte Response_Success       = 50;
         public const byte Response_EndOfMessage  = 100;
 
-        // Each Cmd_DirectModeSetLeds packet header is 3 bytes (cmd | first_led
-        // u8 | number_leds u8). Each LED contributes 3 RGB bytes. For a 64-byte
-        // raw HID endpoint that leaves (64 - 3) / 3 = 20 LEDs per packet.
-        public const int MaxLedsPerSetLeds_RawEpSize64 = (64 - 3) / 3;
-
         // The firmware encodes LED info as a 7-byte record per LED:
         //   x | y | flags | r | g | b | keycode
         public const int LedInfoRecordBytes = 7;
@@ -60,6 +55,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         {
             payload.Clear();
             payload[0] = Cmd_GetDeviceInfo;
+        }
+
+        public static void BuildGetModeInfo(Span<byte> payload)
+        {
+            payload.Clear();
+            payload[0] = Cmd_GetModeInfo;
         }
 
         public static void BuildGetLedInfo(Span<byte> payload, byte firstLed, byte numberLeds)
@@ -89,16 +90,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[4] = mode;
             payload[5] = speed;
             payload[6] = (byte)(save ? 1 : 0);
-        }
-
-        public static void BuildDirectModeSetSingleLed(Span<byte> payload, byte ledIndex, byte r, byte g, byte b)
-        {
-            payload.Clear();
-            payload[0] = Cmd_DirectModeSetSingleLed;
-            payload[1] = ledIndex;
-            payload[2] = r;
-            payload[3] = g;
-            payload[4] = b;
         }
 
         // Bulk set: pack RGB triplets starting at byte 3. The firmware reads

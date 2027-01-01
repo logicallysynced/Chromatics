@@ -7,7 +7,7 @@ using RGB.NET.Core;
 namespace Chromatics.Tests.Extensions.Nanoleaf;
 
 [Collection("MappingLayers")]
-public sealed class NanoleafProviderTests : SmartLightTest
+public sealed class NanoleafProviderTests : ProviderTest
 {
     [Fact]
     public async Task PanelsThatWereOff_LightUpAndGoBackToTheirSceneAndOff()

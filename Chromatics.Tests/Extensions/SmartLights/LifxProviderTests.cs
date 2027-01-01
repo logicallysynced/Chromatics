@@ -6,7 +6,7 @@ using static Chromatics.Tests.Extensions.SmartLights.LifxSimulator;
 namespace Chromatics.Tests.Extensions.SmartLights;
 
 [Collection("MappingLayers")]
-public sealed class LifxProviderTests : SmartLightTest
+public sealed class LifxProviderTests : ProviderTest
 {
     private const uint ZStrip = 32;
 

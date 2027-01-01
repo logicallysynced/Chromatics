@@ -12,6 +12,7 @@ Each folder is an RGB.NET device provider that Chromatics maintains. All of them
 - `OwnDevice.cs`: base of our devices. Pausing, shutdown and closing the connection.
 - `OwnDeviceProvider.cs`: base of our providers. Searching, ids, replugging, and putting lights back.
 - `OwnUpdateQueue.cs`: base of our queues. Drops frames while paused, and sends a failed frame again.
+- `UsbBus.cs`: the USB devices Windows lists. Tests replace it with simulated ones.
 - `UsbDeviceProvider.cs`: base for USB devices. Searches again when Windows reports a change.
 
 ## Folders
@@ -46,7 +47,7 @@ Nanoleaf is the best one to copy. Simulators for it and the other smart lights a
 - **Save adopted devices by a hardware id** such as a serial or MAC address. IP addresses change.
 - **`Paint` gets only the LEDs that changed**, unless the whole frame is sent again. Keep per-LED state in the queue and patch it. Return false when the frame did not arrive.
 - **One update loop serves all devices of a provider.** A slow or sleeping `Paint` delays the others.
-- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf and Yeelight do. QMK restores only its OpenRGB mode.
+- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf, Yeelight and QMK do.
 - **`MakeId` names the hardware.** Use a serial or MAC address, or the USB ids and product name. An address or port in it makes a moved device a new one.
 - **A provider object is used once.** Turning it on again creates another, so keep nothing static.
 - **The device closes its own connection** in `Close`. The base class calls it after the restore.

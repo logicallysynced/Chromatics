@@ -1,5 +1,6 @@
 using HidSharp;
 using RGB.NET.Core;
+using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
@@ -7,6 +8,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         : OwnDevice<QmkRawHidDeviceInfo>(id, info, updateQueue, stream)
     {
         public override string DevicePath => devicePath;
+
+        public override Task RestoreAsync() => updateQueue.RestoreAsync();
 
         // Layout: VIA-only devices show up as a single representative LED
         // (LedId.Custom1) since VIA can't drive per-key from the host.

@@ -5,10 +5,10 @@ using Chromatics.Tests.Effects;
 using RGB.NET.Core;
 using DeviceHelper = Chromatics.Helpers.DeviceHelper;
 
-namespace Chromatics.Tests.Extensions.SmartLights;
+namespace Chromatics.Tests.Extensions;
 
-/// <summary>Runs a whole smart light provider against a simulated light.</summary>
-public abstract class SmartLightTest : IDisposable
+/// <summary>Runs a whole provider against a simulated light or device.</summary>
+public abstract class ProviderTest : IDisposable
 {
     private readonly RGBSurface _surface = TestBoard.Surface();
     private readonly List<Guid> _disabled = [];

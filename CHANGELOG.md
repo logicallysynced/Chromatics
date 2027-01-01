@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.30
+## 4.5.31
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -29,6 +29,9 @@ All notable changes to Chromatics are documented here.
 - Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting.
 - Chromatics now reconnects to smart lights that were off or lost power, without you having to turn their provider off and on.
 - Yeelight lights now go back to the colour they had before Chromatics when you close the app or turn them off in Chromatics.
+- QMK keyboards now go back to the lighting they had before Chromatics when you close the app or turn them off in Chromatics.
+- Fixed QMK keyboards glowing faintly instead of going dark.
+- Fixed some QMK keys showing colours from the last time Chromatics ran.
 - Fixed a Yeelight light staying dark if it was off when Chromatics started.
 - Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
 - Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.

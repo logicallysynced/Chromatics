@@ -12,9 +12,12 @@ using System.Threading.Tasks;
 namespace Chromatics.Extensions.RGB.NET.Devices;
 
 /// <summary>Base of our providers for USB devices. They follow devices being plugged in and pulled out.</summary>
-public abstract class UsbDeviceProvider<TDevice>(string name) : OwnDeviceProvider<TDevice>(name, CreateOptions())
+/// <param name="bus">Where the devices are plugged in. This PC if left out.</param>
+public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null) : OwnDeviceProvider<TDevice>(name, CreateOptions(bus ?? UsbBus.Local))
     where TDevice : RGBDevice, IOwnDevice
 {
+    protected UsbBus Bus { get; } = bus ?? UsbBus.Local;
+
     /// <summary>
     /// True until the first search is done. Messages about missing or blocked
     /// devices are for then, or every other device plugged in repeats them.
@@ -29,10 +32,10 @@ public abstract class UsbDeviceProvider<TDevice>(string name) : OwnDeviceProvide
     protected override void OnConnecting()
     {
         IsFirstSearch = true;
-        DeviceList.Local.Changed += OnDeviceListChanged;
+        Bus.Changed += OnDeviceListChanged;
     }
 
-    protected override void OnDisconnected() => DeviceList.Local.Changed -= OnDeviceListChanged;
+    protected override void OnDisconnected() => Bus.Changed -= OnDeviceListChanged;
 
     protected abstract IAsyncEnumerable<TDevice> OpenNewUsbDevicesAsync(CancellationToken cancellationToken);
 
@@ -45,7 +48,7 @@ public abstract class UsbDeviceProvider<TDevice>(string name) : OwnDeviceProvide
     protected sealed override ValueTask<IReadOnlyCollection<string>?> ListPresentAsync(CancellationToken cancellationToken)
     {
         List<string> paths = [];
-        try { paths.AddRange(DeviceList.Local.GetHidDevices().Select(hid => hid.DevicePath)); }
+        try { paths.AddRange(Bus.List().Select(hid => hid.DevicePath)); }
         catch (Exception ex)
         {
             // A device that leaves while Windows lists it can end the list. Nothing is closed on a guess.
@@ -57,7 +60,5 @@ public abstract class UsbDeviceProvider<TDevice>(string name) : OwnDeviceProvide
 
     private void OnDeviceListChanged(object? sender, DeviceListChangedEventArgs e) => DevicesMayHaveChanged();
 
-    // Windows reports one plugged cable several times. Opening the device
-    // before it settles gives a handle whose first write fails.
-    private static RGBDeviceProviderOptions CreateOptions() => new() { Watch = { Debounce = TimeSpan.FromMilliseconds(1500) } };
+    private static RGBDeviceProviderOptions CreateOptions(UsbBus bus) => new() { Watch = { Debounce = bus.SettleTime } };
 }

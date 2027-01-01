@@ -7,7 +7,7 @@ using RGB.NET.Core;
 namespace Chromatics.Tests.Extensions.SmartLights;
 
 [Collection("MappingLayers")]
-public sealed class HueProviderTests : SmartLightTest
+public sealed class HueProviderTests : ProviderTest
 {
     private readonly HueSimulator _bridge = new();
 
