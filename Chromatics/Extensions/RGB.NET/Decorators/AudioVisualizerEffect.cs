@@ -22,7 +22,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private int columnsPerPeak = 2;
         private WasapiRecorder capture;
         private CaptureDataAvailableHandler _onCaptureData;
-        private BufferedWaveProvider bufferedWaveProvider;
+        private WaveFormat _captureFormat;
+        private AudioFrameCollector _collector;
+        // The bars fall a little with every analysis, so this rate is part of
+        // how the effect looks.
+        private const int AnalysesPerSecond = 20;
         private const int fftLength = 1024;
         private Complex[] fftBuffer = new Complex[fftLength];
         private readonly object _peakLock = new();
@@ -65,12 +69,12 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 // Kept in a field so OnDetached can unsubscribe the same
                 // instance; the lambda takes its parameter types from the
                 // delegate, which spares us naming the WASAPI flag enum.
+                _captureFormat = capture.WaveFormat;
+                _collector = new AudioFrameCollector(
+                    Math.Max(fftLength, _captureFormat.SampleRate / AnalysesPerSecond),
+                    _captureFormat.BlockAlign);
                 _onCaptureData = (buffer, flags, devicePosition, qpcPosition) => OnDataAvailable(buffer);
                 capture.DataAvailable += _onCaptureData;
-                bufferedWaveProvider = new BufferedWaveProvider(capture.WaveFormat)
-                {
-                    DiscardOnBufferOverflow = true
-                };
                 capture.StartRecording();
             }
             catch (Exception ex)
@@ -80,14 +84,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         }
 
         // NAudio 3 hands the WASAPI buffer over as a span that is only valid
-        // for the duration of the call, so copy into the provider here and
-        // never hold on to it.
-        private void OnDataAvailable(ReadOnlySpan<byte> buffer)
-        {
-            if (bufferedWaveProvider == null) return;
-            bufferedWaveProvider.AddSamples(buffer);
-            ProcessAudioBuffer();
-        }
+        // for the duration of the call. The collector copies it.
+        private void OnDataAvailable(ReadOnlySpan<byte> buffer) =>
+            _collector?.Add(buffer, ProcessAudioBlock);
 
         private void InitializePeaks()
         {
@@ -122,7 +121,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 _onCaptureData = null;
             }
 
-            bufferedWaveProvider = null;
+            _collector = null;
         }
 
         protected override void Update(double deltaTime)
@@ -170,19 +169,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
         }
 
-        private void ProcessAudioBuffer()
+        private void ProcessAudioBlock(byte[] audioBytes)
         {
-            if (bufferedWaveProvider == null || peaks == null || peaks.Count == 0) return;
+            if (peaks == null || peaks.Count == 0) return;
 
-            int available = bufferedWaveProvider.BufferedBytes;
-            if (available == 0) return;
-
-            var audioBytes = new byte[available];
-            int bytesRead = bufferedWaveProvider.Read(audioBytes);
-
-            int bytesPerSample = bufferedWaveProvider.WaveFormat.BitsPerSample / 8;
-            int channels = bufferedWaveProvider.WaveFormat.Channels;
-            int totalSamples = bytesRead / bytesPerSample;
+            int bytesPerSample = _captureFormat.BitsPerSample / 8;
+            int channels = _captureFormat.Channels;
+            int totalSamples = audioBytes.Length / bytesPerSample;
 
             // Mix down to mono by averaging channels
             int frameCount = totalSamples / channels;
@@ -194,9 +187,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     sum += BitConverter.ToSingle(audioBytes, (f * channels + ch) * bytesPerSample);
                 monoSamples[f] = sum / channels;
             }
-
-            if (monoSamples.Length < fftLength)
-                return;
 
             for (int i = 0; i < fftLength; i++)
             {

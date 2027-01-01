@@ -10,6 +10,7 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 "Grid" means the effect places LEDs by row and column.
 
 - `ArenaLightShowDecorator.cs`: shimmering sine pulses with a random phase per LED, cycling colours. No grid.
+- `AudioFrameCollector.cs`: joins short audio packets into blocks long enough for `AudioVisualizerEffect` to analyse.
 - `AudioVisualizerEffect.cs`: spectrum bars driven by system audio. Starts loopback capture in its constructor. Grid.
 - `BlockFallEffect.cs`: coloured square blocks sliding across the device in one of four directions. Grid.
 - `BlueParticlesEffect.cs`: soft dots that rise, drift and fade. Grid.
