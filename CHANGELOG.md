@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.40
+## 4.5.41
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -26,6 +26,7 @@ All notable changes to Chromatics are documented here.
 - Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - Fixed the Audio Visualizer layer staying dark.
 - Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony unintentionally.
+- Chromatics now shows a Windows notification when an update is available and you started it minimised to the tray.
 - Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.

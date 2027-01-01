@@ -19,6 +19,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 - `ProviderSetupTests.cs`: saved settings reach each provider, and every setup creates a new one.
 - `ScreenCaptureProcessorLifetimeTests.cs`: the screen capture processor is rebuilt after disposal instead of reused.
 - `SwitchableDeviceTests.cs`: turning one device off restores it, and turning it on paints it in full.
+- `TrayUpdateCheckTests.cs`: the update check after a start in the tray repeats without a network and stops once the window opens.
 
 ## Rules
 

@@ -18,6 +18,8 @@ The long-lived services behind the app: the game connection and loop, the device
 - `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.
 - `SentryService.cs`: crash reporting and telemetry setup, consent filtering and heartbeat. Not started under a debugger.
 - `SparsePackageRegistrar.cs`: registers the sparse package that lets Dynamic Lighting run in the background.
+- `TrayNotice.cs`: a Windows notification with a click action, which also works when Chromatics runs as administrator.
+- `TrayUpdateCheck.cs`: looks for an update after a start in the tray, and again while there is no network.
 
 ## Devices and surface
 

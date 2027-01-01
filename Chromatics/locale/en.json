@@ -1097,5 +1097,6 @@
     "You picked the same device twice. Each device can only have one set of layers.": "You picked the same device twice. Each device can only have one set of layers.",
     "Ask me later": "Ask me later",
     "{0} layer(s)": "{0} layer(s)",
-    "Not connected now": "Not connected now"
+    "Not connected now": "Not connected now",
+    "Chromatics {0} is available. Click here to install it.": "Chromatics {0} is available. Click here to install it."
 }

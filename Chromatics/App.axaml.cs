@@ -174,12 +174,13 @@ namespace Chromatics
         // Avalonia shows whatever MainWindow holds when the lifetime starts,
         // which happens after this method returns and undoes any earlier
         // Hide(). Posting the assignment puts it after that point.
-        private static void StartInTray(IClassicDesktopStyleApplicationLifetime desktop, MainWindow mainWindow)
+        private void StartInTray(IClassicDesktopStyleApplicationLifetime desktop, MainWindow mainWindow)
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
             {
                 desktop.MainWindow = mainWindow;
                 await mainWindow.StartBackendAsync();
+                await mainWindow.LookForUpdateInTrayAsync(ShowMainWindow);
             });
         }
 

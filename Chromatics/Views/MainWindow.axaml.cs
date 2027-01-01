@@ -7,12 +7,14 @@ using Avalonia.Threading;
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.ViewModels;
 using Chromatics.Views.Dialogs;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chromatics.Views
@@ -236,9 +238,13 @@ namespace Chromatics.Views
         private bool _askingAboutDevices;
         private bool _updateChecked;
         private bool _updateCheckRunning;
+        private TrayNotice _updateNotice;
+        private readonly CancellationTokenSource _closing = new();
 
         private async void OnOpened(object sender, EventArgs e)
         {
+            _updateNotice?.Dispose();
+            _updateNotice = null;
             ForceTaskbarIcon();
             await StartBackendAsync();
             await AskAboutDevicesAsync();
@@ -346,11 +352,36 @@ namespace Chromatics.Views
             if (_backendStopped) return;
             _backendStopped = true;
 
+            _closing.Cancel();
+            _updateNotice?.Dispose();
             GameController.Exit();
             KeyController.Stop();
             RGBController.Unload();
 
             (DataContext as MainWindowViewModel)?.Dispose();
+        }
+
+        /// <summary>Tells someone who started Chromatics in the tray about an update. Opening the window offers to install it.</summary>
+        public async Task LookForUpdateInTrayAsync(Action openWindow)
+        {
+            if (!AppSettings.GetSettings().checkupdates) return;
+            try
+            {
+                var update = await TrayUpdateCheck.RunAsync(
+                    () => UpdateService.CheckAsync(AppSettings.GetSettings().betaChannel), () => IsVisible, TimeSpan.FromMinutes(5), _closing.Token);
+                if (update == null) return;
+
+                var loc = LocalizationService.Instance;
+                var version = update.Info.TargetFullRelease.Version;
+                _updateNotice = new TrayNotice(loc["Update Available"],
+                    string.Format(loc["Chromatics {0} is available. Click here to install it."], $"{version.Major}.{version.Minor}.{version.Patch}"),
+                    () => Dispatcher.UIThread.Post(openWindow));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Logger.WriteVerbose($"[MainWindow] No update notice: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         private async Task CheckForUpdateAsync()
