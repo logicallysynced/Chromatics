@@ -27,6 +27,8 @@ public sealed class DeviceHost
     private readonly Dictionary<string, Slot> _slots = [];
     private readonly HashSet<IRGBDevice> _announced = [];
     private bool _closed;
+    private bool _released;
+    private Task _handover = Task.CompletedTask;
 
     /// <param name="prepare">Identifies a new device and applies its layout and brightness, before it is drawn.</param>
     /// <param name="isDisabled">Whether the user turned the device off. Asked after <paramref name="prepare"/>.</param>
@@ -66,7 +68,12 @@ public sealed class DeviceHost
             if (!_slots.TryGetValue(name, out var slot))
                 _slots[name] = slot = new Slot(name);
             var wanted = (slot.Wanted ??= new CancellationTokenSource()).Token;
-            return slot.Enqueue(() => StartAsync(slot, create, wanted));
+            return slot.Enqueue(async () =>
+            {
+                var result = await StartAsync(slot, create, wanted).ConfigureAwait(false);
+                await HandOverAsync(slot).ConfigureAwait(false);
+                return result;
+            });
         }
     }
 
@@ -82,6 +89,101 @@ public sealed class DeviceHost
             slot.Wanted = null;
             return slot.Enqueue(() => StopAsync(slot));
         }
+    }
+
+    /// <summary>
+    /// Gives every device back to its own app, or takes them all back. Providers
+    /// that start meanwhile follow.
+    /// </summary>
+    /// <returns>Done once every provider has changed hands.</returns>
+    public Task SetReleasedAsync(bool released)
+    {
+        lock (_lock)
+        {
+            if (_closed || _released == released) return _handover;
+
+            _released = released;
+            if (_slots.Values.Any(slot => slot.Provider != null))
+                Logger.WriteConsole(LoggerTypes.Devices, released
+                    ? "FFXIV isn't running, so your devices are back with their own apps."
+                    : "Chromatics is taking your devices back.");
+            return _handover = HandOverAllAsync(_handover);
+        }
+    }
+
+    private async Task HandOverAllAsync(Task previous)
+    {
+        await previous.ConfigureAwait(false);
+
+        Slot[] slots;
+        lock (_lock) slots = [.. _slots.Values];
+
+        // Devices with the same name are numbered as they arrive, so providers
+        // that have to start again take turns, as they do at launch.
+        var atOnce = slots.Where(slot => !slot.IsStopped).Select(Enqueue).ToList();
+        foreach (var slot in slots.Where(slot => slot.IsStopped)) await Enqueue(slot).ConfigureAwait(false);
+        await Task.WhenAll(atOnce).ConfigureAwait(false);
+
+        Task Enqueue(Slot slot)
+        {
+            lock (_lock) return slot.Enqueue(() => HandOverAsync(slot));
+        }
+    }
+
+    // Reads what is wanted when its turn comes, because that can have changed again.
+    private async Task<bool> HandOverAsync(Slot slot)
+    {
+        bool release;
+        CancellationToken wanted;
+        lock (_lock)
+        {
+            // Turned off, or about to be.
+            if (_closed || slot.Provider == null || slot.Wanted == null || slot.IsReleased == _released) return false;
+            release = slot.IsReleased = _released;
+            wanted = slot.Wanted.Token;
+        }
+
+        var provider = slot.Provider;
+        try
+        {
+            if (release && provider.SupportsControlHandoff) await provider.ReleaseControlAsync().ConfigureAwait(false);
+            else if (release) await PauseAsync(slot, provider).ConfigureAwait(false);
+            else if (slot.IsStopped) await RestartAsync(slot, provider, wanted).ConfigureAwait(false);
+            else await TakeBackAsync(slot, provider, wanted).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { /* turned off meanwhile */ }
+        catch (Exception ex)
+        {
+            Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] could not {(release ? "give its devices back" : "take its devices back")}: {ex.Message}", forwardToSentry: false);
+        }
+        return true;
+    }
+
+    private async Task TakeBackAsync(Slot slot, IRGBDeviceProvider provider, CancellationToken wanted)
+    {
+        try { await provider.ResumeControlAsync(wanted).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Its devices would stay dark. A new connection is tried again until it works.
+            Logger.WriteVerbose($"[{slot.Name}] could not resume and connects again: {ex.Message}");
+            await PauseAsync(slot, provider).ConfigureAwait(false);
+            await RestartAsync(slot, provider, wanted).ConfigureAwait(false);
+        }
+    }
+
+    // For providers without a way to let go. The connection is closed as it is
+    // on exit, but the provider keeps its place and the names it gave.
+    private async Task PauseAsync(Slot slot, IRGBDeviceProvider provider)
+    {
+        slot.IsStopped = true;
+        lock (_lock) slot.Version++;
+        await provider.StopAsync().ConfigureAwait(false);
+    }
+
+    private static async Task RestartAsync(Slot slot, IRGBDeviceProvider provider, CancellationToken wanted)
+    {
+        slot.IsStopped = false;
+        await provider.StartAsync(wanted).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -258,7 +360,7 @@ public sealed class DeviceHost
             {
                 if (!_announced.Remove(device)) continue;
                 slot.Missing.Remove(device);
-                unexplained = !slot.ReportedLost.Remove(device) && !slot.IsEnding;
+                unexplained = !slot.ReportedLost.Remove(device) && !slot.IsEnding && !slot.IsStopped;
             }
 
             if (unexplained) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(device)}.");
@@ -381,6 +483,12 @@ public sealed class DeviceHost
         /// <summary>What the user was last told about the connection.</summary>
         public Outage Reported { get; set; }
 
+        /// <summary>Its devices are with their own app.</summary>
+        public bool IsReleased { get; set; }
+
+        /// <summary>Released by closing the connection, so its devices left without a message.</summary>
+        public volatile bool IsStopped;
+
         /// <summary>Changes with the connection, so an old wait knows it is out of date.</summary>
         public int Version { get; set; }
 
@@ -395,6 +503,8 @@ public sealed class DeviceHost
         public void Begin()
         {
             IsEnding = false;
+            IsReleased = false;
+            IsStopped = false;
             Reported = Outage.None;
             Missing.Clear();
             ReportedLost.Clear();

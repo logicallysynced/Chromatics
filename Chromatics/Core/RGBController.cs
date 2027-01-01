@@ -31,6 +31,12 @@ namespace Chromatics.Core
 
         internal static DeviceHost Devices { get; } = CreateDeviceHost();
 
+        /// <summary>Gives the devices to their own apps while FFXIV is not running, if the user wants that.</summary>
+        public static DeviceControl Control { get; } = new(
+            () => _loaded && !GameController.IsGameConnected() && AppSettings.GetSettings().releaseDevicesWhenDisconnected,
+            released => Devices.SetReleasedAsync(released),
+            TimeSpan.FromSeconds(10));
+
         private static bool _loaded;
 
         private static readonly System.Threading.Lock _devicesLock = new();
@@ -607,6 +613,7 @@ namespace Chromatics.Core
             // already attached (device re-enable / hot-plug mid-game) and
             // only idles when genuinely disconnected with the setting on.
             ApplyUpdateRate();
+            Control.Update();
 
             if (!_effects.effect_startupanimation) return;
 
@@ -657,6 +664,7 @@ namespace Chromatics.Core
                 // Game just attached (gameConnected is already true here),
                 // so this restores the configured rate.
                 ApplyUpdateRate();
+                Control.Update();
             }
 
             List<EffectLedGroup> snapshot;

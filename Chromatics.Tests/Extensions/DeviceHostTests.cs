@@ -551,11 +551,156 @@ public sealed class DeviceHostTests : IDisposable
         await host.CloseAsync(Wait.Patience);
     }
 
-    private static DebugDeviceProvider Provider(string name, ILoggerFactory? logger = null) => new(new DebugDeviceProviderOptions
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Releasing_StopsPaintingUntilTheDevicesAreTakenBack(bool canHandOff)
+    {
+        var provider = Provider("Vendor", canHandOff: canHandOff);
+        var id = provider.SimulateArrive(TestBoard.OneKey(), "a");
+        _host.Added += device => Paint(device);
+        await _host.AddAsync("Vendor", () => provider);
+        var name = _surface.Devices[0].DeviceInfo.DeviceName;
+        await DrawAsync(provider);
+        Assert.Equal(200, provider.GetWrites(id)[^1].Color.R);
+
+        await Wait.For(_host.SetReleasedAsync(true));
+        provider.ClearWrites();
+        _surface.Update(UpdateFlags.FlushLeds);
+        await Task.Delay(100, Cancel);
+        Assert.Empty(provider.GetWrites(id));
+        // Only closing the connection gives these devices back.
+        Assert.Equal(canHandOff ? ProviderState.Ready : ProviderState.Stopped, provider.State);
+        if (canHandOff) Assert.Equal(DeviceConnectionState.Suspended, provider.Devices[0].ConnectionState);
+
+        await Wait.For(_host.SetReleasedAsync(false));
+        await Wait.UntilAsync(() => _surface.Devices.Length == 1);
+        await DrawAsync(provider);
+        Assert.Equal(200, provider.GetWrites(id)[^1].Color.R);
+        Assert.Equal(name, _surface.Devices[0].DeviceInfo.DeviceName);
+        Assert.DoesNotContain(_log.Lines, line => line.StartsWith("Lost"));
+        Assert.DoesNotContain(_events, e => e.StartsWith("lost"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProviderTurnedOnWhileReleased_IsReleasedToo(bool canHandOff)
+    {
+        await _host.SetReleasedAsync(true);
+        var provider = Provider("Vendor", canHandOff: canHandOff);
+        provider.SimulateArrive(TestBoard.OneKey(), "a");
+
+        var result = await _host.AddAsync("Vendor", () => provider);
+
+        Assert.Single(result!.Devices);
+        if (canHandOff) Assert.Equal(DeviceConnectionState.Suspended, provider.Devices[0].ConnectionState);
+        else Assert.Equal(ProviderState.Stopped, provider.State);
+    }
+
+    [Fact]
+    public async Task DisabledDevice_StaysOffAfterARelease()
+    {
+        _disabled.Add("a");
+        var provider = Provider("Vendor", canHandOff: false);
+        provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Vendor", () => provider);
+
+        await _host.SetReleasedAsync(true);
+        await _host.SetReleasedAsync(false);
+
+        Assert.Single(provider.Devices);
+        Assert.Empty(_surface.Devices);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProviderTurnedOffWhileReleased_StaysOff(bool canHandOff)
+    {
+        var provider = Provider("Vendor", canHandOff: canHandOff);
+        provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Vendor", () => provider);
+
+        await _host.SetReleasedAsync(true);
+        await Wait.For(_host.RemoveAsync("Vendor"));
+        await Wait.For(_host.SetReleasedAsync(false));
+
+        Assert.Equal(ProviderState.Stopped, provider.State);
+        Assert.Empty(_surface.Devices);
+    }
+
+    [Fact]
+    public async Task ProviderTurnedOffDuringAHandover_DoesNotConnectAgain()
+    {
+        var closing = new TaskCompletionSource();
+        var provider = new TestProvider("Vendor") { Disconnect = () => closing.Task };
+        await _host.AddAsync("Vendor", () => provider);
+
+        var release = _host.SetReleasedAsync(true);
+        await Wait.UntilAsync(() => provider.State == ProviderState.Stopping);
+        var secondAdd = _host.AddAsync("Vendor", () => provider);
+        var takeBack = _host.SetReleasedAsync(false);
+        var removal = _host.RemoveAsync("Vendor");
+        closing.SetResult();
+
+        await Wait.For(Task.WhenAll(release, secondAdd, takeBack, removal));
+        Assert.Equal(1, provider.Connects);
+        Assert.Equal(ProviderState.Stopped, provider.State);
+    }
+
+    [Fact]
+    public async Task ChangingHandsQuickly_EndsWithTheLastAnswer()
+    {
+        var provider = Provider("Vendor", canHandOff: false);
+        provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Vendor", () => provider);
+
+        for (var i = 0; i < 5; i++)
+        {
+            _ = _host.SetReleasedAsync(true);
+            _ = _host.SetReleasedAsync(false);
+        }
+        await Wait.For(_host.SetReleasedAsync(false));
+
+        Assert.Equal(ProviderState.Ready, provider.State);
+        Assert.Single(_surface.Devices);
+    }
+
+    [Fact]
+    public async Task ResumeThatFails_ConnectsAgain()
+    {
+        var provider = new TestProvider("Vendor") { CanHandOff = true, ResumeError = new IOException("port in use") };
+        await _host.AddAsync("Vendor", () => provider);
+        await _host.SetReleasedAsync(true);
+
+        await Wait.For(_host.SetReleasedAsync(false));
+
+        Assert.Equal(2, provider.Connects);
+        Assert.Equal(ProviderState.Ready, provider.State);
+        Assert.DoesNotContain(_log.Lines, line => line.Contains("could not"));
+    }
+
+    [Fact]
+    public async Task ReleasedVendorApp_IsNotReportedAsConnected()
+    {
+        var provider = Provider("Vendor", canHandOff: false);
+        provider.SimulateSessionLost();
+        await _host.AddAsync("Vendor", () => provider);
+        provider.SimulateSessionRestored();
+        await Wait.UntilAsync(() => provider.State == ProviderState.Ready);
+
+        await _host.SetReleasedAsync(true);
+        await Task.Delay(_settle * 2, Cancel);
+
+        Assert.DoesNotContain("[Vendor] is connected.", _log.Lines);
+    }
+
+    private static DebugDeviceProvider Provider(string name, ILoggerFactory? logger = null, bool canHandOff = true) => new(new DebugDeviceProviderOptions
     {
         Name = name,
         RecordWrites = true,
-        SupportsControlHandoff = true,
+        SupportsControlHandoff = canHandOff,
         Watch = { Debounce = TimeSpan.FromMilliseconds(10) },
         SessionRetry = { InitialDelay = TimeSpan.FromMilliseconds(20), MaxDelay = TimeSpan.FromMilliseconds(20) },
     }, logger);
@@ -568,10 +713,10 @@ public sealed class DeviceHostTests : IDisposable
     private EffectLedGroup Paint(IRGBDevice device) =>
         new(_surface, device.Leds) { Brush = new SolidColorBrush(Rgb.Of(200, 0, 0)) };
 
-    private async Task DrawAsync()
+    private async Task DrawAsync(DebugDeviceProvider? provider = null)
     {
         _surface.Update();
-        await _provider.WaitForPendingWritesAsync(Cancel);
+        await (provider ?? _provider).WaitForPendingWritesAsync(Cancel);
     }
 
     private async Task ExpectEventsAsync(params string[] expected)
@@ -593,6 +738,12 @@ public sealed class DeviceHostTests : IDisposable
         public Func<CancellationToken, Task> Connect { get; init; } = _ => Task.CompletedTask;
         public Func<Task> Disconnect { get; init; } = () => Task.CompletedTask;
         public Exception? ListError { get; init; }
+
+        public bool CanHandOff { get; init; }
+        public Exception? ResumeError { get; init; }
+        public override bool SupportsControlHandoff => CanHandOff;
+        protected override ValueTask ResumeControlCoreAsync(CancellationToken cancellationToken) =>
+            ResumeError == null ? ValueTask.CompletedTask : ValueTask.FromException(ResumeError);
 
         public TaskCompletionSource Connecting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Connects => _connects;

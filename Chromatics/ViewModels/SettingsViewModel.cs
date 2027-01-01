@@ -39,6 +39,7 @@ namespace Chromatics.ViewModels
             _dynamicLightingBypassConflictCheck = s.dynamicLightingBypassConflictCheck;
             _closeWithGame = s.closeWithGame;
             _idleRefreshWhenDisconnected = s.idleRefreshWhenDisconnected;
+            _releaseDevicesWhenDisconnected = s.releaseDevicesWhenDisconnected;
             _globalBrightness = s.globalbrightness;
 
             foreach (var t in Enum.GetValues(typeof(Theme)).Cast<Theme>())
@@ -206,6 +207,22 @@ namespace Chromatics.ViewModels
                     s.idleRefreshWhenDisconnected = value;
                     AppSettings.SaveSettings(s);
                     RGBController.ReapplyIdleUpdateRate();
+                }
+            }
+        }
+
+        private bool _releaseDevicesWhenDisconnected;
+        public bool ReleaseDevicesWhenDisconnected
+        {
+            get => _releaseDevicesWhenDisconnected;
+            set
+            {
+                if (SetProperty(ref _releaseDevicesWhenDisconnected, value))
+                {
+                    var s = AppSettings.GetSettings();
+                    s.releaseDevicesWhenDisconnected = value;
+                    AppSettings.SaveSettings(s);
+                    RGBController.Control.Update();
                 }
             }
         }

@@ -33,6 +33,8 @@ namespace Chromatics.Views.Dialogs
             var questions = RGBController.GetDeviceQuestions();
             if (questions.Count == 0) return false;
 
+            // Lighting one up needs it connected.
+            using var hold = RGBController.Control.Hold();
             var dialog = new MatchDevicesDialog(questions, id => _ = RGBController.FlashAsync(id));
             await dialog.ShowDialog(owner);
 

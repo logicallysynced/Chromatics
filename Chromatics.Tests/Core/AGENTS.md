@@ -9,6 +9,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 
 ## Files
 
+- `DeviceControlTests.cs`: when devices are released while the game is not running, and when they are taken back.
 - `DeviceIdentityTests.cs`: devices keep their id, brightness and layers through replugging and restarts, and take over the ones the user matches.
 - `DeviceProvidersTests.cs`: the provider registry covers every setting, runs changes in order, waits for closed vendor apps and survives blocked libraries.
 - `FakeProvider.cs`: a registry entry and a provider of ours with devices a test plugs in.

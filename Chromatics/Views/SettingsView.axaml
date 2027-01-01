@@ -35,6 +35,9 @@
                     <CheckBox Content="{loc:Tr Key='Lower the RGB refresh rate while FFXIV is not running.'}"
                               IsChecked="{Binding IdleRefreshWhenDisconnected, Mode=TwoWay}"
                               ToolTip.Tip="{loc:Tr Key='The configured refresh rate resumes when Chromatics attaches to FFXIV. Default: Enabled'}" />
+                    <CheckBox Content="{loc:Tr Key='Let other lighting apps control your devices while FFXIV is not running.'}"
+                              IsChecked="{Binding ReleaseDevicesWhenDisconnected, Mode=TwoWay}"
+                              ToolTip.Tip="{loc:Tr Key='Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled'}" />
                 </StackPanel>
             </HeaderedContentControl>
 

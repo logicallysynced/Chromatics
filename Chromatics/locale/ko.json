@@ -1085,5 +1085,7 @@
   "Nothing to match": "일치시킬 항목 없음",
   "Either all your saved layers have a device, or no connected device fits the ones that don't.": "저장된 모든 레이어에 이미 장치가 지정되어 있거나, 지정되지 않은 레이어에 맞는 연결된 장치가 없습니다.",
   "{0} is not running": "{0}이(가) 실행 중이 아닙니다",
-  "{0} stays on. Your devices appear once its app is running.": "{0}은(는) 켜진 상태로 유지됩니다. 해당 앱이 실행되면 장치가 표시됩니다."
+  "{0} stays on. Your devices appear once its app is running.": "{0}은(는) 켜진 상태로 유지됩니다. 해당 앱이 실행되면 장치가 표시됩니다.",
+  "Let other lighting apps control your devices while FFXIV is not running.": "FFXIV가 실행 중이 아닐 때 다른 조명 앱이 장치를 제어하도록 허용합니다.",
+  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "Chromatics가 FFXIV에 연결될 때와 매핑 탭이 열려 있는 동안에는 장치 제어권을 다시 가져옵니다. 기본값: 비활성화"
 }

@@ -5,9 +5,11 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Chromatics.Core;
 using Chromatics.Helpers;
 using Chromatics.Layers;
 using Chromatics.ViewModels.Mapping;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -16,6 +18,8 @@ namespace Chromatics.Views.Mapping
     public partial class MappingView : UserControl
     {
         private TabControl _hostTab;
+        private Window _hostWindow;
+        private IDisposable _deviceHold;
 
         public MappingView()
         {
@@ -29,6 +33,10 @@ namespace Chromatics.Views.Mapping
             _hostTab = this.FindAncestorOfType<TabControl>();
             if (_hostTab != null)
                 _hostTab.SelectionChanged += OnTabSelectionChanged;
+            _hostWindow = this.FindAncestorOfType<Window>();
+            if (_hostWindow != null)
+                _hostWindow.PropertyChanged += OnWindowPropertyChanged;
+            HoldDevicesWhileOpen();
 
             if (DataContext is MappingViewModel vm)
                 vm.RefreshRotatingTip();
@@ -41,6 +49,32 @@ namespace Chromatics.Views.Mapping
                 _hostTab.SelectionChanged -= OnTabSelectionChanged;
                 _hostTab = null;
             }
+            if (_hostWindow != null)
+            {
+                _hostWindow.PropertyChanged -= OnWindowPropertyChanged;
+                _hostWindow = null;
+            }
+            HoldDevicesWhileOpen();
+        }
+
+        private void OnWindowPropertyChanged(object sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == IsVisibleProperty || e.Property == Window.WindowStateProperty) HoldDevicesWhileOpen();
+        }
+
+        // The tab lists, previews and edits connected devices, so it needs them
+        // even when they are released because the game is not running.
+        private void HoldDevicesWhileOpen()
+        {
+            var isOpen = _hostWindow is { IsVisible: true } window && window.WindowState != WindowState.Minimized
+                && _hostTab?.SelectedItem is TabItem tab && ReferenceEquals(tab.Content, this);
+
+            if (isOpen) _deviceHold ??= RGBController.Control.Hold();
+            else
+            {
+                _deviceHold?.Dispose();
+                _deviceHold = null;
+            }
         }
 
         // Default Avalonia TabControl keeps every TabItem's content materialised
@@ -51,6 +85,7 @@ namespace Chromatics.Views.Mapping
         // is this view, the Mapping tab just became active.
         private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            HoldDevicesWhileOpen();
             if (sender is TabControl tc
                 && ReferenceEquals(tc.SelectedContent, this)
                 && DataContext is MappingViewModel vm)

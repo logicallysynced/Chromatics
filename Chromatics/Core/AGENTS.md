@@ -10,6 +10,7 @@ The long-lived services behind the app: the game connection and loop, the device
 - `AdminElevationHelper.cs`: prompts for and performs the relaunch as administrator, which reading game memory needs.
 - `AppSettings.cs`: holds the live `SettingsModel`, loads and saves it, repairs bad values and raises the keyboard layout event.
 - `CrashHandler.cs`: single path for fatal errors. Shows the feedback dialog, then kills the process. Does nothing under a debugger.
+- `DeviceControl.cs`: decides when the devices go back to their own apps because FFXIV is not running, and when to take them back.
 - `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
 - `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.

@@ -20,6 +20,7 @@ What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 
 - `DeviceHost` owns the providers, not the surface. Call `CloseAsync` before disposing the surface, or smart lights are not put back.
 - Add and remove providers through `DeviceHost`. RGB.NET throws on the blocking calls inside provider events.
+- `SetReleasedAsync` gives devices back to their own apps. Providers without `SupportsControlHandoff` close their connection for it, so their devices are removed and come back as new objects.
 - A provider in the `Ready` state has not listed its devices yet, and can still fail. Do not tell the user it is connected on that alone.
 - `DeviceHost` events come from provider threads. Move to the UI thread before touching a view model.
 - The surface needs `ClearAfterCommit` and `CompositeOverBlack` set to false. The defaults turn LEDs black when an effect leaves them alone.

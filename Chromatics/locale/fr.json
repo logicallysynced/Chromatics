@@ -1084,5 +1084,7 @@
   "Nothing to match": "Rien à associer",
   "Either all your saved layers have a device, or no connected device fits the ones that don't.": "Soit tous vos calques enregistrés ont un appareil, soit aucun appareil connecté ne correspond à ceux qui n’en ont pas.",
   "{0} is not running": "{0} n’est pas en cours d’exécution",
-  "{0} stays on. Your devices appear once its app is running.": "{0} reste activé. Vos appareils apparaîtront une fois son application lancée."
+  "{0} stays on. Your devices appear once its app is running.": "{0} reste activé. Vos appareils apparaîtront une fois son application lancée.",
+  "Let other lighting apps control your devices while FFXIV is not running.": "Permettre à d’autres applications d’éclairage de contrôler vos appareils lorsque FFXIV n’est pas en cours d’exécution.",
+  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "Chromatics en reprend le contrôle lorsqu’il se connecte à FFXIV, ainsi que lorsque l’onglet Mappages est ouvert. Par défaut : désactivé"
 }

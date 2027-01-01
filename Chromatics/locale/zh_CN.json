@@ -1084,5 +1084,7 @@
   "Nothing to match": "没有可匹配项",
   "Either all your saved layers have a device, or no connected device fits the ones that don't.": "您保存的所有图层都已指定设备，或者没有已连接的设备适合尚未指定设备的图层。",
   "{0} is not running": "{0} 未运行",
-  "{0} stays on. Your devices appear once its app is running.": "{0} 保持开启。其应用运行后，您的设备就会显示出来。"
+  "{0} stays on. Your devices appear once its app is running.": "{0} 保持开启。其应用运行后，您的设备就会显示出来。",
+  "Let other lighting apps control your devices while FFXIV is not running.": "在 FFXIV 未运行时，允许其他灯光应用控制您的设备。",
+  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "当 Chromatics 连接到 FFXIV 时，以及“映射”选项卡打开期间，它会重新接管这些设备。默认：已禁用"
 }

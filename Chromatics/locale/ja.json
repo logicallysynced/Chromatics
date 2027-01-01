@@ -1085,5 +1085,7 @@
   "Nothing to match": "対応付けるものがありません",
   "Either all your saved layers have a device, or no connected device fits the ones that don't.": "保存済みレイヤーにはすべてデバイスが設定されているか、未設定のレイヤーに合う接続済みデバイスがありません。",
   "{0} is not running": "{0} は実行されていません",
-  "{0} stays on. Your devices appear once its app is running.": "{0} はオンのままです。アプリが起動すると、デバイスが表示されます。"
+  "{0} stays on. Your devices appear once its app is running.": "{0} はオンのままです。アプリが起動すると、デバイスが表示されます。",
+  "Let other lighting apps control your devices while FFXIV is not running.": "FFXIVが実行されていない間、他のライティングアプリがデバイスを制御できるようにします。",
+  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "Chromaticsは、FFXIVに接続したとき、および「マッピング」タブが開いている間、デバイスの制御を取り戻します。デフォルト：無効"
 }

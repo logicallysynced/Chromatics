@@ -34,6 +34,7 @@ namespace Chromatics.Models
         // connected; the configured rate resumes on attach. Off means the
         // configured rate runs at all times.
         public bool idleRefreshWhenDisconnected { get; set; } = true;
+        public bool releaseDevicesWhenDisconnected { get; set; } = false;
         public int globalbrightness { get; set; } = 100;
         public double criticalHpPercentage { get; set; } = 20.0;
         public int screenCaptureTopLeftOffsetX { get; set; } = 0;

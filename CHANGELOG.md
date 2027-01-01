@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.25
+## 4.5.26
 
 - Your layers and settings move to this version by themselves. Chromatics saves a backup in its settings folder before it changes them.
 - If Chromatics can't tell which device some saved layers belong to, it asks you once. You can change your mind with Match devices in Settings.
@@ -33,6 +33,7 @@ All notable changes to Chromatics are documented here.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - The console and saved logs give more detail when a device or its app fails.
 - On the Mappings tab, Add Dynamic Layer is now called Add Layer, and the on/off checkbox of every layer sits in the same place.
+- **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings. It's off by default.
 
 ## 4.4.5
 
