@@ -37,6 +37,16 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
+            var reader = GameController.GetGameData()?.Reader;
+            Show(layer, reader != null && reader.CanGetTargetInfo() ? ProgressOf(reader.GetTargetInfo().TargetInfo) : null);
+        }
+
+        /// <summary>How far the target's cast is. With no target the bar is empty.</summary>
+        public static double ProgressOf(Sharlayan.Core.TargetInfo info) => info?.CurrentTarget?.CastingPercentage ?? 0.0;
+
+        /// <summary>Shows how far a cast is, from 0 to 1. Null leaves the bar as it is.</summary>
+        public void Show(IMappingLayer layer, double? progress)
+        {
             if (_disposed) return;
 
             TargetCastbarDynamicModel model;
@@ -66,16 +76,8 @@ namespace Chromatics.Layers
                     return;
             }
 
-            // Process data from FFXIV
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetTargetInfo())
+            if (progress is { } currentVal)
             {
-                var getCurrentTarget = _memoryHandler.Reader.GetTargetInfo().TargetInfo;
-
-                // With no target the bar is empty. Returning here would leave it on
-                // the last cast.
-                var currentVal = getCurrentTarget?.CurrentTarget?.CastingPercentage ?? 0.0;
                 var minVal = 0.0;
                 var maxVal = 1.0;
 

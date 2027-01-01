@@ -112,7 +112,7 @@ namespace Chromatics.Layers
                 lastZoneName = currentZone;
             }
 
-            if (currentBgmId == VictoryBgmId && raidEffectsRunning)
+            if (currentBgmId == VictoryBgmId)
             {
                 dutyComplete = true;
                 raidEffectsRunning = false;

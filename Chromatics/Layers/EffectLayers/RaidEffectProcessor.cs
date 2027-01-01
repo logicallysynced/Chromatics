@@ -19,6 +19,7 @@ namespace Chromatics.Layers
         private static RaidEffectProcessor? _instance;
         private readonly RaidDirector _director = new();
         private readonly RaidOverlays _overlays;
+        private RaidScene _scene;
         private bool _disposed;
 
         private RaidEffectProcessor()
@@ -31,28 +32,32 @@ namespace Chromatics.Layers
 
         public static RaidEffectProcessor Instance => _instance ??= new RaidEffectProcessor();
 
-        public override void Process(IMappingLayer layer)
+        /// <summary>Picks the scene for every device. Call once per tick, before the layers.</summary>
+        public void Update()
         {
-            if (_disposed) return;
+            _scene = default;
 
             var reader = GameController.GetGameData()?.Reader;
-            if (reader is null || !reader.CanGetActors() || reader.GetCurrentPlayer().Entity is not { } player)
-            {
-                _overlays.Hide(layer.layerID);
-                return;
-            }
+            if (reader is null || !reader.CanGetActors() || reader.GetCurrentPlayer().Entity is not { } player) return;
 
             var game = reader.GetGameState();
             var zone = GameHelper.GetZoneNameById(player.MapTerritory);
             bool inViewer = CutsceneViewerTestMode && game.WatchingCutscene && zone == "Private Mansion - Mist";
 
-            // Before the checks below, so the fight moves on while this device or
-            // the whole setting is off.
-            var scene = _director.Direct(
+            // Also while the setting is off, so the fight moves on.
+            _scene = _director.Direct(
                 new RaidMoment(
                     zone, game.InInstance || inViewer, game.CurrentBgmId, game.WatchingCutscene,
                     game.BgmScenes is { Count: > 0 } scenes ? scenes[0].PlayingBgmId : 0u, DateTime.UtcNow),
                 CutsceneViewerTestMode);
+        }
+
+        public override void Process(IMappingLayer layer) => Show(layer, _scene);
+
+        /// <summary>Shows a scene on one layer, unless the user has effects off.</summary>
+        public void Show(IMappingLayer layer, RaidScene scene)
+        {
+            if (_disposed) return;
 
             if (scene.Kind == RaidSceneKind.None || !layer.Enabled
                 || !RGBController.GetEffectsSettings().effect_raideffects || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid))

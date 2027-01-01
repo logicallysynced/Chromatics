@@ -124,6 +124,104 @@ public class RaidDirectorTests
     }
 
     [Fact]
+    public void Arcadia_StartsWithTheEndOfTheCutscene_ButSettlesAgainAfterALaterOne()
+    {
+        Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
+        PlayCutscene();
+        Assert.Equal(EffectCatalog.ArcadiaIntro, Ask().Effect);
+
+        _moment = _moment with { BgmId = 777 };
+        Ask();
+        _moment = _moment with { BgmId = EffectCatalog.ArcadiaPhase1Bgm };
+        PlayCutscene();
+        Near(1.25, SecondsUntil(Plays));
+
+        void PlayCutscene()
+        {
+            _moment = _moment with { InCutscene = true };
+            Wait(6);
+            _moment = _moment with { InCutscene = false };
+        }
+    }
+
+    [Fact]
+    public void Arcadia_ALoadingScreenStartsTheSettlingOver()
+    {
+        Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
+        Wait(1);
+        _moment = _moment with { InCutscene = true };
+        Wait(1);
+        _moment = _moment with { InCutscene = false };
+        Near(1.25, SecondsUntil(Plays));
+    }
+
+    // Its opening counts from the first note, so the usual two seconds of black are left out.
+    [Fact]
+    public void Arcadia_SilentEntry_OnlyWaitsForTheMusicToSettle()
+    {
+        Enter("Arcadia", 0);
+        Wait(3);
+        _moment = _moment with { BgmId = EffectCatalog.ArcadiaPhase1Bgm };
+        Near(1.25, SecondsUntil(Plays));
+    }
+
+    [Theory]
+    [InlineData("Arcadia", EffectCatalog.ArcadiaPhase2Bgm)]
+    [InlineData("Rebel Ring", 4000u)]
+    public void Arcadia_TheOpeningPlaysAgainAfterSomethingElse(string zone, uint bgm)
+    {
+        Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
+        Wait(20);
+        Enter(zone, bgm);
+        Ask();
+        Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
+        Assert.Equal(EffectCatalog.ArcadiaIntro, Ask().Effect);
+        Near(11, SecondsUntil(s => s.Kind == RaidSceneKind.RedFlash));
+    }
+
+    // The old track ends the flash early, and the new effect starts after it.
+    [Fact]
+    public void Arcadia_MusicThatChangesDuringTheFlash_EndsIt()
+    {
+        Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
+        SecondsUntil(s => s.Kind == RaidSceneKind.RedFlash);
+        _moment = _moment with { BgmId = 777 };
+        Assert.Equal(RaidSceneKind.Black, Ask().Kind);
+        _moment = _moment with { BgmId = EffectCatalog.ArcadiaPhase2Bgm };
+        Assert.Equal("Arcadia P2", Ask().Effect?.Name);
+    }
+
+    [Fact]
+    public void AnotherZoneWithTheSameEffect_StartsItAgain()
+    {
+        Enter("The Ageless Necropolis", 4000);
+        var before = Ask();
+        Enter("The Lightless Abyss", 4000);
+        Assert.Equal(before.Effect, Ask().Effect);
+        Assert.NotEqual(before, Ask());
+    }
+
+    [Fact]
+    public void LeavingTheInstance_ForgetsTheMusic()
+    {
+        Enter("Hunter's Ring", 20149);
+        SecondsUntil(Plays);
+        _moment = _moment with { InInstance = false };
+        Assert.Equal(RaidSceneKind.None, Ask().Kind);
+        _moment = _moment with { InInstance = true };
+        Near(1.25, SecondsUntil(Plays));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("???")]
+    public void AZoneWithoutAName_ShowsNothing(string zone)
+    {
+        Enter(zone, 0);
+        Assert.Equal(RaidSceneKind.None, Ask().Kind);
+    }
+
+    [Fact]
     public void Arcadia_ASlowTickDoesNotSwallowTheFlash()
     {
         Enter("Arcadia", EffectCatalog.ArcadiaPhase1Bgm);
@@ -163,15 +261,15 @@ public class RaidDirectorTests
         Assert.Equal(RaidSceneKind.None, Ask().Kind);
     }
 
+    // The fight can go quiet before the fanfare. The effect must not come back for it.
     [Fact]
-    public void EveryDeviceGetsTheSameAnswerInATick()
+    public void VictoryFanfareAfterASilence_EndsTheEffect()
     {
-        Enter("Arcadia", 0);
-        uint[] music = [0, EffectCatalog.ArcadiaPhase1Bgm, Silence, EffectCatalog.ArcadiaPhase1Bgm, EffectCatalog.ArcadiaPhase2Bgm];
-        foreach (var bgm in music)
-        {
-            _moment = _moment with { BgmId = bgm };
-            for (int i = 0; i < 300; i++, _now = _now.AddSeconds(Tick)) Assert.Equal(Ask(), Ask());
-        }
+        Enter("Rebel Ring", 4000);
+        Ask();
+        _moment = _moment with { BgmId = Silence };
+        Wait(1);
+        _moment = _moment with { BgmId = RaidEffectState.VictoryBgmId };
+        for (int i = 0; i < 60; i++, _now = _now.AddSeconds(Tick)) Assert.Equal(RaidSceneKind.None, Ask().Kind);
     }
 }

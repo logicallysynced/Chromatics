@@ -30,7 +30,7 @@ internal static class TestBoard
         return (surface, [.. order.Select(k => leds[k.Id])]);
     }
 
-    private static DeviceLayout Layout(RGBDeviceType type, IReadOnlyCollection<(LedId Id, int Row, int Column)> keys)
+    public static DeviceLayout Layout(RGBDeviceType type, IReadOnlyCollection<(LedId Id, int Row, int Column)> keys)
     {
         var file = Path.Combine(Path.GetTempPath(), $"chromatics-board-{Guid.NewGuid():N}.json");
         File.WriteAllText(file, JsonSerializer.Serialize(new

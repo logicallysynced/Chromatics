@@ -45,6 +45,24 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
+            var reader = GameController.GetGameData()?.Reader;
+            if (reader != null && reader.CanGetActors() && reader.CanGetJobResources())
+            {
+                var player = reader.GetCurrentPlayer();
+                var resources = reader.GetJobResources();
+                if (player.Entity != null && resources.JobResourcesContainer != null)
+                {
+                    Show(layer, player.Entity.Job, ReturnJobGauge(player, resources, RGBController.GetActivePalette()));
+                    return;
+                }
+            }
+
+            Show(layer, null, null);
+        }
+
+        /// <summary>Shows a job's gauge, or nothing for a job without one. A null job leaves the keys as they are.</summary>
+        public void Show(IMappingLayer layer, Actor.Job? job, JobGaugeResponse jobGauge)
+        {
             if (_disposed) return;
 
             JobGaugeADynamicModel model;
@@ -74,105 +92,95 @@ namespace Chromatics.Layers
                     return;
             }
 
-            // Process data from FFXIV
-            var _memoryHandler = GameController.GetGameData();
+            // The update request stays, so the keys are painted once there is a job.
+            if (job == null) return;
 
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetActors() && _memoryHandler.Reader.CanGetJobResources())
+            // Check if layer mode has changed
+            if (model._currentMode != layer.layerModes)
             {
-                var getCurrentPlayer = _memoryHandler.Reader.GetCurrentPlayer();
-                var getJobResources = _memoryHandler.Reader.GetJobResources();
-                if (getCurrentPlayer.Entity == null || getJobResources.JobResourcesContainer == null) return;
+                DetachAndClearGroups(model._localgroups);
+                model._currentMode = layer.layerModes;
+            }
 
-                // Check if layer mode has changed
-                if (model._currentMode != layer.layerModes)
+            // A new job can land on the same value, and still needs its own colours.
+            bool repaint = layer.requestUpdate || job != model._currentJob;
+            model._currentJob = job.Value;
+
+            if (jobGauge == null)
+            {
+                DetachAndClearGroups(model._localgroups);
+                model._currentJob = Actor.Job.Unknown;
+            }
+            else
+            {
+                model.highlight_brush ??= new SolidColorBrush(jobGauge.fullColor);
+                model.highlight_brush.Color = jobGauge.fullColor;
+
+                model.empty_brush = layer.allowBleed
+                    ? new SolidColorBrush(Color.Transparent)
+                    : new SolidColorBrush(jobGauge.emptyColor);
+
+                if (layer.layerModes == Enums.LayerModes.Interpolate)
                 {
-                    DetachAndClearGroups(model._localgroups);
-                    model._currentMode = layer.layerModes;
-                }
+                    // Interpolate implementation
+                    var currentVal_Interpolate = LinearInterpolation.Interpolate<double>(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, 0, countKeys + jobGauge.offset);
 
-                var jobGauge = ReturnJobGauge(getCurrentPlayer, getJobResources, _colorPalette);
-
-                // A new job can land on the same value, and still needs its own colours.
-                var job = getCurrentPlayer.Entity.Job;
-                bool repaint = layer.requestUpdate || job != model._currentJob;
-                model._currentJob = job;
-
-                if (jobGauge == null)
-                {
-                    DetachAndClearGroups(model._localgroups);
-                    model._currentJob = Actor.Job.Unknown;
-                }
-                else
-                {
-                    model.highlight_brush ??= new SolidColorBrush(jobGauge.fullColor);
-                    model.highlight_brush.Color = jobGauge.fullColor;
-
-                    model.empty_brush = layer.allowBleed
-                        ? new SolidColorBrush(Color.Transparent)
-                        : new SolidColorBrush(jobGauge.emptyColor);
-
-                    if (layer.layerModes == Enums.LayerModes.Interpolate)
+                    // Only rebuild groups when the interpolated position or a forced update changes
+                    if (currentVal_Interpolate != model._interpolateValue || repaint)
                     {
-                        // Interpolate implementation
-                        var currentVal_Interpolate = LinearInterpolation.Interpolate<double>(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, 0, countKeys + jobGauge.offset);
+                        var ledGroups = new List<EffectLedGroup>();
 
-                        // Only rebuild groups when the interpolated position or a forced update changes
-                        if (currentVal_Interpolate != model._interpolateValue || repaint)
+                        for (int i = 0; i < countKeys; i++)
                         {
-                            var ledGroups = new List<EffectLedGroup>();
-
-                            for (int i = 0; i < countKeys; i++)
-                            {
-                                var ledGroup = new EffectLedGroup(surface, [ledArray[i]])
-                                {
-                                    ZIndex = layer.zindex,
-                                };
-
-                                ledGroup.Detach();
-
-                                ledGroup.Brush = i <= currentVal_Interpolate ? model.highlight_brush : model.empty_brush;
-
-                                ledGroups.Add(ledGroup);
-                            }
-
-                            DetachAndClearGroups(model._localgroups);
-                            model._localgroups = ledGroups;
-                            model._interpolateValue = currentVal_Interpolate;
-                        }
-                    }
-                    else if (layer.layerModes == Enums.LayerModes.Fade)
-                    {
-                        // Fade implementation
-                        var currentVal_Fader = ColorHelper.GetInterpolatedColor(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, model.empty_brush.Color, model.highlight_brush.Color);
-
-                        if (currentVal_Fader != model._faderValue || repaint)
-                        {
-                            var ledGroup = new EffectLedGroup(surface, ledArray)
+                            var ledGroup = new EffectLedGroup(surface, [ledArray[i]])
                             {
                                 ZIndex = layer.zindex,
-                                Brush = new SolidColorBrush(currentVal_Fader)
                             };
 
                             ledGroup.Detach();
 
-                            DetachAndClearGroups(model._localgroups);
-                            model._localgroups.Add(ledGroup);
-                            model._faderValue = currentVal_Fader;
+                            ledGroup.Brush = i <= currentVal_Interpolate ? model.highlight_brush : model.empty_brush;
+
+                            ledGroups.Add(ledGroup);
                         }
+
+                        DetachAndClearGroups(model._localgroups);
+                        model._localgroups = ledGroups;
+                        model._interpolateValue = currentVal_Interpolate;
                     }
                 }
-
-                // Send layers to _layergroups Dictionary to be tracked outside this method
-                var lg = model._localgroups.ToArray();
-
-                if (_layergroups.ContainsKey(layer.layerID))
+                else if (layer.layerModes == Enums.LayerModes.Fade)
                 {
-                    _layergroups[layer.layerID] = lg;
+                    // Fade implementation
+                    var currentVal_Fader = ColorHelper.GetInterpolatedColor(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, model.empty_brush.Color, model.highlight_brush.Color);
+
+                    if (currentVal_Fader != model._faderValue || repaint)
+                    {
+                        var ledGroup = new EffectLedGroup(surface, ledArray)
+                        {
+                            ZIndex = layer.zindex,
+                            Brush = new SolidColorBrush(currentVal_Fader)
+                        };
+
+                        ledGroup.Detach();
+
+                        DetachAndClearGroups(model._localgroups);
+                        model._localgroups.Add(ledGroup);
+                        model._faderValue = currentVal_Fader;
+                    }
                 }
-                else
-                {
-                    _layergroups[layer.layerID] = lg;
-                }
+            }
+
+            // Send layers to _layergroups Dictionary to be tracked outside this method
+            var lg = model._localgroups.ToArray();
+
+            if (_layergroups.ContainsKey(layer.layerID))
+            {
+                _layergroups[layer.layerID] = lg;
+            }
+            else
+            {
+                _layergroups[layer.layerID] = lg;
             }
 
             // Apply lighting
@@ -775,17 +783,6 @@ namespace Chromatics.Layers
 
             base.Dispose(disposing);
             _instance = null;
-        }
-
-        private class JobGaugeResponse
-        {
-            public int minValue { get; set; } = 0;
-            public int maxValue { get; set; }
-            public int currentValue { get; set; }
-            public Color fullColor { get; set; }
-            public Color emptyColor { get; set; }
-            public bool direction { get; set; }
-            public int offset { get; set; } = 0;
         }
 
         private class JobGaugeADynamicModel

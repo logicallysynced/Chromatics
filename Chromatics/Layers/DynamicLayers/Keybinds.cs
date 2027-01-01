@@ -53,6 +53,14 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
+            var reader = GameController.GetGameData()?.Reader;
+            var containers = reader != null && reader.CanGetActions() ? reader.GetActions().ActionContainers : null;
+            Show(layer, containers?.Where(c => !hotbarTypes.Contains(c.ContainerType)).SelectMany(c => c.ActionItems), GetPushedModifiers());
+        }
+
+        /// <summary>Shows the actions of the hotbars. Without any, what is on the keys stays.</summary>
+        public void Show(IMappingLayer layer, IEnumerable<Sharlayan.Core.ActionItem> actions, Modifiers pushed)
+        {
             if (layer.deviceType != RGBDeviceType.Keyboard) return;
 
             if (layer.requestUpdate || !layer.Enabled)
@@ -61,20 +69,13 @@ namespace Chromatics.Layers
                 if (!layer.Enabled) return;
             }
 
-            var reader = GameController.GetGameData()?.Reader;
-            if (reader != null && reader.CanGetActions())
+            if (actions != null)
             {
-                var containers = reader.GetActions().ActionContainers;
-                if (containers == null) return;
-
                 if (!_groups.TryGetValue(layer.layerID, out var groups))
                     _groups[layer.layerID] = groups = new Dictionary<Led, EffectLedGroup>();
 
                 var palette = RGBController.GetActivePalette();
-                var pushed = GetPushedModifiers();
-                var colors = GetKeyColors(
-                    containers.Where(c => !hotbarTypes.Contains(c.ContainerType)).SelectMany(c => c.ActionItems),
-                    pushed, palette, layer.allowBleed);
+                var colors = GetKeyColors(actions, pushed, palette, layer.allowBleed);
                 var empty = layer.allowBleed ? Color.Transparent : ColorHelper.ColorToRGBColor(palette.KeybindDisabled.Color);
 
                 foreach (var led in GetLedArray(layer))
@@ -268,7 +269,7 @@ namespace Chromatics.Layers
             _instance = null;
         }
 
-        private enum Modifiers
+        public enum Modifiers
         {
             Null,
             None,

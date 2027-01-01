@@ -20,6 +20,7 @@ Processors that paint the keys the user chose, mostly from live game data. Read 
 - `JobGaugeA.cs`: first gauge resource, one switch case per job.
 - `JobGaugeB.cs`: second gauge resource, one switch case per job.
 - `JobGaugeC.cs`: third gauge resource, for the jobs that have one.
+- `JobGaugeResponse.cs`: a gauge value with its range and colours, for the three gauges.
 - `Keybinds.cs`: hotbar action state on keyboard keys, following held Ctrl, Alt and Shift.
 - `MPTracker.cs`: MP, or CP for crafters and GP for gatherers.
 - `ReactiveWeatherHighlight.cs`: current weather colour on the chosen keys.

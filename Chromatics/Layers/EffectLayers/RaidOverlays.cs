@@ -40,6 +40,13 @@ namespace Chromatics.Layers
         /// <summary>Shows a scene on one layer's lights, and leaves it alone if it already does.</summary>
         public void Show(int layerId, int zIndex, Led[] leds, RaidScene scene)
         {
+            // The device is unplugged.
+            if (leds.Length == 0)
+            {
+                Hide(layerId);
+                return;
+            }
+
             if (!_overlays.TryGetValue(layerId, out var overlay))
             {
                 var group = new EffectLedGroup(surface, leds);
@@ -48,6 +55,9 @@ namespace Chromatics.Layers
             }
             else if (!overlay.Group.SequenceEqual(leds))
             {
+                // A device that was plugged in again has new lights, and some effects
+                // keep painting the ones they started with.
+                Stop(overlay);
                 overlay.Group.SetLeds(leds);
             }
 

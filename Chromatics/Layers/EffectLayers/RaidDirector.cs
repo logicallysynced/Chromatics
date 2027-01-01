@@ -11,11 +11,11 @@ namespace Chromatics.Layers
     public enum RaidSceneKind { None, Black, RedFlash, Effect }
 
     /// <summary>What every background shows this tick. Two equal scenes are one run of an effect.</summary>
-    public readonly record struct RaidScene(RaidSceneKind Kind, RaidEffect? Effect = null, uint BgmId = 0);
+    public readonly record struct RaidScene(RaidSceneKind Kind, RaidEffect? Effect = null, uint BgmId = 0, string? Zone = null);
 
     /// <summary>
-    /// Picks the raid scene for the moment. It is asked once for every device each
-    /// tick, so asking twice has to give the same answer.
+    /// Picks the raid scene for the moment. Ask once each tick and show every device
+    /// the answer, because asking moves the fight on.
     /// </summary>
     public sealed class RaidDirector
     {
@@ -69,10 +69,10 @@ namespace Chromatics.Layers
         private static RaidScene Play(RaidEffect effect, RaidMoment moment)
         {
             RaidEffectState.raidEffectsRunning = true;
-            if (!effect.FollowsMusic) return new(RaidSceneKind.Effect, effect);
+            if (!effect.FollowsMusic) return new(RaidSceneKind.Effect, effect, Zone: moment.Zone);
 
             RaidEffectState.currentRaidBgmId = moment.BgmId;
-            return new(RaidSceneKind.Effect, effect, moment.BgmId);
+            return new(RaidSceneKind.Effect, effect, moment.BgmId, moment.Zone);
         }
 
         // Every instance stays black until its music starts, and so does a fight
@@ -118,7 +118,7 @@ namespace Chromatics.Layers
             // Other music plays before the pull, and the intro must start with the right track.
             if (moment.BgmId != EffectCatalog.ArcadiaPhase1Bgm) return Black;
 
-            bool isPlaying = _last.Kind == RaidSceneKind.RedFlash || (_last.Kind == RaidSceneKind.Effect && _last.BgmId == moment.BgmId);
+            bool isPlaying = _last.Kind == RaidSceneKind.RedFlash || (_last.Kind == RaidSceneKind.Effect && _last.Zone == moment.Zone && _last.BgmId == moment.BgmId);
             if (!isPlaying && !_gate.IsReady(moment.Zone, moment.BgmId, moment.Now, moment.InCutscene, moment.CutsceneBgmId, trustCutscene))
                 return Black;
 

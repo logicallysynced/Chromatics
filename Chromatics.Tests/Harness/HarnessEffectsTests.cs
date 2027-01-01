@@ -1,9 +1,13 @@
 using System.Reflection;
+using Chromatics.Core;
 using Chromatics.DecoratorHarnessUI;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
+using Chromatics.Helpers;
 using Chromatics.Layers;
+using Chromatics.Models;
 using Chromatics.Tests.Effects;
+using Chromatics.Tests.Layers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using RGB.NET.Core;
@@ -146,9 +150,16 @@ public class HarnessEffectsTests
     [Fact]
     public void TheCodeOfEveryEffectCompiles_AndBuildsTheSameEffect()
     {
-        var entries = _all.SelectMany(e => Enum.GetValues<CodeMode>().Select(mode => (Effect: e, Mode: mode))).ToList();
+        // None of the app's own recipes need brackets or casts yet.
+        HarnessEffect sums = _all[0] with
+        {
+            Name = "Sums",
+            Recipe = new(c => new BPMStarfieldDecorator(c.Group, 20 - (c.Leds - 3) / 2, (int)(c.Leds * 1.5), c.Leds / 2.0, c.Highlights, c.Surface, 1, false, c.Base)),
+        };
+        HarnessEffect[] all = [.. _all, sums];
+        var entries = all.SelectMany(e => Enum.GetValues<CodeMode>().Select(mode => (Effect: e, Mode: mode))).ToList();
         string List(Func<CodeMode, bool> ofKind) => string.Join("\n", entries.Where(e => ofKind(e.Mode))
-            .Select(e => CatalogCode.Write(e.Mode, e.Effect.Name, e.Effect.Places, e.Effect.Colors, Edit(e.Effect))));
+            .Select(e => CatalogCode.Write(e.Mode, e.Effect, Edit(e.Effect))));
 
         var source = $$"""
             using Chromatics.Extensions.RGB.NET;
@@ -177,16 +188,71 @@ public class HarnessEffectsTests
         var pasted = Assembly.Load(output.ToArray()).GetType("Pasted")!;
         var raid = (RaidEffect[])pasted.GetField("Raid")!.GetValue(null)!;
         var weather = (WeatherEffect[])pasted.GetField("Weather")!.GetValue(null)!;
-        Assert.Equal(_all.Length * 2, raid.Length);
-        Assert.Equal(_all.Length, weather.Length);
+        Assert.Equal(all.Length * 2, raid.Length);
+        Assert.Equal(all.Length, weather.Length);
 
-        foreach (var (name, recipe) in raid.Select(r => (r.Name, r.Recipe)).Concat(weather.Select(w => (w.Name, w.Recipe))))
-            Assert.Contains(_all.Where(e => e.Name == name), e => Print(e.Recipe) == Print(recipe));
-
-        static string Print(EffectRecipe recipe)
+        var palette = new PaletteColorModel();
+        foreach (var (entry, copy) in entries.Where(e => e.Mode != CodeMode.Weather).Zip(raid))
         {
-            int colors = recipe.Gradient?.Stops.Max(s => s.Color) ?? 1;
-            return new RecipeEditor(recipe, colors).PrintRecipe(colors);
+            AssertSame(entry.Effect, copy.Name, copy.Recipe, copy.Colors(palette));
+            if (entry.Effect.Raid is not { } original) continue;
+            Assert.Equal(original.Zones, copy.Zones);
+            Assert.Same(original.KeyColor?.Invoke(palette), copy.KeyColor?.Invoke(palette));
+            Assert.Equal(original.BgmId ?? (entry.Mode == CodeMode.RaidPhase ? 0u : null), copy.BgmId);
+            Assert.Equal(original.FollowsMusic || entry.Mode == CodeMode.RaidPhase, copy.FollowsMusic);
+        }
+        foreach (var (entry, copy) in entries.Where(e => e.Mode == CodeMode.Weather).Zip(weather))
+        {
+            AssertSame(entry.Effect, copy.Name, copy.Recipe, copy.Colors(palette));
+            if (entry.Effect.Weather is not { } original) continue;
+            Assert.Equal(original.Weathers, copy.Weathers);
+            Assert.Equal(original.Zone, copy.Zone);
+            Assert.Equal(CatalogText.SettingOf(original), CatalogText.SettingOf(copy));
+        }
+
+        static void AssertSame(HarnessEffect effect, string name, EffectRecipe recipe, EffectColors colors)
+        {
+            Assert.Equal(effect.Name, name);
+            Assert.Equal(CatalogText.Of(effect.Recipe), CatalogText.Of(recipe));
+            Assert.Equal(effect.Colors.Highlights.Prepend(effect.Colors.Base).Select(CatalogText.Hex), colors.Highlights.Prepend(colors.Base).Select(CatalogText.Hex));
+        }
+    }
+
+    // Providers save what they find, and that must never reach the user's own file.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheHarnessWorksOnACopyOfTheSettings(bool exists)
+    {
+        using var config = new TestConfigFolder();
+        var before = AppSettings.GetSettings();
+        var real = Path.Combine(config.Path, "real");
+        var file = Path.Combine(real, "settings.chromatics4");
+        try
+        {
+            if (exists)
+            {
+                FileOperationsHelper.SetConfigDirectoryOverride(real);
+                AppSettings.SaveSettings(new SettingsModel { rgbRefreshRate = 0.123 });
+            }
+            var content = exists ? File.ReadAllText(file) : null;
+
+            HarnessProviders.UseCopyOfSettings(real);
+
+            Assert.NotEqual(real, FileOperationsHelper.GetConfigDirectory());
+            Assert.NotEqual(FileOperationsHelper.UserConfigDirectory, FileOperationsHelper.GetConfigDirectory());
+            Assert.Empty(Directory.GetFiles(FileOperationsHelper.GetConfigDirectory()));
+            Assert.Equal(exists, Directory.Exists(real));
+            if (!exists) return;
+            Assert.Equal(0.123, AppSettings.GetSettings().rgbRefreshRate);
+
+            AppSettings.SaveSettings(new SettingsModel());
+            Assert.Equal(content, File.ReadAllText(file));
+        }
+        finally
+        {
+            FileOperationsHelper.SetConfigDirectoryOverride(config.Path);
+            AppSettings.SaveSettings(before);
         }
     }
 }

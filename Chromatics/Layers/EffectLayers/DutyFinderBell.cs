@@ -33,7 +33,11 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer) =>
+            Show(layer, GameController.GetGameData()?.Reader?.GetGameState().DutyFinderBellPopped);
+
+        /// <summary>Flashes while a duty waits. Null leaves the bell as it is.</summary>
+        public void Show(IMappingLayer layer, bool? popped)
         {
             //Do not apply if layer/effect is disabled
             var effectSettings = RGBController.GetEffectsSettings();
@@ -105,15 +109,8 @@ namespace Chromatics.Layers
                 Repetitions = 0
             };
 
-            //Process data from FFXIV
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null)
+            if (popped is { } isPopped)
             {
-                // Single snapshot per tick — DutyFinderBellPopped is `ContentsFinderQueueState == 3`.
-                var gameState = _memoryHandler.Reader.GetGameState();
-                bool isPopped = gameState.DutyFinderBellPopped;
-
                 if (isPopped != model.wasPopped && !model.wasDisabled)
                 {
                     if (isPopped)

@@ -11,8 +11,11 @@ public enum EffectKind { Decorator, Raid, Weather, Saved }
 /// <summary>An effect to try: a decorator with starting values, a catalog entry or a saved preset.</summary>
 public sealed record HarnessEffect(string Name, EffectKind Kind, EffectColors Colors, EffectRecipe Recipe)
 {
-    /// <summary>The zones or weathers it plays in, for the code.</summary>
-    public string[] Places { get; init; } = [];
+    /// <summary>The app's raid effect it comes from, if any. The printed code keeps when that one plays.</summary>
+    public RaidEffect? Raid { get; init; }
+
+    /// <summary>The app's weather effect it comes from, if any.</summary>
+    public WeatherEffect? Weather { get; init; }
 
     public string DisplayName => Kind switch
     {
@@ -87,7 +90,7 @@ public static class EffectSamples
     {
         var palette = new PaletteColorModel();
         return Decorators
-            .Concat(EffectCatalog.Raid.Select(e => new HarnessEffect(e.Name, EffectKind.Raid, e.Colors(palette), e.Recipe) { Places = e.Zones }))
-            .Concat(EffectCatalog.Weather.Select(e => new HarnessEffect(e.Name, EffectKind.Weather, e.Colors(palette), e.Recipe) { Places = e.Weathers }));
+            .Concat(EffectCatalog.Raid.Select(e => new HarnessEffect(e.Name, EffectKind.Raid, e.Colors(palette), e.Recipe) { Raid = e }))
+            .Concat(EffectCatalog.Weather.Select(e => new HarnessEffect(e.Name, EffectKind.Weather, e.Colors(palette), e.Recipe) { Weather = e }));
     }
 }

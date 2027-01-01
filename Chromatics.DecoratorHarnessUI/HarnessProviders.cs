@@ -44,9 +44,11 @@ public static class HarnessProviders
     /// settings. Smart lights need the pairing in there, and some providers save
     /// what they find, which must not reach the real file.
     /// </summary>
-    public static void UseCopyOfSettings()
+    public static void UseCopyOfSettings() => UseCopyOfSettings(FileOperationsHelper.UserConfigDirectory);
+
+    /// <param name="real">The folder to copy from. It is only read, and it does not have to exist.</param>
+    public static void UseCopyOfSettings(string real)
     {
-        var real = FileOperationsHelper.GetConfigDirectory();
         var copy = Directory.CreateTempSubdirectory("chromatics-harness-").FullName;
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {

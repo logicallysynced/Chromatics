@@ -16,7 +16,7 @@ Effects that cover a device, or override the user's layers, when something happe
 - `MusicGate.cs`: tells when the music of a fight has started.
 - `RaidDirector.cs`: picks what to show from the zone, the music and cutscenes, with the timed opening of Arcadia.
 - `RaidEffectHighlightProcessor.cs`: raid colour for the zone, painted over highlight-style dynamic layers only.
-- `RaidEffectProcessor.cs`: reads the game and passes the scene to the overlays of base layers.
+- `RaidEffectProcessor.cs`: reads the game once per tick and passes the scene to the overlays of base layers.
 - `RaidEffectState.cs`: state shared by the raid processors: zone, music, duty completion and hold delays.
 - `RaidOverlays.cs`: paints a raid scene over each device's background.
 - `StatusInflicted.cs`: ripple for a new harmful status, coloured by its palette entry, with a cooldown.
@@ -32,10 +32,10 @@ Effects that cover a device, or override the user's layers, when something happe
 ## Raid effects
 
 - Effects start on a beat of the music. Every delay is tuned by ear, so do not change one without the maintainer's word. `RaidDirectorTests` holds them.
-- `RaidDirector` is asked once for every device each tick and gives each the same answer. Keep time and music there, and what a device shows in `RaidOverlays`.
-- A scene that equals the last one is left running. Starting it again would lose the beat.
+- The game loop calls `RaidEffectProcessor.Update` once per tick, before the layers, and every device shows that scene. Keep time and music in `RaidDirector`, and what a device shows in `RaidOverlays`.
+- A scene that equals the last one is left running, because starting it again would lose the beat. New light objects do start it again, since some effects keep the lights they started with.
 - Raid overlays are private. Type changes, `ResetLayerGroups` and `DisposeAll` do not remove them, so hide them from `Process`.
-- Only `RaidEffectProcessor` writes raid state, through the director. The highlight processor can run first.
+- Only `RaidEffectProcessor` writes raid state, through the director.
 - Decorator effects leave the overlay detached and write LEDs directly, so attached dynamic layers paint over them. Gradient effects use the z-index of the background for the same reason.
 - A `surface.Updating` hook keeps the base group detached while an overlay runs. Lock its ID set.
 - Keep `CutsceneViewerTestMode` false.

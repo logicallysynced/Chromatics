@@ -7,7 +7,7 @@ Tests for the [decorator harness](../../Chromatics.DecoratorHarnessUI/AGENTS.md)
 
 ## Files
 
-- `HarnessEffectsTests.cs`: every decorator is in the list with known settings, an unchanged effect plays as it does in the app, and the printed code compiles to the same effect.
+- `HarnessEffectsTests.cs`: every decorator is in the list with known settings, an unchanged effect plays as it does in the app, the printed code compiles to the same catalog entry, and the harness stays off the user's settings.
 - `VirtualKeyboardTests.cs`: the virtual keyboard has every key the app knows, and none overlap.
 
 ## Rules

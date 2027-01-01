@@ -65,9 +65,9 @@ namespace Chromatics.Layers
             }
             else
             {
-                _screenCapture ??= new ScreenCaptureExtension();
-
-                var screenColours = _screenCapture.GetScreenColours();
+                // The field can be cleared on another thread while the app closes.
+                var capture = _screenCapture ??= new ScreenCaptureExtension();
+                var screenColours = capture.GetScreenColours();
                 layergroup.Brush = screenColours != null
                     ? BuildGradientBrush(screenColours)
                     : new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));

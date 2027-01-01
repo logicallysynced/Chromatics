@@ -129,7 +129,95 @@ public sealed class RaidOverlaysTests : IDisposable
         var scene = SceneOf("Rebel Ring (Sugar Riot)");
         _overlays.Show(First, 1, _leds, scene);
         Chromatics.Core.RGBController.StopEffects();
+        Assert.Single(Play(() => { }).Distinct());
+
         var frames = Play(() => _overlays.Show(First, 1, _leds, scene));
         Assert.True(frames.Distinct().Count() > 5);
+    }
+
+    private static readonly RaidScene _black = new(RaidSceneKind.Black);
+
+    private void AssertAll(Color expected) => Assert.All(_leds, l => Assert.Equal(CatalogText.Hex(expected), CatalogText.Hex(l.Output)));
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void BlackStopsTheEffect_AndStaysUnderDynamicLayers(string name)
+    {
+        _overlays.Show(First, 1, _leds, SceneOf(name));
+        for (int i = 0; i < 20; i++) Step();
+
+        _overlays.Show(First, 1, _leds, _black);
+        for (int i = 0; i < 40; i++)
+        {
+            Step();
+            AssertAll(Rgb.Of(0, 0, 0));
+        }
+
+        var gauge = new EffectLedGroup(_surface, _leds) { ZIndex = 2, Brush = new SolidColorBrush(Rgb.Of(0, 255, 0)) };
+        Step();
+        AssertAll(Rgb.Of(0, 255, 0));
+        gauge.Detach();
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void HidingStopsTheEffect(string name)
+    {
+        _overlays.Show(First, 1, _leds, SceneOf(name));
+        for (int i = 0; i < 20; i++) Step();
+        _overlays.Hide(First);
+        Assert.Single(Play(() => { }).Distinct());
+    }
+
+    // The base processor attaches its group on every tick of the game loop, between renders.
+    [Fact]
+    public void TheUsersBackgroundIsHiddenUntilTheSceneEnds()
+    {
+        var background = new EffectLedGroup(_surface, _leds) { ZIndex = 3, Brush = new SolidColorBrush(Rgb.Of(0, 0, 255)) };
+        Chromatics.Core.RGBController.GetLiveLayerGroups()[First] = [background];
+        try
+        {
+            _overlays.Show(First, 1, _leds, _black);
+            Step();
+            AssertAll(Rgb.Of(0, 0, 0));
+
+            background.Attach(_surface);
+            Step();
+            AssertAll(Rgb.Of(0, 0, 0));
+
+            _overlays.Hide(First);
+            background.ZIndex = 0;
+            background.Attach(_surface);
+            Step();
+            AssertAll(Rgb.Of(0, 0, 255));
+        }
+        finally
+        {
+            Chromatics.Core.RGBController.GetLiveLayerGroups().TryRemove(First, out _);
+        }
+    }
+
+    // A device that is plugged in again has new light objects. The game loop can run
+    // while it is away, or miss it.
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ADeviceThatComesBack_GetsTheEffectAgain(string name)
+    {
+        Led[] before = _leds[..40], after = _leds[40..];
+        foreach (var missed in new[] { true, false })
+        {
+            _overlays.Show(First, 1, before, SceneOf(name));
+            for (int i = 0; i < 20; i++) Step();
+            if (!missed) _overlays.Show(First, 1, [], SceneOf(name));
+
+            var frames = new HashSet<string>();
+            for (int i = 0; i < 200; i++)
+            {
+                _overlays.Show(First, 1, after, SceneOf(name));
+                Step();
+                frames.Add(string.Join(" ", after.Select(l => l.Output.ToString())));
+            }
+            Assert.True(frames.Count > 5, $"{name} does not come back.");
+        }
     }
 }

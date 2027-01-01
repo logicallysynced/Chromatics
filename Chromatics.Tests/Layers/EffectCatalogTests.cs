@@ -1,4 +1,4 @@
-using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Chromatics.Layers;
 using Chromatics.Models;
 using Chromatics.Tests.Effects;
@@ -9,53 +9,34 @@ namespace Chromatics.Tests.Layers;
 [Collection("Effects")]
 public class EffectCatalogTests
 {
-    // Each effect is tuned by ear to the music of its fight. A change here is a
-    // change users hear, so it needs the maintainer's word.
-    private static readonly Dictionary<string, (int Bpm, double? BeatsPerCycle)> _tempo = new()
-    {
-        ["Summit of Everkeep (Zoraal Ja)"] = (198, null),
-        ["Scratching Ring (Black Cat)"] = (31, null),
-        ["Blasting Ring (Brute Bomber)"] = (27, null),
-        ["The Thundering (Wicked Thunder)"] = (162, null),
-        ["Groovy Ring (Dancing Green)"] = (60, 2),
-        ["Rebel Ring (Sugar Riot)"] = (160, null),
-        ["Demolition Site (Brute Abombinator)"] = (178, 2),
-        ["Hunter's Ring (Howling Blade)"] = (272, null),
-        ["Hunter's Ring, second music (Howling Blade)"] = (164, 4),
-        ["Ring Noir (M9)"] = (47, null),
-        ["The X-Ring (M10)"] = (180, 4),
-        ["The Crown (M11)"] = (135, 4),
-        ["Arcadia P1, before the flash"] = (360, null),
-        ["Arcadia P1, after the flash"] = (360, null),
-        ["Arcadia P2"] = (165, 4),
-        ["Hell on Rails"] = (110, 2),
-        ["The Ageless Necropolis / The Lightless Abyss"] = (160, 8),
-        ["Recollection"] = (27, null),
-        ["The Unmaking"] = (175, null),
-        ["Akh Afah Amphitheatre (Shiva)"] = (272, null),
-        ["Akh Afah Amphitheatre, second music (Shiva)"] = (164, 4),
-    };
-
+    // The colours, speeds and zones of every effect. Each is tuned by ear to the music
+    // of its fight, so a change here is one users hear and needs the maintainer's word.
     [Fact]
-    public void EveryFightKeepsItsTempo()
+    public void EveryEffectIsAsItWasTuned()
     {
-        var actual = EffectCatalog.Raid
-            .Select(e => (e.Name, Settings: SettingsOf(e.Recipe)))
-            .Where(e => e.Settings.ContainsKey("bpm"))
-            .ToDictionary(e => e.Name, e => ((int)e.Settings["bpm"]!, (double?)e.Settings.GetValueOrDefault("beatsPerCycle")));
-        Assert.Equal(_tempo, actual);
+        var actual = EffectCatalog.Raid.Select(CatalogText.Of).Concat(EffectCatalog.Weather.Select(CatalogText.Of)).Select(Normalise).ToArray();
+        var expected = Normalise(File.ReadAllText(Stored())).Trim().Split("\n\n");
+
+        foreach (var (stored, now) in expected.Zip(actual)) Assert.Equal(stored, now);
+        Assert.Equal(expected.Length, actual.Length);
+
+        static string Normalise(string text) => text.ReplaceLineEndings("\n");
+        static string Stored([CallerFilePath] string file = "") => Path.ChangeExtension(file, null)[..^"Tests".Length] + ".txt";
     }
 
-    private static Dictionary<string, object?> SettingsOf(EffectRecipe recipe)
+    [Theory]
+    [InlineData("Mare Lamentorum", "Fair Skies", nameof(PaletteColorModel.WeatherMoonDustBase))]
+    [InlineData("Mare Lamentorum", "Moon Dust", nameof(PaletteColorModel.WeatherMoonDustBase))]
+    [InlineData("Ultima Thule", "Fair Skies", nameof(PaletteColorModel.WeatherUltimaThuleAnimationBase))]
+    [InlineData("Limsa Lominsa", "Fair Skies", nameof(PaletteColorModel.WeatherFairSkiesBase))]
+    [InlineData("Limsa Lominsa", "Astromagnetic Storms", nameof(PaletteColorModel.WeatherAstromagneticStormBase))]
+    [InlineData("Limsa Lominsa", "Something new", nameof(PaletteColorModel.WeatherUnknownBase))]
+    public void WithoutAnimation_TheWeatherHasItsOwnColour(string zone, string weather, string field)
     {
-        var (parameters, arguments) = recipe.Build.Body switch
-        {
-            NewExpression created => (created.Constructor!.GetParameters(), created.Arguments),
-            MethodCallExpression call => (call.Method.GetParameters(), call.Arguments),
-            var other => throw new NotSupportedException(other.ToString()),
-        };
-        return parameters.Zip(arguments).Where(a => a.Second is ConstantExpression)
-            .ToDictionary(a => a.First.Name!, a => ((ConstantExpression)a.Second).Value);
+        var palette = new PaletteColorModel();
+        var mapping = (ColorMapping)typeof(PaletteColorModel).GetField(field)!.GetValue(palette)!;
+        mapping.Color = System.Drawing.Color.FromArgb(12, 34, 56);
+        Assert.Equal("#0C2238", CatalogText.Hex(ReactiveWeatherProcessor.GetStillColor(zone, weather, palette)));
     }
 
     public static TheoryData<string> Recipes() =>

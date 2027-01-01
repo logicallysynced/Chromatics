@@ -197,7 +197,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var name = effect.Kind == EffectKind.Saved ? effect.Name[..effect.Name.LastIndexOf(" #", StringComparison.Ordinal)] : effect.Name;
         var number = Effects.Count(e => e.Kind == EffectKind.Saved) + 1;
-        var saved = new HarnessEffect($"{name} #{number}", EffectKind.Saved, CurrentColors(), _recipe) { Places = effect.Places };
+        var saved = effect with { Name = $"{name} #{number}", Kind = EffectKind.Saved, Colors = CurrentColors(), Recipe = _recipe };
         Effects.Add(saved);
         SelectedEffect = saved;
     }
@@ -376,12 +376,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (SelectedEffect is not { } effect || _editor is null) return;
 
-        // The zones of a fight are no weathers, and the other way round.
-        var places = (SelectedCodeMode.Mode == CodeMode.Weather) == IsWeather(effect) ? effect.Places : [];
-        Code = CatalogCode.Write(SelectedCodeMode.Mode, effect.Name, places, CurrentColors(), _editor);
+        Code = CatalogCode.Write(SelectedCodeMode.Mode, effect with { Colors = CurrentColors() }, _editor);
     }
-
-    private static bool IsWeather(HarnessEffect effect) => EffectCatalog.Weather.Any(w => w.Weathers == effect.Places);
 
     [RelayCommand]
     private async Task CopyCode()

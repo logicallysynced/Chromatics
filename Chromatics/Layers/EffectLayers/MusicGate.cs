@@ -17,6 +17,7 @@ namespace Chromatics.Layers
         private readonly Dictionary<(string Zone, uint BgmId), DateTime> _readyAt = new();
         private readonly Dictionary<(string Zone, uint BgmId), DateTime> _cutsceneStart = new();
         private readonly HashSet<(string Zone, uint BgmId)> _hadCutscene = new();
+        private readonly HashSet<(string Zone, uint BgmId)> _startedAfterCutscene = new();
 
         public bool IsReady(string zone, uint bgmId, DateTime now)
         {
@@ -39,9 +40,10 @@ namespace Chromatics.Layers
                 return _hadCutscene.Contains(key) && cutsceneBgmId == bgmId;
             }
 
-            if (_hadCutscene.Contains(key)) return true;
-
-            _cutsceneStart.Remove(key);
+            // Only the first cutscene hands over to the music. After a later one the
+            // track has to settle again.
+            if (!_hadCutscene.Contains(key)) _cutsceneStart.Remove(key);
+            else if (_startedAfterCutscene.Add(key)) _readyAt[key] = now;
             return IsReady(zone, bgmId, now);
         }
 
@@ -52,6 +54,7 @@ namespace Chromatics.Layers
             _readyAt.Clear();
             _cutsceneStart.Clear();
             _hadCutscene.Clear();
+            _startedAfterCutscene.Clear();
         }
     }
 }

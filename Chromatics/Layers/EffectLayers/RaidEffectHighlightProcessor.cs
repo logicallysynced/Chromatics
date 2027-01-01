@@ -66,8 +66,7 @@ namespace Chromatics.Layers
             var gameState = handler.Reader.GetGameState();
             uint currentBgmId = gameState.CurrentBgmId;
 
-            // Only RaidEffectProcessor writes this state. It can run after this
-            // processor in the same tick.
+            // Only RaidEffectProcessor writes this state, before any layer is drawn.
             if (RaidEffectState.dutyComplete || string.IsNullOrEmpty(zone) || zone == "???")
             {
                 DetachOverlay(layer.layerID);

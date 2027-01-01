@@ -71,12 +71,13 @@ namespace Chromatics.Helpers
                 return _configDirectoryOverride;
             }
 
-            var appData = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Chromatics");
-            Directory.CreateDirectory(appData);
-            return appData;
+            Directory.CreateDirectory(UserConfigDirectory);
+            return UserConfigDirectory;
         }
+
+        /// <summary>Where the user's settings are, whether the folder exists or not.</summary>
+        public static string UserConfigDirectory { get; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Chromatics");
 
         // One-shot migration of user data files from the exe directory to
         // %AppData%\Chromatics. Covers the pre-4.0.x layout where portable installs
