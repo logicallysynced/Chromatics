@@ -87,6 +87,47 @@ public class VirtualDeviceViewModelTests
         Assert.Equal(0, c.X);
     }
 
+    [Theory]
+    [InlineData(KeyboardLocalization.qwerty)]
+    [InlineData(KeyboardLocalization.qwertz)]
+    [InlineData(KeyboardLocalization.azerty)]
+    public void BuildForKeyboard_HasTheShapeOfARealKeyboard(KeyboardLocalization layout)
+    {
+        var vm = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout);
+        KeycapViewModel Key(LedId id) => vm.Keycaps.Single(k => k.LedType == id);
+        double Right(LedId id) => Key(id).X + Key(id).Width;
+
+        // Every row of the letter block, the arrows and the number pad ends at the same place.
+        Assert.All([LedId.Keyboard_F12, LedId.Keyboard_Backspace, LedId.Keyboard_Backslash, LedId.Keyboard_Enter, LedId.Keyboard_RightShift, LedId.Keyboard_RightCtrl],
+            id => Assert.Equal(15 * 35, Right(id), 3));
+        Assert.All([LedId.Keyboard_PauseBreak, LedId.Keyboard_PageUp, LedId.Keyboard_PageDown, LedId.Keyboard_ArrowRight],
+            id => Assert.Equal(18.25 * 35, Right(id), 3));
+        Assert.All([LedId.Keyboard_NumMinus, LedId.Keyboard_NumPlus, LedId.Keyboard_NumEnter, LedId.Logo],
+            id => Assert.Equal(22.5 * 35, Right(id), 0));
+        Assert.All([LedId.Keyboard_Num8, LedId.Keyboard_Num5, LedId.Keyboard_Num2], id => Assert.Equal(Key(LedId.Keyboard_NumSlash).X, Key(id).X, 3));
+        Assert.Equal(Key(LedId.Keyboard_ArrowDown).X, Key(LedId.Keyboard_ArrowUp).X, 3);
+        Assert.Equal(70, Key(LedId.Keyboard_NumPlus).Height);
+        Assert.Equal(70, Key(LedId.Keyboard_NumEnter).Height);
+
+        foreach (var a in vm.Keycaps)
+            foreach (var b in vm.Keycaps.Where(k => k != a))
+                Assert.False(a.X + a.Width > b.X + 0.01 && b.X + b.Width > a.X + 0.01 && a.Y + a.Height > b.Y + 0.01 && b.Y + b.Height > a.Y + 0.01,
+                    $"{a.LedType} overlaps {b.LedType}");
+    }
+
+    [Theory]
+    [InlineData(KeyboardLocalization.qwerty, LedId.Keyboard_Q, LedId.Keyboard_A, LedId.Keyboard_Z)]
+    [InlineData(KeyboardLocalization.qwertz, LedId.Keyboard_Q, LedId.Keyboard_A, LedId.Keyboard_Y)]
+    [InlineData(KeyboardLocalization.azerty, LedId.Keyboard_A, LedId.Keyboard_Q, LedId.Keyboard_W)]
+    public void BuildForKeyboard_PutsLettersWhereTheRegionHasThem(KeyboardLocalization layout, params LedId[] firstOfEachRow)
+    {
+        var keys = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout).Keycaps;
+        var before = new[] { LedId.Keyboard_Tab, LedId.Keyboard_CapsLock, LedId.Keyboard_LeftShift }
+            .Select(id => keys.Single(k => k.LedType == id));
+
+        Assert.Equal(firstOfEachRow, before.Select(k => keys.Single(n => n.Y == k.Y && Math.Abs(n.X - k.X - k.Width) < 0.01).LedType));
+    }
+
     [Fact]
     public void BuildForKeyboard_ReportsWidthAndHeightCoveringAllKeys()
     {

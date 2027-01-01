@@ -22,7 +22,7 @@ It references the Chromatics project and runs the real decorators. Keep its Aval
 - `Program.cs`: Avalonia entry point. It switches to the copied settings before anything else.
 - `RecipeEditor.cs`: takes a recipe apart into settings, and builds or prints it again with new values.
 - `SettingViewModel.cs`: the label, limits and shortcut buttons of a setting, by parameter name.
-- `VirtualKeyboard.cs`: a keyboard without hardware that can be unplugged and plugged in.
+- `VirtualKeyboard.cs`: a keyboard without hardware that can be unplugged and plugged in. It has the shape the Mappings tab draws.
 
 ## Keep it in step with Chromatics
 

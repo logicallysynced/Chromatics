@@ -12,13 +12,13 @@ using System.Linq;
 
 namespace Chromatics.ViewModels.Mapping
 {
-    // Holds precomputed canvas geometry for one device's keys. For keyboards,
-    // the row layout is lifted from the old Uc_VirtualKeyboard TableLayoutPanel
-    // flow (per-key width/height, margin_left as inline spacer, line_break as
-    // row break). Position is absolute so views just bind X/Y onto a Canvas.
+    // Holds precomputed canvas geometry for one device's keys. Keyboards are
+    // placed row by row: margin_left and margin_top are extra space before a key
+    // or above a row, and line_break ends a row. Position is absolute so views
+    // just bind X/Y onto a Canvas.
     public sealed partial class VirtualDeviceViewModel : ObservableObject
     {
-        // Keyboard sizing — matches old Uc_VirtualKeyboard TableLayoutPanel.
+        // A letter key is 30 wide plus the padding, so 35 is one key unit.
         private const double RowHeightCap = 35;
         private const double CellPad = 5;
         private const double DefaultMarginLeft = 7;
@@ -154,6 +154,7 @@ namespace Chromatics.ViewModels.Mapping
             double cursorY = 0;
             double rowHeight = 0;
             double maxX = 0;
+            double maxY = 0;
 
             foreach (var key in keys)
             {
@@ -168,12 +169,15 @@ namespace Chromatics.ViewModels.Mapping
                     continue;
                 }
 
+                if (cursorX == 0)
+                    cursorY += key.margin_top ?? 0;
+
                 double marginLeft = key.margin_left ?? DefaultMarginLeft;
                 if (marginLeft > DefaultMarginLeft)
                     cursorX += marginLeft;
 
                 double width  = (key.width  ?? 30) + CellPad;
-                double height = Math.Min((key.height ?? 30) + CellPad, RowHeightCap);
+                double height = (key.height ?? 30) + CellPad;
 
                 // Keyboard keys don't support user-drag yet — overrides are
                 // honoured only on non-keyboard layouts where they make sense.
@@ -185,7 +189,10 @@ namespace Chromatics.ViewModels.Mapping
 
                 cursorX += width;
                 if (cursorX > maxX) maxX = cursorX;
-                if (height > rowHeight) rowHeight = height;
+                if (cursorY + height > maxY) maxY = cursorY + height;
+
+                // A key that is two rows tall does not push the next row down.
+                rowHeight = Math.Max(rowHeight, Math.Min(height, RowHeightCap));
 
                 if (key.line_break == true)
                 {
@@ -195,8 +202,7 @@ namespace Chromatics.ViewModels.Mapping
                 }
             }
 
-            double totalHeight = cursorY + rowHeight;
-            return new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, maxX, totalHeight);
+            return new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, maxX, maxY);
         }
 
         private static VirtualDeviceViewModel BuildNonKeyboardLayout(Guid deviceId, string deviceName,
