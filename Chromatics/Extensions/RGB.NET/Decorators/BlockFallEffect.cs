@@ -13,7 +13,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BlockFallEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly Random random = EffectRandom.Create();
         private readonly int blockSize;
         private readonly int numberOfBlocks;
         private readonly double fallSpeed;
@@ -114,7 +114,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             if (needed <= 0) return;
 
             var availableLeds = ledGroup.Where(led => _grid.ContainsKey(led.Id)).ToList();
-            var selected = availableLeds.OrderBy(_ => Guid.NewGuid()).Take(needed);
+            var selected = availableLeds.OrderBy(_ => random.Next()).Take(needed);
 
             foreach (var led in selected)
             {

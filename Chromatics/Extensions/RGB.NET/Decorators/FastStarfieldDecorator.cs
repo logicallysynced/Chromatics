@@ -11,7 +11,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class FastStarfieldDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly Random random = EffectRandom.Create();
         private readonly int numberOfLeds;
         private readonly double interval;
         private readonly double fadeSpeed;

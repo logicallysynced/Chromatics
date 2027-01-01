@@ -11,7 +11,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BPMSINDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly Random random = EffectRandom.Create();
         private readonly double waveFrequency;
         private readonly Color[] colors;
         private readonly Color baseColor;

@@ -16,7 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BPMThunderstrikeEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly int accentEvery;
         private readonly double decay; // seconds to drop from 1.0 to ~0

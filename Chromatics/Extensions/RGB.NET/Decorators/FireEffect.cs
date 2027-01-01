@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class FireEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly double intensity;
         private readonly double flickerSpeed;
         private readonly Color[] colors;

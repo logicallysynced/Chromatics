@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class LaserEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly double speed;
         private readonly double width;
         private readonly double interval;

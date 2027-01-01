@@ -62,7 +62,7 @@ namespace RGB.NET.Presets.Decorators
         private DiagonalDirection GetRandomDirection()
         {
             Array values = Enum.GetValues(typeof(DiagonalDirection));
-            return (DiagonalDirection)values.GetValue(new Random().Next(values.Length - 1)); // Exclude Random
+            return (DiagonalDirection)values.GetValue(Chromatics.Extensions.RGB.NET.Decorators.EffectRandom.Create().Next(values.Length - 1)); // Exclude Random
         }
 
         /// <inheritdoc />

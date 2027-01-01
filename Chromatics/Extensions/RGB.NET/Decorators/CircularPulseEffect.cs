@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class CircularPulseEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly double pulseSpeed;
         private readonly double pulseRadius;
         private readonly double pulseInterval;

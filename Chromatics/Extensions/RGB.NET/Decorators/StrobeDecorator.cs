@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class StrobeDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly Random random = EffectRandom.Create();
         private readonly int interval;
         private readonly bool randomise;
         private readonly bool oneshot;

@@ -11,7 +11,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BPMStarfieldDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly Random random = EffectRandom.Create();
         private readonly int numberOfLeds;
         private readonly double fadeSpeed;
         private readonly double densityMultiplier;

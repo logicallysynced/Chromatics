@@ -37,6 +37,7 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 - `CircularPulseEffect.cs`: rings from random points on a timer. Grid.
 - `CloudsEffect.cs`: scrolling noise clouds over a sky colour. Grid.
 - `DeviceGridHelper.cs`: builds the row and column grid. Not a decorator.
+- `EffectRandom.cs`: where effects get their random numbers. Tests seed it to make runs repeatable.
 - `FastStarfieldDecorator.cs`: twinkling stars with a density multiplier. No grid.
 - `FireEffect.cs`: flickering flames, hottest on the bottom rows. Grid.
 - `LaserEffect.cs`: beams spawned on a timer. Declares `LaserDirection` for all laser effects. Grid.
@@ -56,7 +57,8 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 
 ## Rules
 
-- Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. Compare in the [harness](../../../../Chromatics.DecoratorHarnessUI/AGENTS.md).
+- Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. [Recordings](../../../../Chromatics.Tests/Effects/AGENTS.md) check this.
+- Get random numbers from `EffectRandom.Create()`, never `new Random()` or the clock. Recordings depend on it.
 - Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It tries the keyboard layout, then Mappings tab positions, then a made-up rectangle.
 - Paint LEDs missing from the grid with the base colour. Check a strip and a single LED.
 - Animate from elapsed time, never a frame count. The update rate changes when idle.

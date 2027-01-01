@@ -9,7 +9,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BPMSnowstormDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly int flakeCount;
         private readonly int bpm;
         private readonly double beatsPerCycle;

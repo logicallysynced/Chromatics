@@ -31,7 +31,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             this.opacity = Math.Clamp(opacity, 0.0, 1.0);
             this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 255, 255)];
             this.baseColor = baseColor == default ? new Color(40, 90, 160) : baseColor;
-            _seed = Environment.TickCount;
+            _seed = EffectRandom.Create().Next();
             _beatInterval = 60.0 / this.bpm;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);

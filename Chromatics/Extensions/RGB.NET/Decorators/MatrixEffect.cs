@@ -15,7 +15,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class MatrixEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly double fallSpeed;
         private readonly double flickerOpacity;
         private readonly double flickerSpeed;

@@ -9,7 +9,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     public class BlueParticlesEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
     {
         private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly Random random = EffectRandom.Create();
         private readonly int particleCount;
         private readonly double speed;
         private readonly Color[] colors;
