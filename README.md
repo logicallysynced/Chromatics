@@ -113,4 +113,4 @@ Every effort is made to ensure that AI-generated code is reviewed, tested and va
 ### Disclaimer ###
 Chromatics is not in any way affiliated with Square Enix or FINAL FANTASY. All rights to their respective owners.
 
-© 2010-2026 SQUARE ENIX CO., LTD. All Rights Reserved. A REALM REBORN is a registered trademark or trademark of Square Enix Co., Ltd. FINAL FANTASY, SQUARE ENIX and the SQUARE ENIX logo are registered trademarks or trademarks of Square Enix Holdings Co., Ltd.
+© 2010-2027 SQUARE ENIX CO., LTD. All Rights Reserved. A REALM REBORN is a registered trademark or trademark of Square Enix Co., Ltd. FINAL FANTASY, SQUARE ENIX and the SQUARE ENIX logo are registered trademarks or trademarks of Square Enix Holdings Co., Ltd.
