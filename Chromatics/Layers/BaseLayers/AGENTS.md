@@ -11,7 +11,7 @@ Processors that paint a device's background, under every other layer. Read the [
 - `BattleStance.cs`: one colour in combat and another out of it.
 - `Black.cs`: holds the background black.
 - `JobClasses.cs`: colours the background by current job.
-- `ReactiveWeather.cs`: colour or animation for the zone and weather, rebuilt only when an input changes.
+- `ReactiveWeather.cs`: colour for the zone and weather, or the animation [Recipes](../Recipes/AGENTS.md) has for it. Rebuilt only when an input changes.
 - `ScreenCapture.cs`: horizontal gradient sampled from the game window.
 - `Static.cs`: the palette base colour.
 

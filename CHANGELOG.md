@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.34
+## 4.5.35
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -39,6 +39,9 @@ All notable changes to Chromatics are documented here.
 - Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
 - Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
+- Fixed raid effects starting over and over when effects were turned off for one of your devices.
+- Fixed raid effects changing with the music on only one device. All of them now change together.
+- Fixed the raid effect in Recollection never getting past its first moment.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.

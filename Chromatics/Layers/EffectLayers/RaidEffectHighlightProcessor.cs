@@ -66,9 +66,8 @@ namespace Chromatics.Layers
             var gameState = handler.Reader.GetGameState();
             uint currentBgmId = gameState.CurrentBgmId;
 
-            // Highlight processor runs after the base raid processor in the
-            // same tick, so RaidEffectState.UpdateState() has already been
-            // called for this frame. We only consume the resulting state.
+            // Only RaidEffectProcessor writes this state. It can run after this
+            // processor in the same tick.
             if (RaidEffectState.dutyComplete || string.IsNullOrEmpty(zone) || zone == "???")
             {
                 DetachOverlay(layer.layerID);
@@ -76,7 +75,7 @@ namespace Chromatics.Layers
             }
 
             var palette = RGBController.GetActivePalette();
-            if (!TryGetRaidHighlightColor(zone, palette, currentBgmId, out var color))
+            if (EffectCatalog.RaidFor(zone, currentBgmId)?.KeyColor is not { } keyColor)
             {
                 DetachOverlay(layer.layerID);
                 return;
@@ -84,7 +83,7 @@ namespace Chromatics.Layers
 
             var ledArray = GetLedArray(layer);
             var overlay = GetOrCreateOverlay(layer.layerID, ledArray);
-            overlay.Brush = new SolidColorBrush(color);
+            overlay.Brush = new SolidColorBrush(ColorHelper.ColorToRGBColor(keyColor(palette).Color));
             overlay.Attach(surface);
         }
 
@@ -112,98 +111,6 @@ namespace Chromatics.Layers
             if (!_overlays.TryGetValue(layerID, out var overlay)) return;
             overlay.Brush = new SolidColorBrush(Color.Transparent);
             overlay.Detach();
-        }
-
-        // Per-zone raid highlight colour. Cases moved verbatim from
-        // ReactiveWeatherHighlightProcessor.SetReactiveWeather. Returns
-        // false when the zone has no raid highlight, so the overlay can be
-        // detached.
-        //
-        // IMPORTANT: this is a pure consumer of RaidEffectState — it must
-        // NOT mutate raidEffectsRunning or currentRaidBgmId. Layer iteration
-        // ordering means this can run BEFORE RaidEffectProcessor (when the
-        // user's highlight dynamic layer has a lower zindex than the base
-        // layer). If we set raidEffectsRunning=true here, ApplyRaidEffect's
-        // !running guard sees true and skips its setup — the BPM decorator
-        // is never added, the base raid effect never starts, and the user
-        // sees only the highlight color until they toggle the feature off
-        // and on (which resets raidEffectsRunning to false). The base
-        // processor owns all running-state mutations.
-        private static bool TryGetRaidHighlightColor(string zone, PaletteColorModel palette, uint currentBgmId, out Color color)
-        {
-            switch (zone)
-            {
-                case "Summit of Everkeep":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectEverkeepKeyHighlight.Color);
-                    return true;
-                case "Interphos":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectInterphosKeyHighlight.Color);
-                    return true;
-                case "Scratching Ring":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM1KeyHighlight.Color);
-                    return true;
-                case "Lovely Lovering":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM2KeyHighlight.Color);
-                    return true;
-                case "Blasting Ring":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM3KeyHighlight.Color);
-                    return true;
-                case "The Thundering":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM4KeyHighlight.Color);
-                    return true;
-                case "Sphere of Naught":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectCoDKeyHighlight.Color);
-                    return true;
-                case "Groovy Ring":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM5KeyHighlight.Color);
-                    return true;
-                case "Rebel Ring":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM6KeyHighlight.Color);
-                    return true;
-                case "Demolition Site":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM7KeyHighlight.Color);
-                    return true;
-                case "Hunter's Ring":
-                case "Hunting Ground":
-                    color = currentBgmId switch
-                    {
-                        20150 => ColorHelper.ColorToRGBColor(palette.RaidEffectM8SKeyHighlight.Color), //Phase 2
-                        _    => ColorHelper.ColorToRGBColor(palette.RaidEffectM8KeyHighlight.Color), //Phase 1/Default
-                    };
-                    return true;
-                case "Ring Noir":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM9KeyHighlight.Color);
-                    return true;
-                case "The X-Ring":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM10KeyHighlight.Color);
-                    return true;
-                case "The Crown":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectM11KeyHighlight.Color);
-                    return true;
-                case "Arcadia":
-                    color = currentBgmId switch
-                    {
-                        20242 => ColorHelper.ColorToRGBColor(palette.RaidEffectM12SKeyHighlight.Color), // Phase 2
-                        _            => ColorHelper.ColorToRGBColor(palette.RaidEffectM12KeyHighlight.Color),  // Phase 1
-                    };
-                    return true;
-                case "Hell on Rails":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectHoRKeyHighlight.Color);
-                    return true;
-                case "The Ageless Necropolis":
-                case "The Lightless Abyss":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectNecronKeyHighlight.Color);
-                    return true;
-                case "Recollection":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectRecollectionKeyHighlight.Color);
-                    return true;
-                case "The Unmaking":
-                    color = ColorHelper.ColorToRGBColor(palette.RaidEffectTheUnmakingKeyHighlight.Color);
-                    return true;
-                default:
-                    color = default;
-                    return false;
-            }
         }
 
         protected override void Dispose(bool disposing)

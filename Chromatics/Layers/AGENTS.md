@@ -18,6 +18,7 @@ The layer model, the live layer store and the code that picks a processor for ea
 | [BaseLayers](BaseLayers/AGENTS.md) | Backgrounds |
 | [DynamicLayers](DynamicLayers/AGENTS.md) | Game data on chosen keys |
 | [EffectLayers](EffectLayers/AGENTS.md) | Whole-device effects and raid effects |
+| [Recipes](Recipes/AGENTS.md) | The list of raid and weather effects |
 
 ## Rules
 

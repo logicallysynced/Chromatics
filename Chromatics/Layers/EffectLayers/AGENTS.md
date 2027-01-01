@@ -3,7 +3,7 @@
 Effects that cover a device, or override the user's layers, when something happens in the game. Read the [layers guide](../AGENTS.md) first.
 
 **Belongs here:** effect layer processors, the raid overlay processors and their shared state.
-**Does not belong here:** colours on chosen keys ([DynamicLayers](../DynamicLayers/AGENTS.md)), weather animations ([BaseLayers](../BaseLayers/AGENTS.md)), reusable animations ([Decorators](../../Extensions/RGB.NET/Decorators/AGENTS.md)), effect toggles and palette entries ([Models](../../Models/AGENTS.md)).
+**Does not belong here:** colours on chosen keys ([DynamicLayers](../DynamicLayers/AGENTS.md)), which raid effect plays and its settings ([Recipes](../Recipes/AGENTS.md)), reusable animations ([Decorators](../../Extensions/RGB.NET/Decorators/AGENTS.md)), effect toggles and palette entries ([Models](../../Models/AGENTS.md)).
 
 ## Files
 
@@ -13,9 +13,12 @@ Effects that cover a device, or override the user's layers, when something happe
 - `DutyFinderBell.cs`: flashes while a duty finder pop is waiting.
 - `EffectZIndex.cs`: fixed stacking order of whole-device effects.
 - `GoldSaucerVegas.cs`: rainbow in The Gold Saucer that replaces each device's background.
+- `MusicGate.cs`: tells when the music of a fight has started.
+- `RaidDirector.cs`: picks what to show from the zone, the music and cutscenes, with the timed opening of Arcadia.
 - `RaidEffectHighlightProcessor.cs`: raid colour for the zone, painted over highlight-style dynamic layers only.
-- `RaidEffectProcessor.cs`: raid animation for the zone over base layers, with music-timed starts and fight choreography.
+- `RaidEffectProcessor.cs`: reads the game and passes the scene to the overlays of base layers.
 - `RaidEffectState.cs`: state shared by the raid processors: zone, music, duty completion and hold delays.
+- `RaidOverlays.cs`: paints a raid scene over each device's background.
 - `StatusInflicted.cs`: ripple for a new harmful status, coloured by its palette entry, with a cooldown.
 
 ## Rules
@@ -28,17 +31,12 @@ Effects that cover a device, or override the user's layers, when something happe
 
 ## Raid effects
 
-- Raid overlays are private. Type changes, `ResetLayerGroups` and `DisposeAll` do not remove them, so detach them from `Process`.
-- Each device has its own overlay. Track progress per `layerID`, or the first device uses up a shared flag.
-- Only `RaidEffectProcessor` writes raid state. The highlight processor can run first.
-- Decorator effects leave the overlay detached and write LEDs directly, so attached dynamic layers paint over them.
-- Gradient effects put the decorator on the gradient. Rebuild when the overlay brush is not a `TextureBrush`, because the overlay's decorator count stays 0.
+- Effects start on a beat of the music. Every delay is tuned by ear, so do not change one without the maintainer's word. `RaidDirectorTests` holds them.
+- `RaidDirector` is asked once for every device each tick and gives each the same answer. Keep time and music there, and what a device shows in `RaidOverlays`.
+- A scene that equals the last one is left running. Starting it again would lose the beat.
+- Raid overlays are private. Type changes, `ResetLayerGroups` and `DisposeAll` do not remove them, so hide them from `Process`.
+- Only `RaidEffectProcessor` writes raid state, through the director. The highlight processor can run first.
+- Decorator effects leave the overlay detached and write LEDs directly, so attached dynamic layers paint over them. Gradient effects use the z-index of the background for the same reason.
 - A `surface.Updating` hook keeps the base group detached while an overlay runs. Lock its ID set.
 - Keep `CutsceneViewerTestMode` false.
-
-## Adding a fight
-
-1. Add a case to `ApplyRaidEffect`, using the zone name from `GameHelper.GetZoneNameById`.
-2. Add a case to `TryGetRaidHighlightColor`.
-3. Add the colours to `PaletteColorModel`.
-4. Put any start or transition delay for that zone in `RaidEffectState`.
+- To add a fight, see [Recipes](../Recipes/AGENTS.md).
