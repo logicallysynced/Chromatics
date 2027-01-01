@@ -96,10 +96,10 @@ namespace Chromatics.Core
                 // which is what the dashboard groups by once we filter on it.
                 o.Environment = "production";
 
-                // Auto session tracking is what powers the Release Health UI
-                // (sessions, crash-free users, adoption). On by default in v5.x
-                // but set explicitly so future SDK changes don't disable it.
-                o.AutoSessionTracking = true;
+                // Sessions power the Release Health UI. Automatic tracking would
+                // start one here, before settings load, and count users who have
+                // opted out. ApplyConsent starts the session instead.
+                o.AutoSessionTracking = false;
 
                 // Tracing: capture 100% of started transactions. ProfilesSampleRate
                 // multiplies on top of this, so TracesSampleRate=1.0 + ProfilesSampleRate=1.0

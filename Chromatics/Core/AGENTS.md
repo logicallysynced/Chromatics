@@ -51,6 +51,7 @@ Windows App Control can block unsigned vendor DLLs. The failure happens when .NE
 - `OnConsoleLogged` fires on the caller's thread inside the logger's lock. A subscriber posts to the UI thread and returns.
 - Add harmless background errors to `BackgroundFaultPolicy` in Helpers, with a test. The crash dialog and the Sentry filter both use it.
 - Sentry follows the user's telemetry setting. A crash report the user sends from the dialog goes out regardless.
+- Sentry starts before settings load. Start sessions from `ApplyConsent`, never automatically, or users who opted out are counted.
 - `VelopackApp.Build().Run()` must run on every launch, including debug. The updater depends on it.
 - The administrator prompt is skipped while a debugger is attached. Without administrator rights the app cannot read the game.
 - `PackagePublisher` in `SparsePackageRegistrar` is a placeholder that publishing replaces. Commit only the placeholder.
