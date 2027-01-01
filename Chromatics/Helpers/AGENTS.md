@@ -1,6 +1,6 @@
 # Helpers and saved files
 
-Shared logic with no better home, including everything that reads and writes user data. Parent guide: [Chromatics](../AGENTS.md).
+Shared logic with no better home, including everything that reads and writes user data. Parent guide: [Chromatics](../AGENTS.md). Child guide: [Saved devices](SavedDevices/AGENTS.md).
 
 **Belongs here:** file formats and migrations, conversions, lookup tables and small static utilities used across folders.
 **Does not belong here:** app lifetime services ([Core](../Core/AGENTS.md)), data classes ([Models](../Models/AGENTS.md)), key grids and translation ([Localization](../Localization/AGENTS.md)).
@@ -22,7 +22,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `LayerCopier.cs`: copies layers between devices. Replaces the target's base or effect layer.
 - `LedKeyHelper.cs`: LED id to key name tables, LED lists per device type and default keys for new layers.
 - `LogCollectionHelper.cs`: zips logs, system details and config files for a support request.
-- `LogRedactor.cs`: strips device keys and the user folder from support zips. Add new secret fields here.
+- `LogRedactor.cs`: strips device keys, hardware ids and the user folder from support zips. Add new secret fields here.
 - `LogitechLayoutFixup.cs`: gives Logitech keyboard LEDs real positions, which the provider lacks.
 - `MathHelper.cs`: interpolation, percentage and clamp.
 - `NetworkFailureHelper.cs`: recognises a network device that did not answer.
@@ -36,7 +36,7 @@ Shared logic with no better home, including everything that reads and writes use
 
 ## Where user data lives
 
-`FileOperationsHelper` keeps `layers`, `palette`, `effects` and `settings` as `.chromatics4` files in `%AppData%\Chromatics`. Never save next to the exe. The updater replaces that folder.
+`FileOperationsHelper` keeps `layers`, `palette`, `effects`, `settings` and `devices` as `.chromatics4` files in `%AppData%\Chromatics`. Never save next to the exe. The updater replaces that folder.
 
 These files hold hours of a user's work:
 
@@ -48,7 +48,7 @@ These files hold hours of a user's work:
 
 ## Layer file schema
 
-Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. Three places must match: `MappingFileV3` in `Layers/MappingLayers.cs`, and `SaveLayerMappings` and `ExportLayerMappingsToPath` here.
+Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. `MappingFileV3.SchemaFor` in `Layers/MappingLayers.cs` picks the number for both saving and exporting. Version 9 is only written once a device uses RGB.NET 4.0 light ids.
 
 Add a line to the version history above `MappingFileV3`. `SanitizeLayerTypeIndexes` in `MappingLayers` resets unknown layer types on load and import.
 

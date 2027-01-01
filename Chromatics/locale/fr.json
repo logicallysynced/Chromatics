@@ -1056,5 +1056,14 @@
   "Up to Date": "À jour",
   "Chromatics is up to date.": "Chromatics est à jour.",
   "Update Check Failed": "Échec de la vérification des mises à jour",
-  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics n’a pas pu joindre le serveur de mise à jour. Vérifiez votre connexion Internet et réessayez."
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics n’a pas pu joindre le serveur de mise à jour. Vérifiez votre connexion Internet et réessayez.",
+  "Match your devices": "Associez vos appareils",
+  "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics a trouvé des calques enregistrés, mais ne sait pas à quel appareil ils appartiennent. Choisissez l’appareil pour chacun d’eux. Si vous ne l’avez pas branché, ses calques seront conservés pour plus tard.",
+  "Choose a device": "Choisissez un appareil",
+  "Light it up": "Allumez-le",
+  "Flash the chosen device so you can see which one it is.": "Faites clignoter l’appareil choisi afin de voir lequel c’est.",
+  "You picked the same device twice. Each device can only have one set of layers.": "Vous avez sélectionné deux fois le même appareil. Chaque appareil ne peut avoir qu’un seul ensemble de calques.",
+  "Ask me later": "Me le demander plus tard",
+  "{0} layer(s)": "{0} calque(s)",
+  "Not connected now": "Non connecté actuellement"
 }

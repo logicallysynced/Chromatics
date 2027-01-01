@@ -1071,5 +1071,14 @@
     "Up to Date": "Up to Date",
     "Chromatics is up to date.": "Chromatics is up to date.",
     "Update Check Failed": "Update Check Failed",
-    "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics couldn't reach the update server. Check your internet connection and try again."
+    "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics couldn't reach the update server. Check your internet connection and try again.",
+    "Match your devices": "Match your devices",
+    "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.",
+    "Choose a device": "Choose a device",
+    "Light it up": "Light it up",
+    "Flash the chosen device so you can see which one it is.": "Flash the chosen device so you can see which one it is.",
+    "You picked the same device twice. Each device can only have one set of layers.": "You picked the same device twice. Each device can only have one set of layers.",
+    "Ask me later": "Ask me later",
+    "{0} layer(s)": "{0} layer(s)",
+    "Not connected now": "Not connected now"
 }

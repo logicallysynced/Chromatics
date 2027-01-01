@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:Chromatics.Localization"
+        xmlns:vm="clr-namespace:Chromatics.ViewModels"
+        x:Class="Chromatics.Views.Dialogs.MatchDevicesDialog"
+        x:DataType="vm:MatchDevicesDialogViewModel"
+        Title="{loc:Tr Key='Match your devices'}"
+        Width="720" MaxHeight="640"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        ShowInTaskbar="False">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24">
+        <TextBlock Grid.Row="0"
+                   Text="{loc:Tr Key='Match your devices'}"
+                   FontSize="18"
+                   FontWeight="SemiBold"
+                   Margin="0,0,0,6" />
+        <TextBlock Grid.Row="1"
+                   Text="{loc:Tr Key=&quot;Chromatics found saved layers but doesn&apos;t know which device they belong to. Choose the device for each one. If you don&apos;t have it plugged in, its layers are kept for later.&quot;}"
+                   TextWrapping="Wrap"
+                   Opacity="0.8"
+                   Margin="0,0,0,16" />
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MatchDevicesDialogViewModel+MatchRow">
+                        <Grid ColumnDefinitions="220,*,Auto" Margin="0,0,0,12">
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding LayerCount}" Opacity="0.7" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding Options}"
+                                      SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                      DisplayMemberBinding="{Binding Label}"
+                                      PlaceholderText="{loc:Tr Key='Choose a device'}"
+                                      HorizontalAlignment="Stretch"
+                                      VerticalAlignment="Center" />
+                            <Button Grid.Column="2"
+                                    Content="{loc:Tr Key='Light it up'}"
+                                    ToolTip.Tip="{loc:Tr Key='Flash the chosen device so you can see which one it is.'}"
+                                    IsEnabled="{Binding CanLightUp}"
+                                    Click="OnLightUp"
+                                    VerticalAlignment="Center"
+                                    Margin="8,0,0,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="3"
+                   Text="{loc:Tr Key='You picked the same device twice. Each device can only have one set of layers.'}"
+                   IsVisible="{Binding HasRepeat}"
+                   TextWrapping="Wrap"
+                   FontStyle="Italic"
+                   Margin="0,4,0,0" />
+
+        <StackPanel Grid.Row="4"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8"
+                    Margin="0,16,0,0">
+            <Button Content="{loc:Tr Key='Ask me later'}"
+                    Click="OnAskLater"
+                    MinWidth="100" />
+            <Button Content="{loc:Tr Key=Save}"
+                    Click="OnSave"
+                    IsEnabled="{Binding CanSave}"
+                    Classes="accent"
+                    MinWidth="100" />
+        </StackPanel>
+    </Grid>
+</Window>

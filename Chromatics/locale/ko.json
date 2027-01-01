@@ -1057,5 +1057,14 @@
   "Up to Date": "최신 상태",
   "Chromatics is up to date.": "Chromatics가 최신 상태입니다.",
   "Update Check Failed": "업데이트 확인 실패",
-  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics가 업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요."
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics가 업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요.",
+  "Match your devices": "장치 연결하기",
+  "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics에서 저장된 레이어를 찾았지만 어떤 장치에 속하는지 알 수 없습니다. 각 레이어에 해당하는 장치를 선택하세요. 장치가 연결되어 있지 않으면 해당 레이어는 나중을 위해 보관됩니다.",
+  "Choose a device": "장치 선택",
+  "Light it up": "불 켜기",
+  "Flash the chosen device so you can see which one it is.": "선택한 장치를 깜박이게 하여 어떤 장치인지 확인하세요.",
+  "You picked the same device twice. Each device can only have one set of layers.": "같은 장치를 두 번 선택했습니다. 각 장치는 하나의 레이어 세트만 가질 수 있습니다.",
+  "Ask me later": "나중에 묻기",
+  "{0} layer(s)": "레이어 {0}개",
+  "Not connected now": "현재 연결되지 않음"
 }

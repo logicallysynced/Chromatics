@@ -1,0 +1,20 @@
+# Saved device tests
+
+Tests that an update to RGB.NET 4.0 keeps layers on the right device.
+
+Parent: [helper tests](../AGENTS.md). Code under test: [saved devices](../../../Chromatics/Helpers/SavedDevices/AGENTS.md).
+
+**Belongs here:** old names, old light ids, device matching, and the files that store them.
+**Does not belong here:** the matching window's state, which goes in [ViewModels](../../ViewModels/AGENTS.md).
+
+## Files
+
+- `DeviceLogTests.cs`: device names found in the log.
+- `DeviceMatcherTests.cs`: automatic matches, questions, answers, and a second start that changes nothing.
+- `OldLightsTests.cs`: light ids that changed, per provider.
+- `OldNamesTests.cs`: names and device types as 3.2 reported them.
+- `SavedFilesTests.cs`: converting layers once, the layer file version, the backup, and redaction.
+
+## Rules
+
+- Expected names come from the 3.2 source code. Do not change one to make a test pass.

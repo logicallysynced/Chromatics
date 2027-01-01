@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 namespace Chromatics.Helpers
 {
     /// <summary>
-    /// Strips device keys and the Windows user folder from text that leaves the
-    /// PC in a support zip.
+    /// Strips device keys, hardware ids and the Windows user folder from text
+    /// that leaves the PC in a support zip.
     /// </summary>
     public sealed class LogRedactor
     {
@@ -16,7 +16,7 @@ namespace Chromatics.Helpers
 
         // Matched as text, not parsed, so a damaged settings file is covered too.
         private static readonly Regex _secretFields = new(
-            @"(""(?:deviceHueBridgeClientKey|AuthToken)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
+            @"(""(?:deviceHueBridgeClientKey|AuthToken|hardwareId)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Builds up to 4.5.1 wrote the bridge key to the log.

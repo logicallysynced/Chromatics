@@ -2,7 +2,7 @@
 
 Tests for shared helpers, saved file handling and error classification.
 
-Parent: [tests guide](../AGENTS.md). Code under test: [Helpers](../../Chromatics/Helpers/AGENTS.md).
+Parent: [tests guide](../AGENTS.md). Child guide: [Saved devices](SavedDevices/AGENTS.md). Code under test: [Helpers](../../Chromatics/Helpers/AGENTS.md).
 
 **Belongs here:** tests of helper classes and of how saved files load and migrate.
 **Does not belong here:** layer store tests, which go in [Mapping](../Mapping/AGENTS.md); palette coverage of game data, which goes in [Models](../Models/AGENTS.md).

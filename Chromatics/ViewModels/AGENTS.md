@@ -18,6 +18,7 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `HueAdoptionDialogViewModel.cs`: lists a bridge's lights, ticking the ones already adopted.
 - `LifxAdoptionDialogViewModel.cs`: merges discovered LIFX devices with adopted ones that are offline.
 - `MainWindowViewModel.cs`: owns the tab view models. It listens for device changes only after RGB setup.
+- `MatchDevicesDialogViewModel.cs`: saved layers without a device, and the device picked for each.
 - `NanoleafAdoptionDialogViewModel.cs`: discovery, button-press pairing and removal, with its controller row type.
 - `PaletteMappingItem.cs`: one palette row. Setting its colour writes into the active palette.
 - `PaletteViewModel.cs`: category filter, colour editor, import, export and restore default. Some unused entries are hidden.

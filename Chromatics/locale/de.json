@@ -1056,5 +1056,14 @@
   "Up to Date": "Auf dem neuesten Stand",
   "Chromatics is up to date.": "Chromatics ist auf dem neuesten Stand.",
   "Update Check Failed": "Update-Prüfung fehlgeschlagen",
-  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics konnte den Update-Server nicht erreichen. Überprüfe deine Internetverbindung und versuche es erneut."
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics konnte den Update-Server nicht erreichen. Überprüfe deine Internetverbindung und versuche es erneut.",
+  "Match your devices": "Ordne deine Geräte zu",
+  "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics hat gespeicherte Ebenen gefunden, weiß aber nicht, zu welchem Gerät sie gehören. Wähle für jede Ebene das passende Gerät aus. Wenn du es nicht angeschlossen hast, werden die Ebenen für später aufbewahrt.",
+  "Choose a device": "Gerät auswählen",
+  "Light it up": "Aufleuchten lassen",
+  "Flash the chosen device so you can see which one it is.": "Lass das ausgewählte Gerät blinken, damit du sehen kannst, welches es ist.",
+  "You picked the same device twice. Each device can only have one set of layers.": "Du hast dasselbe Gerät zweimal ausgewählt. Jedes Gerät kann nur einen Satz Ebenen haben.",
+  "Ask me later": "Später fragen",
+  "{0} layer(s)": "{0} Ebene(n)",
+  "Not connected now": "Derzeit nicht verbunden"
 }

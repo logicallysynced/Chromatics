@@ -1056,5 +1056,14 @@
   "Up to Date": "已是最新版本",
   "Chromatics is up to date.": "Chromatics 已是最新版本。",
   "Update Check Failed": "更新检查失败",
-  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics 无法连接到更新服务器。请检查您的互联网连接，然后重试。"
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics 无法连接到更新服务器。请检查您的互联网连接，然后重试。",
+  "Match your devices": "匹配您的设备",
+  "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics 找到了已保存的图层，但不知道它们属于哪台设备。请为每个图层选择对应的设备。如果您没有插入该设备，其图层会保留以供稍后使用。",
+  "Choose a device": "选择一台设备",
+  "Light it up": "点亮它",
+  "Flash the chosen device so you can see which one it is.": "让所选设备闪烁，以便您看出是哪一台。",
+  "You picked the same device twice. Each device can only have one set of layers.": "您重复选择了同一台设备。每台设备只能有一组图层。",
+  "Ask me later": "稍后再询问我",
+  "{0} layer(s)": "{0} 个图层",
+  "Not connected now": "当前未连接"
 }

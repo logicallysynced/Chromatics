@@ -1057,5 +1057,14 @@
   "Up to Date": "最新です",
   "Chromatics is up to date.": "Chromaticsは最新の状態です。",
   "Update Check Failed": "アップデートの確認に失敗しました",
-  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromaticsはアップデートサーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。"
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromaticsはアップデートサーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "Match your devices": "デバイスを対応付ける",
+  "Chromatics found saved layers but doesn't know which device they belong to. Choose the device for each one. If you don't have it plugged in, its layers are kept for later.": "Chromatics は保存されたレイヤーを見つけましたが、どのデバイスに属しているかわかりません。それぞれのデバイスを選択してください。接続されていない場合、そのレイヤーは後で使用できるように保持されます。",
+  "Choose a device": "デバイスを選択",
+  "Light it up": "光らせる",
+  "Flash the chosen device so you can see which one it is.": "選択したデバイスを点滅させて、どれか確認できるようにします。",
+  "You picked the same device twice. Each device can only have one set of layers.": "同じデバイスを2回選択しました。各デバイスに割り当てられるレイヤーセットは1つだけです。",
+  "Ask me later": "後で確認する",
+  "{0} layer(s)": "{0} 個のレイヤー",
+  "Not connected now": "現在接続されていません"
 }

@@ -16,6 +16,7 @@ Parent: [views guide](../AGENTS.md).
 - `EVisionFlashHintDialog.axaml`: one-time warning that EVision keyboards write colours to their storage chip.
 - `FirstRunDialog.axaml`: first-run provider picker. It saves settings on Continue, and Exit leaves the wizard due again.
 - `InfoDialog.axaml`: title, message and an OK button.
+- `MatchDevicesDialog.axaml`: asks which device some saved layers belong to. `Answers` is null for "Ask me later".
 - `QmkOpenRgbHintDialog.axaml`: one-time note on which QMK firmware gives per-key colour.
 - `UpdateDialog.axaml`: release notes for every version since the installed one, then download and restart.
 

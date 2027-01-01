@@ -20,6 +20,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Serialization;
+using Chromatics.Helpers.SavedDevices;
 using static System.Net.WebRequestMethods;
 using File = System.IO.File;
 
@@ -36,6 +37,7 @@ namespace Chromatics.Helpers
         internal const string PaletteFile  = "palette.chromatics4";
         internal const string EffectsFile  = "effects.chromatics4";
         internal const string SettingsFile = "settings.chromatics4";
+        internal const string DevicesFile  = "devices.chromatics4";
 
         internal const string LayersFileLegacy3   = "layers.chromatics3";
         internal const string PaletteFileLegacy3  = "palette.chromatics3";
@@ -235,7 +237,8 @@ namespace Chromatics.Helpers
         public static void SaveLayerMappings(ConcurrentDictionary<int, Layer> mappings,
             IDictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts = null,
             IDictionary<Guid, int> deviceBrightness = null,
-            IEnumerable<Guid> disabledDevices = null)
+            IEnumerable<Guid> disabledDevices = null,
+            IEnumerable<Guid> convertedDevices = null)
         {
             var enviroment = GetConfigDirectory();
             var path = Path.Combine(enviroment, LayersFile);
@@ -283,13 +286,18 @@ namespace Chromatics.Helpers
                 if (disabledDevices != null)
                     disabledSnapshot.AddRange(disabledDevices);
 
+                var convertedSnapshot = new List<Guid>();
+                if (convertedDevices != null)
+                    convertedSnapshot.AddRange(convertedDevices);
+
                 var wrapper = new MappingFileV3
                 {
-                    schemaVersion = 8,
+                    schemaVersion = MappingFileV3.SchemaFor(convertedSnapshot),
                     layers = layersSnapshot,
                     deviceLayouts = layoutsSnapshot,
                     deviceBrightness = brightnessSnapshot,
-                    disabledDevices = disabledSnapshot
+                    disabledDevices = disabledSnapshot,
+                    convertedDevices = convertedSnapshot
                 };
 
                 WriteJsonAtomic(path, wrapper);
@@ -363,7 +371,8 @@ namespace Chromatics.Helpers
         public static (ConcurrentDictionary<int, Layer> layers,
                        Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
                        Dictionary<Guid, int> deviceBrightness,
-                       List<Guid> disabledDevices)
+                       List<Guid> disabledDevices,
+                       List<Guid> convertedDevices)
             LoadLayerMappings()
         {
             var enviroment = GetConfigDirectory();
@@ -393,7 +402,7 @@ namespace Chromatics.Helpers
                         Dictionary<Guid, int> deviceBrightness)
             LoadLayerMappings_LegacyTriple()
         {
-            var (l, ly, b, _) = LoadLayerMappings();
+            var (l, ly, b, _, _) = LoadLayerMappings();
             return (l, ly, b);
         }
 
@@ -509,16 +518,17 @@ namespace Chromatics.Helpers
         private static (ConcurrentDictionary<int, Layer> layers,
                         Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
                         Dictionary<Guid, int> deviceBrightness,
-                        List<Guid> disabledDevices)
+                        List<Guid> disabledDevices,
+                        List<Guid> convertedDevices)
             ParseMappingFile(string json)
         {
-            if (string.IsNullOrWhiteSpace(json)) return (null, null, null, null);
+            if (string.IsNullOrWhiteSpace(json)) return (null, null, null, null, null);
 
             JToken token;
             try { token = JToken.Parse(json); }
-            catch (JsonException) { return (null, null, null, null); }
+            catch (JsonException) { return (null, null, null, null, null); }
 
-            if (token is not JObject obj) return (null, null, null, null);
+            if (token is not JObject obj) return (null, null, null, null, null);
 
             // Current schema-versioned format.
             if (obj["schemaVersion"] != null && obj["layers"] != null)
@@ -548,20 +558,24 @@ namespace Chromatics.Helpers
                         .ToObject<List<Guid>>()
                         ?? new List<Guid>();
 
-                    return (layers, deviceLayouts, deviceBrightness, disabledDevices);
+                    var convertedDevices = obj["convertedDevices"]?
+                        .ToObject<List<Guid>>()
+                        ?? new List<Guid>();
+
+                    return (layers, deviceLayouts, deviceBrightness, disabledDevices, convertedDevices);
                 }
                 catch (Exception ex)
                 {
                     Logger.WriteConsole(Enums.LoggerTypes.Error,
                         $"Failed to parse layer file (schema format): {ex.Message}");
-                    return (null, null, null, null);
+                    return (null, null, null, null, null);
                 }
             }
 
             // Legacy format: all top-level keys are integer layer IDs.
             // Guard against non-layer files (e.g. palette/settings files with string keys).
             if (!obj.Properties().All(p => int.TryParse(p.Name, out _)))
-                return (null, null, null, null);
+                return (null, null, null, null, null);
 
             try
             {
@@ -573,13 +587,14 @@ namespace Chromatics.Helpers
                 return (legacy,
                     new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(),
                     new Dictionary<Guid, int>(),
+                    new List<Guid>(),
                     new List<Guid>());
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error,
                     $"Failed to parse layer file (legacy format): {ex.Message}");
-                return (null, null, null, null);
+                return (null, null, null, null, null);
             }
         }
 
@@ -617,7 +632,7 @@ namespace Chromatics.Helpers
                 using (var sr = new StreamReader(path))
                     json = sr.ReadToEnd();
 
-                var (layers, layouts, brightness, _) = ParseMappingFile(json);
+                var (layers, layouts, brightness, _, _) = ParseMappingFile(json);
                 Logger.WriteConsole(Enums.LoggerTypes.System, $"Successfully imported layers from {path}.");
                 return (layers, layouts, brightness);
             }
@@ -630,7 +645,8 @@ namespace Chromatics.Helpers
 
         public static void ExportLayerMappingsToPath(ConcurrentDictionary<int, Layer> layers, string path,
             IDictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts = null,
-            IDictionary<Guid, int> deviceBrightness = null)
+            IDictionary<Guid, int> deviceBrightness = null,
+            IReadOnlyCollection<Guid> convertedDevices = null)
         {
             if (string.IsNullOrWhiteSpace(path) || layers == null) return;
 
@@ -644,7 +660,7 @@ namespace Chromatics.Helpers
 
                 var wrapper = new MappingFileV3
                 {
-                    schemaVersion = 8,
+                    schemaVersion = MappingFileV3.SchemaFor(convertedDevices),
                     layers = layersCopy,
                     deviceLayouts = deviceLayouts != null
                         ? new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(deviceLayouts)
@@ -706,6 +722,61 @@ namespace Chromatics.Helpers
             }
         }
 
+
+        /// <summary>
+        /// Copies every saved file to a dated folder. Returns the folder, or null
+        /// if anything could not be copied, in which case do not upgrade the files.
+        /// </summary>
+        public static string BackUpUserFiles()
+        {
+            var source = GetConfigDirectory();
+            var target = Path.Combine(source, $"backup_{DateTime.Now:yyyyMMdd_HHmmss}");
+            try
+            {
+                Directory.CreateDirectory(target);
+                foreach (var name in new[] { LayersFile, PaletteFile, EffectsFile, SettingsFile, DevicesFile })
+                {
+                    var file = Path.Combine(source, name);
+                    if (File.Exists(file)) File.Copy(file, Path.Combine(target, name));
+                }
+                Logger.WriteConsole(Enums.LoggerTypes.System, $"Backed up your settings to {target}.");
+                return target;
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Couldn't back up your settings: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Never null. A missing or damaged file gives an empty list, and names are matched again.</summary>
+        public static DeviceRecords LoadDeviceRecords()
+        {
+            var path = Path.Combine(GetConfigDirectory(), DevicesFile);
+            try
+            {
+                if (File.Exists(path)
+                    && JsonConvert.DeserializeObject<DeviceRecords>(File.ReadAllText(path)) is { devices: not null } records)
+                    return records;
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error loading devices: {ex.Message}");
+            }
+            return new DeviceRecords();
+        }
+
+        public static void SaveDeviceRecords(DeviceRecords records)
+        {
+            try
+            {
+                WriteJsonAtomic(Path.Combine(GetConfigDirectory(), DevicesFile), records);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error saving devices: {ex.Message}");
+            }
+        }
 
         public static void SaveColorMappings(PaletteColorModel palette)
         {
