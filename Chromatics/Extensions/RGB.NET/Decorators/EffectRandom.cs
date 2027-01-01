@@ -11,5 +11,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         public static int? Seed { get; set; }
 
         public static Random Create() => Seed is int seed ? new Random(seed) : new Random();
+
+        public static bool CoinFlip() => Create().Next(2) == 0;
     }
 }

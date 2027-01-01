@@ -3,7 +3,7 @@
 Timed lighting effects and the grid helper they share. Layers, raid effects and weather effects attach them. In the app each device gets its own instance. Parent: [Extensions](../../AGENTS.md).
 
 **Belongs here:** code that animates LEDs, brushes or gradients over time.
-**Does not belong here:** deciding when an effect runs ([Layers](../../../Layers/AGENTS.md)) and gradient shapes ([Gradients](../Gradients/AGENTS.md)).
+**Does not belong here:** deciding when an effect runs ([Layers](../../../Layers/AGENTS.md)) and moving gradients ([GradientMotion](../AGENTS.md)).
 
 ## Files
 
@@ -42,8 +42,6 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 - `FireEffect.cs`: flickering flames, hottest on the bottom rows. Grid.
 - `LaserEffect.cs`: beams spawned on a timer. Declares `LaserDirection` for all laser effects. Grid.
 - `MatrixEffect.cs`: falling streaks with flicker. Declares `MatrixDirection`, also used by the BPM version. Grid.
-- `MoveBPMDiagonalGradientDecorator.cs`: moves a gradient one cycle per beat. Direction only picks the sign. Gradient.
-- `MoveBPMGradientDecorator.cs`: moves a gradient one cycle per beat, forward or back. Gradient.
 - `OneShotPulseEffect.cs`: a single ring from the centre. Grid.
 - `PinwheelEffect.cs`: spinning spiral blades, speed in degrees per second. Grid.
 - `PulseDecorator.cs`: keyboards ripple out from Y by hard-coded key lists; other devices fade whole. No grid.
@@ -69,7 +67,7 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 - Release in `OnDetached` whatever the constructor or `OnAttached` acquired. An unattached `AudioVisualizerEffect` keeps capturing.
 - Create a new instance instead of reattaching one. Some null or clear their state on detach.
 - Owners remove a decorator once its `IsFinished` is true. Others, such as `ShotFlashDecorator`, call `Detach()` themselves.
-- Gradient decorators attach to the gradient, so remove them from the gradient. They use the `RGB.NET.Presets.Decorators` namespace.
+- Movers from `GradientMotion` attach to the gradient, so remove them from the gradient.
 - Audio arrives on a capture thread. Guard shared state, as `_peakLock` does.
 - `Color` channels read as 0 to 1. `Rgb.Of` takes whole numbers from 0 to 255, or four fractions with alpha first.
 

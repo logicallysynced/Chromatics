@@ -104,10 +104,6 @@
                                 <TextBlock Text="Group Size"/>
                                 <NumericUpDown Value="{Binding ParamGroupSize}" Minimum="1" Maximum="20" FormatString="0"/>
                             </StackPanel>
-                            <StackPanel Spacing="2" Margin="0,0,8,4" Width="140" IsVisible="{Binding ShowSize}">
-                                <TextBlock Text="Size (px)"/>
-                                <NumericUpDown Value="{Binding ParamSize}" Minimum="10" Maximum="500" FormatString="0"/>
-                            </StackPanel>
                             <StackPanel Spacing="2" Margin="0,0,8,4" Width="140" IsVisible="{Binding ShowBlocks}">
                                 <TextBlock Text="Blocks"/>
                                 <NumericUpDown Value="{Binding ParamBlocks}" Minimum="1" Maximum="50" FormatString="0"/>
@@ -147,10 +143,6 @@
                             <StackPanel Spacing="2" Margin="0,0,8,4" Width="140" IsVisible="{Binding ShowTextureType}">
                                 <TextBlock Text="Texture Type"/>
                                 <ComboBox ItemsSource="{Binding TextureTypes}" SelectedItem="{Binding ParamTextureType}" Width="130"/>
-                            </StackPanel>
-                            <StackPanel Spacing="2" Margin="0,0,8,4" Width="200" IsVisible="{Binding ShowDiagonalDir}">
-                                <TextBlock Text="Diagonal Direction"/>
-                                <ComboBox ItemsSource="{Binding DiagonalDirections}" SelectedItem="{Binding ParamDiagonalDir}" Width="190"/>
                             </StackPanel>
                             <StackPanel Spacing="2" Margin="0,0,8,4" Width="140" IsVisible="{Binding ShowFallDir}">
                                 <TextBlock Text="Fall Direction"/>

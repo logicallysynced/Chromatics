@@ -4,6 +4,9 @@
 global using EffectLedGroup = global::RGB.NET.Core.ListLedGroup;
 global using IGroupDecorator = global::RGB.NET.Core.ILedGroupDecorator;
 global using SurfaceDecorator = global::RGB.NET.Core.AbstractUpdateAwareDecorator;
+// On 4.0 these are in RGB.NET.Rendering.
+global using IGradientDecorator = global::RGB.NET.Presets.Decorators.IGradientDecorator;
+global using RGB.NET.Presets.Textures.Gradients;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET

@@ -5,7 +5,6 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using RGB.NET.Core;
 using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
 using RGB.NET.Presets.Textures.Gradients;
 
 namespace Chromatics.Tests.Effects;
@@ -32,7 +31,8 @@ internal sealed class EffectStage
 
     public static bool CanRecord => true;
 
-    public static IEnumerable<string> LibraryEffects => ["MoveGradientDecorator"];
+    public static IEnumerable<string> LibraryEffects =>
+        ["MoveGradientDecorator", "MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
 
     public RGBSurface Surface { get; } = new();
     public IReadOnlyList<Led> Leds { get; }
@@ -43,9 +43,14 @@ internal sealed class EffectStage
         || type.IsAssignableTo(typeof(IBrushDecorator))
         || type.IsAssignableTo(typeof(IGradientDecorator));
 
-    public IDecorator? CreateLibraryEffect(string effect) => effect == "MoveGradientDecorator"
-        ? new MoveGradientDecorator(Surface, _variant.AppOptions ? 80 : 180, direction: _variant.AppOptions || _variant.LastOptions)
-        : null;
+    // The last two were classes of ours when they were recorded.
+    public IDecorator? CreateLibraryEffect(string effect) => effect switch
+    {
+        "MoveGradientDecorator" => GradientMotion.PerSecond(Surface, _variant.AppOptions ? 80 : 180, forward: _variant.AppOptions || _variant.LastOptions),
+        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: _variant.LastOptions),
+        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: !_variant.AppOptions),
+        _ => null,
+    };
 
     public void Show(string name, IDecorator effect)
     {
@@ -73,10 +78,7 @@ internal sealed class EffectStage
                     { WrapGradient = true };
                 if (name == "MoveGradientDecorator") gradient = new RainbowGradient();
                 gradient.AddDecorator(forGradient);
-                var size = new Size(100, 100);
-                Group.Brush = new TextureBrush(_variant.LastOptions
-                    ? new ConicalGradientTexture(size, gradient)
-                    : new LinearGradientTexture(size, gradient));
+                Group.Brush = _variant.LastOptions ? GradientBrush.Conical(gradient) : GradientBrush.Linear(gradient);
                 break;
         }
 

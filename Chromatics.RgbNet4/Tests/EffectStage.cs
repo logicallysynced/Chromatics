@@ -23,7 +23,6 @@ internal sealed class EffectStage
     // Never record here. Version 3.2 defines the look.
     public static bool CanRecord => false;
 
-    // The library's own gradient mover, and the two of ours it replaces.
     public static IEnumerable<string> LibraryEffects =>
         ["MoveGradientDecorator", "MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
 
@@ -34,12 +33,12 @@ internal sealed class EffectStage
     public static bool IsEffect(Type type) =>
         type.IsAssignableTo(typeof(IGroupDecorator)) || type.IsAssignableTo(typeof(IBrushDecorator));
 
-    // Directions match what each variant picks on version 3.2.
+    // The last two were classes of ours when they were recorded.
     public IDecorator? CreateLibraryEffect(string effect) => effect switch
     {
-        "MoveGradientDecorator" => new MoveGradientDecorator(_variant.AppOptions ? 80 : _variant.LastOptions ? 180 : -180),
-        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(_variant.Bpm, forward: _variant.LastOptions),
-        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(_variant.Bpm, forward: !_variant.AppOptions),
+        "MoveGradientDecorator" => GradientMotion.PerSecond(Surface, _variant.AppOptions ? 80 : 180, forward: _variant.AppOptions || _variant.LastOptions),
+        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: _variant.LastOptions),
+        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: !_variant.AppOptions),
         _ => null,
     };
 
@@ -69,9 +68,7 @@ internal sealed class EffectStage
                     { WrapGradient = true };
                 if (name == "MoveGradientDecorator") gradient = new RainbowGradient();
                 gradient.AddDecorator(forGradient);
-                Group.Brush = new TextureBrush(_variant.LastOptions
-                    ? new ConicalGradientTexture(gradient)
-                    : new LinearGradientTexture(gradient));
+                Group.Brush = _variant.LastOptions ? GradientBrush.Conical(gradient) : GradientBrush.Linear(gradient);
                 break;
         }
     }

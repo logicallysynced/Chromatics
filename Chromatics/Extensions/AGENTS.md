@@ -10,7 +10,6 @@ Child guides:
 - [RGB.NET add-ons](RGB.NET/AGENTS.md)
 - [Decorators](RGB.NET/Decorators/AGENTS.md)
 - [Device providers](RGB.NET/Devices/AGENTS.md)
-- [Gradients](RGB.NET/Gradients/AGENTS.md)
 - [Colour corrections](RGB.NET/ColorCorrections/AGENTS.md)
 
 ## Files

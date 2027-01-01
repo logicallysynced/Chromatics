@@ -4,13 +4,9 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
 using System.Drawing;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
-using Size = RGB.NET.Core.Size;
-using TextureBrush = RGB.NET.Core.TextureBrush;
 
 namespace Chromatics.Layers
 {
@@ -90,7 +86,7 @@ namespace Chromatics.Layers
         }
 
         // Builds a horizontal LinearGradient from the left-to-right column samples.
-        private static TextureBrush BuildGradientBrush(ScreenCaptureExtension.ScreenColor colours)
+        private static IBrush BuildGradientBrush(ScreenCaptureExtension.ScreenColor colours)
         {
             var samples = colours.HorizontalSamples;
 
@@ -116,7 +112,7 @@ namespace Chromatics.Layers
                 };
             }
 
-            return new TextureBrush(new LinearGradientTexture(new Size(100, 100), new LinearGradient(stops)));
+            return GradientBrush.Linear(new LinearGradient(stops));
         }
 
         protected override void Dispose(bool disposing)

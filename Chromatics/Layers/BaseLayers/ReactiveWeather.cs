@@ -7,9 +7,6 @@ using Chromatics.Interfaces;
 using Chromatics.Models;
 using NLog.Config;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
 using Sharlayan;
 using Sharlayan.Core;
 using Sharlayan.Models.ReadResults;
@@ -249,7 +246,7 @@ namespace Chromatics.Layers
             RGBController.AddRunningEffect(layer);
         }
 
-        private static void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
+        private static void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, HashSet<LinearGradient> _gradientEffects)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -257,12 +254,12 @@ namespace Chromatics.Layers
             gradient.WrapGradient = true;
             gradient.AddDecorator(effect);
 
-            layer.Brush = new TextureBrush(new LinearGradientTexture(boundry, gradient));
+            layer.Brush = GradientBrush.Linear(gradient);
 
             RGBController.AddRunningEffect(layer);
             _gradientEffects.Add(gradient);
         }
-        private static void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
+        private static void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, HashSet<LinearGradient> _gradientEffects)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -270,7 +267,7 @@ namespace Chromatics.Layers
             gradient.WrapGradient = true;
             gradient.AddDecorator(effect);
 
-            layer.Brush = new TextureBrush(new ConicalGradientTexture(boundry, gradient));
+            layer.Brush = GradientBrush.Conical(gradient);
 
             RGBController.AddRunningEffect(layer);
             _gradientEffects.Add(gradient);
@@ -377,9 +374,9 @@ namespace Chromatics.Layers
                                 new GradientStop((float)0.80, animationCol2),
                                 new GradientStop((float)0.95, animationCol3));
 
-                            var gradientMove = new MoveGradientDecorator(surface, 120, true);
+                            var gradientMove = GradientMotion.PerSecond(surface, 120);
 
-                            SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                            SetRadialGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                             RGBController.AddRunningEffect(layer);
 
@@ -444,9 +441,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherWindAnimation.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 180, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 180);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -462,9 +459,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherGalesAnimation.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 220, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 220);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -481,9 +478,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherSandstormsAnimationHighlight.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 220, false);
+                        var gradientMove = GradientMotion.PerSecond(surface, 220, forward: false);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -510,9 +507,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherUmbralWindAnimationHighlight.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 200, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 200);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -528,9 +525,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherUmbralStaticAnimationHighlight.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.35, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 100, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 100);
 
-                        SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetRadialGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -581,9 +578,9 @@ namespace Chromatics.Layers
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.50, baseCol), new GradientStop((float)0.75, animationCol), new GradientStop((float)1, baseCol));
 
-                        var gradientMove = new MoveGradientDecorator(surface, 80, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 80);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(50, 50), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }
@@ -609,9 +606,9 @@ namespace Chromatics.Layers
                             new GradientStop((float)0.80, animationCol2),
                             new GradientStop((float)0.95, animationCol3));
 
-                        var gradientMove = new MoveGradientDecorator(surface, 120, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 120);
 
-                        SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetRadialGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
 
@@ -733,9 +730,9 @@ namespace Chromatics.Layers
                         var animationCol = ColorHelper.ColorToRGBColor(_colorPalette.WeatherAnnealingWindsHighlight1.Color);
 
                         var animationGradient = new LinearGradient(new GradientStop((float)0, baseCol), new GradientStop((float)0.25, animationCol), new GradientStop((float)0.75, baseCol), new GradientStop((float)1, animationCol));
-                        var gradientMove = new MoveGradientDecorator(surface, 200, true);
+                        var gradientMove = GradientMotion.PerSecond(surface, 200);
 
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), _gradientEffects);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);
 
                         return true;
                     }

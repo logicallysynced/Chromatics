@@ -1,10 +1,8 @@
 using Chromatics.Core;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -164,11 +162,7 @@ namespace Chromatics.Layers
             overlay.Detach();
 
             var gradient = new RainbowGradient();
-            gradient.AddDecorator(new MoveGradientDecorator(surface)
-            {
-                IsEnabled = true,
-                Speed = 100,
-            });
+            gradient.AddDecorator(GradientMotion.PerSecond(surface, 100));
 
             // Conical sweep on grid devices (keyboards, LED matrices) so the
             // rainbow wheels around the keys; linear sweep on flat / zonal
@@ -178,8 +172,8 @@ namespace Chromatics.Layers
             bool isGrid = layer.deviceType == RGBDeviceType.Keyboard
                        || layer.deviceType == RGBDeviceType.LedMatrix;
             IBrush brush = isGrid
-                ? new TextureBrush(new ConicalGradientTexture(new Size(100, 100), gradient))
-                : new TextureBrush(new LinearGradientTexture(new Size(100, 100), gradient));
+                ? GradientBrush.Conical(gradient)
+                : GradientBrush.Linear(gradient);
 
             overlay.Brush = brush;
 

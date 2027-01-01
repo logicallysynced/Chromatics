@@ -9,8 +9,7 @@ using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using RGB.NET.Devices.PlayStation;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
+using Chromatics.Extensions.RGB.NET;
 using RGB.NET.Presets.Textures.Gradients;
 using RGB.NET.Devices.Asus;
 using RGB.NET.Devices.CoolerMaster;
@@ -281,8 +280,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         new("ArenaLightShowDecorator",          "Decorators"),
         new("BlockFallEffect",                  "Decorators"),
         new("ShotFlashDecorator",               "Decorators"),
-        new("MoveBPMGradientDecorator",         "Decorators"),
-        new("MoveBPMDiagonalGradientDecorator", "Decorators"),
+        new("GradientMotion.PerBeat",           "Decorators"),
         new("AudioVisualizerEffect",            "Decorators"),
         new("FireEffect",                       "Decorators"),
         new("LaserEffect",                      "Decorators"),
@@ -393,7 +391,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _paramGroupSize = 4;
     [ObservableProperty] private int _paramBlockSize = 3;
     [ObservableProperty] private int _paramBlocks = 6;
-    [ObservableProperty] private int _paramSize = 100;
     [ObservableProperty] private int _paramNumberOfLeds = 10;
     [ObservableProperty] private int _paramStepSpeed = 4;
     [ObservableProperty] private double _paramSustain = 0.40;
@@ -402,7 +399,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _paramDirection = true;
     [ObservableProperty] private bool _paramRandomise = true;
     [ObservableProperty] private string _paramTextureType = "Linear";
-    [ObservableProperty] private string _paramDiagonalDir = "Random";
     [ObservableProperty] private string _paramFallDir = "TopToBottom";
 
     [ObservableProperty] private double _paramIntensity = 1.5;
@@ -449,7 +445,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "Enter", "Space", "Escape", "W", "A", "S", "D", "G", "H", "NumLock", "Backspace",
     ];
     public static string[] WireframeDirections { get; } = ["Random", "Vertical", "Horizontal", "Alternating"];
-    public static string[] DiagonalDirections { get; } = ["TopLeftToBottomRight", "TopRightToBottomLeft", "BottomLeftToTopRight", "BottomRightToTopLeft", "Random"];
     public static string[] FallDirections { get; } = ["TopToBottom", "BottomToTop", "LeftToRight", "RightToLeft"];
     public static string[] LaserDirections { get; } = ["Horizontal", "Vertical", "DiagonalForward", "DiagonalBackward", "RandomHV", "RandomDiagonal", "RandomAll"];
     public static string[] BpmSpeedModifiers { get; } = ["/8", "/4", "/2", "Sync", "x2", "x4", "x8", "Custom"];
@@ -568,7 +563,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showWaveFreq;
     [ObservableProperty] private bool _showFadeTime;
     [ObservableProperty] private bool _showGroupSize;
-    [ObservableProperty] private bool _showSize;
     [ObservableProperty] private bool _showBlocks;
     [ObservableProperty] private bool _showBlockSize;
     [ObservableProperty] private bool _showNumberOfLeds;
@@ -579,7 +573,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showDirection;
     [ObservableProperty] private bool _showRandomise;
     [ObservableProperty] private bool _showTextureType;
-    [ObservableProperty] private bool _showDiagonalDir;
     [ObservableProperty] private bool _showFallDir;
     [ObservableProperty] private bool _showIntensity;
     [ObservableProperty] private bool _showFlickerSpeed;
@@ -657,7 +650,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             or "Summit of Everkeep (Zoraal Ja)" or "Scratching Ring (Black Cat)"
             or "Blasting Ring (Brute Bomber)" or "The Thundering (Wicked Thunder)"
             or "BPMPWMDecorator" or "BPMSINDecorator"
-            or "MoveBPMGradientDecorator" or "MoveBPMDiagonalGradientDecorator"
+            or "GradientMotion.PerBeat"
             or "BPMRippleDecorator" or "BPMChaseDecorator"
             or "BPMLaserEffect" or "BPMLaserEffect2" or "BPMCircularPulseEffect"
             or "BPMMatrixEffect" or "BPMChaseRandom" or "BPMThunderstrikeEffect"
@@ -716,7 +709,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // BPMChaseDecorator-based raid presets use ParamTailLength as the
         // tail-length parameter.
 
-        ShowSize = name is "Everlasting Light";
         ShowBlocks = name is "BlockFallEffect";
         ShowBlockSize = name is "BlockFallEffect";
 
@@ -732,17 +724,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ShowRelease = name is "ShotFlashDecorator";
         ShowRepetitions = name is "ShotFlashDecorator";
 
-        ShowDirection = name is "MoveBPMGradientDecorator"
+        ShowDirection = name is "GradientMotion.PerBeat" or "Blasting Ring (Brute Bomber)"
             or "Interphos (Queen Eternal)" or "Scratching Ring (Black Cat)"
             or "Wind" or "Gales" or "Sandstorms / Dust Storms" or "Umbral Wind"
             or "Astromagnetic Storm" or "Umbral Static" or "Everlasting Light";
 
         ShowRandomise = name is "StrobeDecorator" or "Thunder / Thunderstorms";
 
-        ShowTextureType = name is "MoveBPMGradientDecorator" or "MoveBPMDiagonalGradientDecorator";
-
-        ShowDiagonalDir = name is "MoveBPMDiagonalGradientDecorator"
-            or "Blasting Ring (Brute Bomber)";
+        ShowTextureType = name is "GradientMotion.PerBeat";
 
         ShowFallDir = name is "BlockFallEffect";
 
@@ -788,7 +777,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ShowWireDir = name is "WireframeEffect" or "BPMWireframeEffect";
 
         ShowColorBase = name is not ("PulseDecorator" or "ShotFlashDecorator"
-            or "MoveBPMGradientDecorator" or "MoveBPMDiagonalGradientDecorator"
+            or "GradientMotion.PerBeat"
             or "WireframeEffect" or "BPMWireframeEffect");
     }
 
@@ -800,11 +789,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ParamFadeSpeed = snap.FadeSpeed; ParamDensity = snap.Density;
             ParamWaveSpeed = snap.WaveSpeed; ParamWaveFreq = snap.WaveFreq;
             ParamFadeTime = snap.FadeTime; ParamGroupSize = snap.GroupSize;
-            ParamBlockSize = snap.BlockSize; ParamBlocks = snap.Blocks; ParamSize = snap.Size;
+            ParamBlockSize = snap.BlockSize; ParamBlocks = snap.Blocks;
             ParamNumberOfLeds = snap.NumberOfLeds; ParamStepSpeed = snap.StepSpeed;
             ParamSustain = snap.Sustain; ParamRelease = snap.Release; ParamRepetitions = snap.Repetitions;
             ParamDirection = snap.Direction; ParamRandomise = snap.Randomise;
-            ParamTextureType = snap.TextureType; ParamDiagonalDir = snap.DiagonalDir; ParamFallDir = snap.FallDir;
+            ParamTextureType = snap.TextureType; ParamFallDir = snap.FallDir;
             ParamIntensity = snap.Intensity; ParamFlickerSpeed = snap.FlickerSpeed;
             ParamBeamWidth = snap.BeamWidth; ParamPulseRadius = snap.PulseRadius; ParamFadeWidth = snap.FadeWidth;
             ParamTailLength = snap.TailLength; ParamSpawnInterval = snap.SpawnInterval;
@@ -844,7 +833,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 SetColors(ToAv(255, 255, 0), ToAv(255, 19, 147));
                 break;
             case "Blasting Ring (Brute Bomber)":
-                ParamBpm = 27; ParamDiagonalDir = "TopLeftToBottomRight";
+                ParamBpm = 27; ParamDirection = true;
                 ColorBase = ToAv(255, 0, 0);
                 SetColors(ToAv(255, 140, 0), ToAv(255, 0, 0), ToAv(255, 140, 0));
                 break;
@@ -935,7 +924,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 SetColors(ToAv(180, 180, 220), ToAv(120, 80, 200), ToAv(80, 200, 200), ToAv(220, 220, 255));
                 break;
             case "Recollection":
-                ParamBpm = 27; ParamDiagonalDir = "Random"; ParamTextureType = "Conical";
+                ParamBpm = 27; ParamTextureType = "Conical";
                 ColorBase = AvColors.Black;
                 SetColors(ToAv(120, 200, 255), ToAv(255, 220, 180), ToAv(180, 120, 255));
                 break;
@@ -1005,7 +994,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 SetColors(ToAv(0, 255, 255));
                 break;
             case "Everlasting Light":
-                ParamSpeed = 180; ParamSize = 100;
+                ParamSpeed = 180;
                 ColorBase = ToAv(255, 248, 220);
                 SetColors(ToAv(255, 255, 0));
                 break;
@@ -1161,12 +1150,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 ColorBase = AvColors.Black;
                 SetColors(AvColors.White);
                 break;
-            case "MoveBPMGradientDecorator":
+            case "GradientMotion.PerBeat":
                 ParamBpm = 32; ParamDirection = true; ParamTextureType = "Linear";
-                SetColors(AvColors.Red, AvColors.Green, AvColors.Blue);
-                break;
-            case "MoveBPMDiagonalGradientDecorator":
-                ParamBpm = 28; ParamDiagonalDir = "Random"; ParamTextureType = "Linear";
                 SetColors(AvColors.Red, AvColors.Green, AvColors.Blue);
                 break;
             case "AudioVisualizerEffect":
@@ -1395,9 +1380,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var snap = new SavedParams(
             ParamBpm, ParamSpeed, ParamInterval, ParamFadeSpeed, ParamDensity,
             ParamWaveSpeed, ParamWaveFreq, ParamFadeTime, ParamGroupSize,
-            ParamBlockSize, ParamBlocks, ParamSize,
+            ParamBlockSize, ParamBlocks,
             ParamNumberOfLeds, ParamStepSpeed, ParamSustain, ParamRelease, ParamRepetitions,
-            ParamDirection, ParamRandomise, ParamTextureType, ParamDiagonalDir, ParamFallDir,
+            ParamDirection, ParamRandomise, ParamTextureType, ParamFallDir,
             ParamIntensity, ParamFlickerSpeed, ParamBeamWidth, ParamPulseRadius, ParamFadeWidth,
             ParamTailLength, ParamSpawnInterval, ParamRippleSpeed, ParamLaserDir,
             ParamBpmSpeed, ParamBeatsPerCycle, ParamSimultaneousBeams, ParamFlickerOpacity,
@@ -1417,9 +1402,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private record SavedParams(
         int Bpm, int Speed, double Interval, double FadeSpeed, double Density,
         double WaveSpeed, double WaveFreq, double FadeTime, int GroupSize,
-        int BlockSize, int Blocks, int Size,
+        int BlockSize, int Blocks,
         int NumberOfLeds, int StepSpeed, double Sustain, double Release, int Repetitions,
-        bool Direction, bool Randomise, string TextureType, string DiagonalDir, string FallDir,
+        bool Direction, bool Randomise, string TextureType, string FallDir,
         double Intensity, double FlickerSpeed, double BeamWidth, double PulseRadius, double FadeWidth,
         double TailLength, double SpawnInterval, double RippleSpeed, string LaserDir,
         string BpmSpeed, double BeatsPerCycle, int SimultaneousBeams, double FlickerOpacity,
@@ -1444,7 +1429,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnParamWaveFreqChanged(double value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamFadeTimeChanged(double value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamGroupSizeChanged(int value) { RegenerateCode(); LiveRestart(); }
-    partial void OnParamSizeChanged(int value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamBlocksChanged(int value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamBlockSizeChanged(int value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamNumberOfLedsChanged(int value) { RegenerateCode(); LiveRestart(); }
@@ -1455,7 +1439,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnParamDirectionChanged(bool value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamRandomiseChanged(bool value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamTextureTypeChanged(string value) { RegenerateCode(); LiveRestart(); }
-    partial void OnParamDiagonalDirChanged(string value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamFallDirChanged(string value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamIntensityChanged(double value) { RegenerateCode(); LiveRestart(); }
     partial void OnParamFlickerSpeedChanged(double value) { RegenerateCode(); LiveRestart(); }
@@ -1539,8 +1522,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 "    new GradientStop(0.35f, animationCol2), new GradientStop(0.50f, animationCol3),\n" +
                 "    new GradientStop(0.65f, animationCol1), new GradientStop(0.80f, animationCol2),\n" +
                 "    new GradientStop(0.95f, animationCol3));\n\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, true);\n" +
-                "SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, masterlayer.layerID);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, true);\n" +
+                "SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);",
 
             "Scratching Ring (Black Cat)" =>
                 $"var baseCol = {bS};\n" +
@@ -1550,8 +1533,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 "    new GradientStop(0.35f, animationCol2), new GradientStop(0.50f, animationCol3),\n" +
                 "    new GradientStop(0.65f, animationCol1), new GradientStop(0.80f, animationCol2),\n" +
                 "    new GradientStop(0.95f, animationCol3));\n\n" +
-                $"var gradientMove = new MoveBPMGradientDecorator(surface, {ParamBpm}, {ParamDirection.ToString().ToLower()});\n" +
-                "SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, masterlayer.layerID);",
+                $"var gradientMove = GradientMotion.PerBeat(surface, {ParamBpm}, {ParamDirection.ToString().ToLower()});\n" +
+                "SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);",
 
             "Lovely Lovering (Honey B. Lovely)" =>
                 $"var baseCol = {bS};\n" +
@@ -1629,8 +1612,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 $"var animationCol1 = {s0};\nvar animationCol2 = {s1};\nvar animationCol3 = {s2};\n\n" +
                 "var animationGradient = new LinearGradient(\n" +
                 "    new GradientStop(0f, animationCol1), new GradientStop(0.33f, animationCol2), new GradientStop(0.66f, animationCol3));\n\n" +
-                $"var gradientMove = new MoveBPMDiagonalGradientDecorator(surface, {ParamBpm}, DiagonalDirection.{ParamDiagonalDir});\n\n" +
-                "SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, masterlayer.layerID);",
+                $"var gradientMove = GradientMotion.PerBeat(surface, {ParamBpm}, EffectRandom.CoinFlip());\n\n" +
+                "SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);",
 
             "Atmospheric Phantasms" or "Illusory Disturbances" =>
                 $"var baseCol = {bS};\n" +
@@ -1653,8 +1636,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             "Annealing Winds" =>
                 $"var baseCol = {bS};\nvar animationCol = {s0};\n\n" +
                 "var animationGradient = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.25f, animationCol), new GradientStop(0.75f, baseCol), new GradientStop(1f, animationCol));\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, true);\n\n" +
-                "SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, true);\n\n" +
+                "SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "Bubble Bloom" =>
                 $"var baseCol = {bS};\n" +
@@ -1670,8 +1653,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 "    new GradientStop(0.35f, animationCol2), new GradientStop(0.50f, animationCol3),\n" +
                 "    new GradientStop(0.65f, animationCol1), new GradientStop(0.80f, animationCol2),\n" +
                 "    new GradientStop(0.95f, animationCol3));\n\n" +
-                $"var gradientMove = new MoveBPMDiagonalGradientDecorator(surface, {ParamBpm}, DiagonalDirection.{ParamDiagonalDir});\n" +
-                "SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, masterlayer.layerID);",
+                $"var gradientMove = GradientMotion.PerBeat(surface, {ParamBpm}, {ParamDirection.ToString().ToLower()});\n" +
+                "SetLinearGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);",
 
             "The Thundering (Wicked Thunder)" or "BPMPWMDecorator" =>
                 $"var baseCol = {bS};\n" +
@@ -1708,17 +1691,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 $"{{\n    Attack = {(float)ParamFadeTime}f,\n    Decay = {(float)ParamFadeSpeed}f,\n    Sustain = {(float)ParamSustain}f,\n    Release = {(float)ParamRelease}f,\n    Repetitions = {ParamRepetitions},\n}};\n" +
                 "brush.AddDecorator(shotFlash);\nlayer.Brush = brush;",
 
-            "MoveBPMGradientDecorator" =>
+            "GradientMotion.PerBeat" =>
                 $"var animationGradient = new LinearGradient(\n" +
                 $"    new GradientStop(0f, {s0}), new GradientStop(0.33f, {s1}), new GradientStop(0.66f, {s2}));\n\n" +
-                $"var gradientMove = new MoveBPMGradientDecorator(surface, {ParamBpm}, {ParamDirection.ToString().ToLower()});\n\n" +
-                $"Set{(ParamTextureType == "Conical" ? "Radial" : "Linear")}GradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
-
-            "MoveBPMDiagonalGradientDecorator" =>
-                $"var animationGradient = new LinearGradient(\n" +
-                $"    new GradientStop(0f, {s0}), new GradientStop(0.33f, {s1}), new GradientStop(0.66f, {s2}));\n\n" +
-                $"var gradientMove = new MoveBPMDiagonalGradientDecorator(surface, {ParamBpm}, DiagonalDirection.{ParamDiagonalDir});\n\n" +
-                $"Set{(ParamTextureType == "Conical" ? "Radial" : "Linear")}GradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerBeat(surface, {ParamBpm}, {ParamDirection.ToString().ToLower()});\n\n" +
+                $"Set{(ParamTextureType == "Conical" ? "Radial" : "Linear")}GradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "AudioVisualizerEffect" =>
                 $"var baseCol = {bS};\n" +
@@ -1729,14 +1706,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
             "Wind" or "Gales" or "Umbral Wind" =>
                 $"var baseCol = {bS};\nvar animationCol = {s0};\n\n" +
                 "var animationGradient = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.25f, animationCol), new GradientStop(0.75f, baseCol), new GradientStop(1f, animationCol));\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
-                "SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
+                "SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "Sandstorms / Dust Storms" =>
                 $"var baseCol = {bS};\nvar animationCol = {s0};\n\n" +
                 "var animationGradient = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.25f, animationCol), new GradientStop(0.75f, baseCol), new GradientStop(1f, animationCol));\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
-                "SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
+                "SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "Astromagnetic Storm" =>
                 $"var baseCol = {bS};\n" +
@@ -1746,20 +1723,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 "    new GradientStop(0.35f, animationCol2), new GradientStop(0.50f, animationCol3),\n" +
                 "    new GradientStop(0.65f, animationCol1), new GradientStop(0.80f, animationCol2),\n" +
                 "    new GradientStop(0.95f, animationCol3));\n\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
-                "SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
+                "SetRadialGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "Umbral Static" =>
                 $"var baseCol = {bS};\nvar animationCol = {s0};\n\n" +
                 "var animationGradient = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.35f, animationCol), new GradientStop(0.75f, baseCol), new GradientStop(1f, animationCol));\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
-                "SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
+                "SetRadialGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "Everlasting Light" =>
                 $"var baseCol = {bS};\nvar animationCol = {s0};\n\n" +
                 "var animationGradient = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.25f, animationCol), new GradientStop(0.50f, baseCol), new GradientStop(0.75f, animationCol), new GradientStop(1f, baseCol));\n" +
-                $"var gradientMove = new MoveGradientDecorator(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
-                $"SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size({ParamSize}, {ParamSize}), runningEffects, _gradientEffects);",
+                $"var gradientMove = GradientMotion.PerSecond(surface, {ParamSpeed}, {ParamDirection.ToString().ToLower()});\n\n" +
+                $"SetLinearGradientEffect(animationGradient, gradientMove, layer, _gradientEffects);",
 
             "FireEffect" =>
                 $"var baseCol = {bS};\n" +
@@ -1939,8 +1916,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "Interphos (Queen Eternal)"
         or "Scratching Ring (Black Cat)"
         or "Blasting Ring (Brute Bomber)"
-        or "MoveBPMGradientDecorator"
-        or "MoveBPMDiagonalGradientDecorator";
+        or "GradientMotion.PerBeat";
 
     // Wraps the per-effect inner snippet with the appropriate switch-case scaffolding.
     //
@@ -2051,17 +2027,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "Interphos (Queen Eternal)":
             {
                 var g = Build3ColorGradient(baseCol, s0, s1, s2); g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Conical(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Scratching Ring (Black Cat)":
             {
                 var g = Build3ColorGradient(baseCol, s0, s1, s2); g.WrapGradient = true;
-                var dec = new MoveBPMGradientDecorator(_surface, ParamBpm, ParamDirection);
+                var dec = GradientMotion.PerBeat(_surface, ParamBpm, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Conical(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Lovely Lovering (Honey B. Lovely)":
@@ -2074,9 +2050,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "Blasting Ring (Brute Bomber)":
             {
                 var g = Build3ColorGradient(baseCol, s0, s1, s2); g.WrapGradient = true;
-                var dec = new MoveBPMDiagonalGradientDecorator(_surface, ParamBpm, Enum.Parse<DiagonalDirection>(ParamDiagonalDir));
+                var dec = GradientMotion.PerBeat(_surface, ParamBpm, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "The Thundering (Wicked Thunder)":
@@ -2180,9 +2156,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     new GradientStop(0f, s0),
                     new GradientStop(0.33f, s1),
                     new GradientStop(0.66f, s2));
-                var dec = new MoveBPMDiagonalGradientDecorator(_surface, ParamBpm, Enum.Parse<DiagonalDirection>(ParamDiagonalDir));
+                var dec = GradientMotion.PerBeat(_surface, ParamBpm, EffectRandom.CoinFlip());
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Conical(g);
                 return () => g.RemoveDecorator(dec);
             }
 
@@ -2219,9 +2195,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "Annealing Winds":
             {
                 var g = Build2ColorOscGradient(baseCol, s0); g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Bubble Bloom":
@@ -2245,44 +2221,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case "Umbral Wind":
             {
                 var g = Build2ColorOscGradient(baseCol, s0); g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Sandstorms / Dust Storms":
             {
                 var g = Build2ColorOscGradient(baseCol, s0); g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
             // ── Weather presets (radial gradient) ──
             case "Astromagnetic Storm":
             {
                 var g = Build3ColorGradient(baseCol, s0, s1, s2); g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Conical(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Umbral Static":
             {
                 var g = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.35f, s0), new GradientStop(0.75f, baseCol), new GradientStop(1f, s0));
                 g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, ParamDirection);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, ParamDirection);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), g));
+                group.Brush = GradientBrush.Conical(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "Everlasting Light":
             {
                 var g = new LinearGradient(new GradientStop(0f, baseCol), new GradientStop(0.25f, s0), new GradientStop(0.5f, baseCol), new GradientStop(0.75f, s0), new GradientStop(1f, baseCol));
                 g.WrapGradient = true;
-                var dec = new MoveGradientDecorator(_surface, ParamSpeed, true);
+                var dec = GradientMotion.PerSecond(_surface, ParamSpeed, true);
                 g.AddDecorator(dec);
-                group.Brush = new TextureBrush(new LinearGradientTexture(new Size(ParamSize, ParamSize), g));
+                group.Brush = GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
 
@@ -2362,26 +2338,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 group.Brush = brush;
                 return () => brush.RemoveDecorator(dec);
             }
-            case "MoveBPMGradientDecorator":
+            case "GradientMotion.PerBeat":
             {
                 var g = BuildEvenGradient(colors); g.WrapGradient = true;
-                var dec = new MoveBPMGradientDecorator(_surface, ParamBpm, ParamDirection);
+                var dec = GradientMotion.PerBeat(_surface, ParamBpm, ParamDirection);
                 g.AddDecorator(dec);
-                var tex = ParamTextureType == "Conical"
-                    ? (ITexture)new ConicalGradientTexture(new Size(100, 100), g)
-                    : new LinearGradientTexture(new Size(100, 100), g);
-                group.Brush = new TextureBrush(tex);
-                return () => g.RemoveDecorator(dec);
-            }
-            case "MoveBPMDiagonalGradientDecorator":
-            {
-                var g = BuildEvenGradient(colors); g.WrapGradient = true;
-                var dec = new MoveBPMDiagonalGradientDecorator(_surface, ParamBpm, Enum.Parse<DiagonalDirection>(ParamDiagonalDir));
-                g.AddDecorator(dec);
-                var tex = ParamTextureType == "Conical"
-                    ? (ITexture)new ConicalGradientTexture(new Size(100, 100), g)
-                    : new LinearGradientTexture(new Size(100, 100), g);
-                group.Brush = new TextureBrush(tex);
+                group.Brush = ParamTextureType == "Conical" ? GradientBrush.Conical(g) : GradientBrush.Linear(g);
                 return () => g.RemoveDecorator(dec);
             }
             case "AudioVisualizerEffect":

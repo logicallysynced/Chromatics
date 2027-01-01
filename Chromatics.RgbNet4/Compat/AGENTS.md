@@ -11,7 +11,7 @@ Gives effects on RGB.NET 4.0 the behaviour they had on 3.2, plus the few classes
 - `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab and the rest to `verbose.log`.
 - `DeviceHost.cs`: turns providers on and off, prepares new devices, and reports them found, lost, returned and removed.
 - `EffectLedGroup.cs`: an LED group that takes effects and can be enumerated.
-- `GradientMotion.cs`: turns BPM into a gradient speed. Replaces both `MoveBPM` decorators.
+- `GradientMotion.cs`: movers and brushes for gradients, with speeds in degrees a second or cycles per beat.
 - `IGroupDecorator.cs`: marks an effect that paints its group's LEDs itself.
 - `LedPainting.cs`: draws a colour over the one an LED has, as 3.2 did on every assignment.
 - `Rgb.cs`: builds colours and clamps channels.

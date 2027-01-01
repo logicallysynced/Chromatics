@@ -123,8 +123,6 @@ internal static class EffectRecorder
         {
             "MatrixDirection" => Enum.Parse(type, "Left"),
             "LaserDirection" => Enum.Parse(type, "RandomDiagonal"),
-            // The app picks at random, and this one runs backwards.
-            "DiagonalDirection" => Enum.Parse(type, "BottomLeftToTopRight"),
             _ => choices.GetValue(1)!,
         };
     }

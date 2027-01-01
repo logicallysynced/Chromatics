@@ -5,9 +5,6 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -586,7 +583,7 @@ namespace Chromatics.Layers
             RGBController.AddRunningEffect(layer);
         }
 
-        private void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, int layerID)
+        private void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, int layerID)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -594,13 +591,13 @@ namespace Chromatics.Layers
             gradient.WrapGradient = true;
             gradient.AddDecorator(effect);
 
-            layer.Brush = new TextureBrush(new LinearGradientTexture(boundry, gradient));
+            layer.Brush = GradientBrush.Linear(gradient);
 
             RGBController.AddRunningEffect(layer);
             _gradientEffects[layerID].Add(gradient);
         }
 
-        private void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, int layerID)
+        private void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, int layerID)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -608,7 +605,7 @@ namespace Chromatics.Layers
             gradient.WrapGradient = true;
             gradient.AddDecorator(effect);
 
-            layer.Brush = new TextureBrush(new ConicalGradientTexture(boundry, gradient));
+            layer.Brush = GradientBrush.Conical(gradient);
 
             RGBController.AddRunningEffect(layer);
             _gradientEffects[layerID].Add(gradient);
@@ -703,8 +700,8 @@ namespace Chromatics.Layers
                             new GradientStop(0.80f, animationCol2),
                             new GradientStop(0.95f, animationCol3));
 
-                        var gradientMove = new MoveGradientDecorator(surface, 180, true);
-                        SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), masterlayer.layerID);
+                        var gradientMove = GradientMotion.PerSecond(surface, 180);
+                        SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);
                         RaidEffectState.raidEffectsRunning = true;
                         return true;
                     }
@@ -728,8 +725,8 @@ namespace Chromatics.Layers
                             new GradientStop(0.80f, animationCol2),
                             new GradientStop(0.95f, animationCol3));
 
-                        var gradientMove = new MoveBPMGradientDecorator(surface, 125 / 4, true);
-                        SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), masterlayer.layerID);
+                        var gradientMove = GradientMotion.PerBeat(surface, 125 / 4);
+                        SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);
                         RaidEffectState.raidEffectsRunning = true;
                         return true;
                     }
@@ -767,8 +764,8 @@ namespace Chromatics.Layers
                             new GradientStop(0.80f, animationCol2),
                             new GradientStop(0.95f, animationCol3));
 
-                        var gradientMove = new MoveBPMDiagonalGradientDecorator(surface, 27, DiagonalDirection.TopLeftToBottomRight);
-                        SetLinearGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), masterlayer.layerID);
+                        var gradientMove = GradientMotion.PerBeat(surface, 27);
+                        SetLinearGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);
                         RaidEffectState.raidEffectsRunning = true;
                         return true;
                     }
@@ -967,9 +964,9 @@ namespace Chromatics.Layers
                         var animationGradient = new LinearGradient(
                         new GradientStop(0f, animationCol1), new GradientStop(0.33f, animationCol2), new GradientStop(0.66f, animationCol3));
 
-                        var gradientMove = new MoveBPMDiagonalGradientDecorator(surface, 27, DiagonalDirection.Random);
+                        var gradientMove = GradientMotion.PerBeat(surface, 27, forward: EffectRandom.CoinFlip());
 
-                        SetRadialGradientEffect(animationGradient, gradientMove, layer, new Size(100, 100), masterlayer.layerID);
+                        SetRadialGradientEffect(animationGradient, gradientMove, layer, masterlayer.layerID);
 
                         RaidEffectState.raidEffectsRunning = true;
                         return true;

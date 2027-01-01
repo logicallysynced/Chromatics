@@ -7,9 +7,6 @@ using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures.Gradients;
-using RGB.NET.Presets.Textures;
 using System.Linq;
 
 namespace Chromatics.Layers
@@ -145,7 +142,7 @@ namespace Chromatics.Layers
                 new GradientStop(0.80f, highlightColors[2]),
                 new GradientStop(1.00f, baseColor));
 
-            var gradientMove = new MoveGradientDecorator(surface, 80, true);
+            var gradientMove = GradientMotion.PerSecond(surface, 80);
 
             // Process data from FFXIV
             var _memoryHandler = GameController.GetGameData();
@@ -177,7 +174,7 @@ namespace Chromatics.Layers
                         animationGradient.AddDecorator(gradientMove);
                         model.activeGradient = animationGradient;
 
-                        layergroup.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), animationGradient));
+                        layergroup.Brush = GradientBrush.Linear(animationGradient);
                         if (layergroup.Surface == null) layergroup.Attach(surface);
 
                         RGBController.AddRunningEffect(layergroup);
@@ -246,7 +243,7 @@ namespace Chromatics.Layers
             // can unsubscribe its decorator from surface.Updating. Without
             // this, each cutscene-start left the previous cycle's gradient
             // decorator orphaned but subscribed — wastes CPU per iteration.
-            public RGB.NET.Presets.Textures.Gradients.LinearGradient activeGradient { get; set; }
+            public LinearGradient activeGradient { get; set; }
         }
     }
 }

@@ -5,9 +5,6 @@ using Chromatics.Helpers;
 using Chromatics.Layers;
 using Chromatics.Models;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -1245,11 +1242,7 @@ namespace Chromatics.Core
         {
             if (!_effects.effect_startupanimation) return;
 
-            var move = new MoveGradientDecorator(surface)
-            {
-                IsEnabled = true,
-                Speed = 100,
-            };
+            var move = GradientMotion.PerSecond(surface, 100);
             var gradient = new RainbowGradient();
             var ledgroup = new EffectLedGroup(surface);
             ledgroup.ZIndex = EffectZIndex.StartupAnimation;
@@ -1257,9 +1250,9 @@ namespace Chromatics.Core
             gradient.AddDecorator(move);
 
             if (device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard)
-                ledgroup.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), gradient));
+                ledgroup.Brush = GradientBrush.Conical(gradient);
             else
-                ledgroup.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), gradient));
+                ledgroup.Brush = GradientBrush.Linear(gradient);
 
             RegisterTaggedEffect("startup", deviceGuid, ledgroup);
         }
@@ -1287,11 +1280,7 @@ namespace Chromatics.Core
 
             var devices = surface.GetDevices(RGBDeviceType.All);
 
-            var move = new MoveGradientDecorator(surface)
-            {
-                IsEnabled = true,
-                Speed = 100,
-            };
+            var move = GradientMotion.PerSecond(surface, 100);
 
             foreach (var device in devices)
             {
@@ -1317,11 +1306,11 @@ namespace Chromatics.Core
 
                 if (device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard)
                 {
-                    ledgroup.Brush = new TextureBrush(new ConicalGradientTexture(new Size(100, 100), gradient));
+                    ledgroup.Brush = GradientBrush.Conical(gradient);
                 }
                 else
                 {
-                    ledgroup.Brush = new TextureBrush(new LinearGradientTexture(new Size(100, 100), gradient));
+                    ledgroup.Brush = GradientBrush.Linear(gradient);
                 }
 
 
