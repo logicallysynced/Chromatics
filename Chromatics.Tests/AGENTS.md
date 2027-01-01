@@ -1,0 +1,30 @@
+# Tests
+
+xUnit v3 on Microsoft.Testing.Platform. `global.json` turns that runner on.
+
+```
+./test.cmd
+dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*MappingLayersTests"
+```
+
+## Rules
+
+- A bug fix comes with a test that fails without it. Mention the Sentry id if there is one.
+- Never touch the user's real files. Call `FileOperationsHelper.SetConfigDirectoryOverride` with a temp folder, and set it back to null afterwards.
+- Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time.
+- Pass `TestContext.Current.CancellationToken` to async calls that accept a token.
+- Tests must pass with no game, no RGB hardware and no internet. Use a local simulator for network devices, as `NanoleafSimulator` does.
+- Folders match the app's folders.
+
+## Tests that guard data
+
+| Test | Fails when |
+|---|---|
+| `LocaleCompletenessTests` | a locale is missing an English key |
+| `JobCoverageTests`, `WeatherCoverageTests` | a job or weather has no colours |
+| `PaletteRenameMigrationTests`, `PaletteCompatibilityTests` | an old palette no longer loads properly |
+| `FileOperationsMigrationTests` | files from older versions no longer migrate |
+
+## References
+
+The project references our `RGB.NET.Core.dll` and the Sharlayan package directly, because neither flows through from the app project. Keep the Sharlayan version the same in both.
