@@ -18,7 +18,7 @@ namespace Chromatics.Helpers.SavedDevices
         public List<DeviceRecord> devices { get; set; } = [];
     }
 
-    public sealed class DeviceRecord
+    public sealed record DeviceRecord
     {
         // Can hold a serial number or network address. LogRedactor looks for this name.
         public string hardwareId { get; set; } = "";
@@ -26,5 +26,8 @@ namespace Chromatics.Helpers.SavedDevices
         public string name { get; set; } = "";
         public string manufacturer { get; set; } = "";
         public string deviceType { get; set; } = "";
+
+        /// <summary>No saved layers matched its name, so it can still take over another device's layers.</summary>
+        public bool isNew { get; set; }
     }
 }

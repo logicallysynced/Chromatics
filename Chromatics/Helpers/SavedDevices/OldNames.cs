@@ -18,8 +18,6 @@ namespace Chromatics.Helpers.SavedDevices
         public const RGBDeviceType Chassis = (RGBDeviceType)(1 << 17);
         public const RGBDeviceType Art = (RGBDeviceType)(1 << 20);
 
-        private const int MaxUnnumbered = 32;
-
         // These ids name a slot, not a device. Without the model, a new mouse
         // would take over the old one's layers.
         private static readonly HashSet<string> _slotProviders = ["Razer", "Logitech", "SteelSeries", "Msi"];
@@ -28,7 +26,10 @@ namespace Chromatics.Helpers.SavedDevices
         {
             var id = $"{device.Provider}:{device.HardwareKey}";
             if (_slotProviders.Contains(device.Provider)) id += $"|{device.Model}";
-            return new SeenDevice(id, device.Name, device.Manufacturer, OldType(device).ToString(), [.. Names(device).Distinct()]);
+            return new SeenDevice(id, device.Name, device.Manufacturer, OldType(device).ToString(), [.. Names(device).Distinct()])
+            {
+                NewType = device.DeviceType.ToString()
+            };
         }
 
         public static RGBDeviceType OldType(FoundDevice device) => device.Provider switch
@@ -36,7 +37,8 @@ namespace Chromatics.Helpers.SavedDevices
             "OpenRGB" when device.DeviceType is RGBDeviceType.GameController or RGBDeviceType.Keypad or RGBDeviceType.Monitor or Chassis
                 => RGBDeviceType.Unknown,
             "Asus" when device.DeviceType == Chassis => RGBDeviceType.Unknown,
-            "Nanoleaf" => device.Panels.Count switch
+            // 4.4 counted the controller as a panel.
+            "Nanoleaf" => (device.SavedPanels.Count > 0 ? device.SavedPanels : device.Panels).Count switch
             {
                 > 2 => RGBDeviceType.LedMatrix,
                 2 => RGBDeviceType.LedStripe,
@@ -45,18 +47,26 @@ namespace Chromatics.Helpers.SavedDevices
             _ => device.DeviceType
         };
 
+        // The matcher looks for numbered names such as "K70 (2)" itself.
         private static IEnumerable<string> Names(FoundDevice device) => device.Provider switch
         {
+            _ when device.SavedName.Length > 0 => [device.SavedName],
             "OpenRGB" => OpenRgb(device),
             "PlayStation" => [PlayStation(device)],
-            "Wooting" or "WootingGrpc" => [$"{device.Name} ({device.Serial})", $"Wooting {device.Model}", device.Name],
+            "Wooting" or "WootingGrpc" => Wooting(device),
             "Novation" => [$"Novation {device.Port}", device.Name],
-            "Nanoleaf" when device.SavedName.Length > 0 => [device.SavedName],
             "CoolerMaster" => [device.Name.Replace("MasterKeys Pro S", "MasterKeys ProS"), device.Name],
             // 3.2 put the maker in the model as well.
             "Asus" when device.Model is "Motherboard" or "Keyboard" => [$"Asus {device.Name}", device.Name],
             _ => [device.Name]
         };
+
+        // 4.4 used the gRPC service when it was running and the SDK otherwise.
+        private static IEnumerable<string> Wooting(FoundDevice device)
+        {
+            var model = device.Model.Replace("Wooting", "").Trim();
+            return [$"Wooting {model} ({device.Serial})", $"Wooting {device.Model}", $"Wooting {model}", device.Name];
+        }
 
         private static IEnumerable<string> OpenRgb(FoundDevice device)
         {
@@ -64,19 +74,19 @@ namespace Chromatics.Helpers.SavedDevices
             if (!string.IsNullOrWhiteSpace(device.Part) && model.EndsWith($" {device.Part.Trim()}", StringComparison.Ordinal))
                 model = model[..^(device.Part.Trim().Length + 1)];
 
-            // 4.0 repeats the maker when a device has no other name. 3.2 left the model empty.
-            if (model == device.Manufacturer) model = "";
-
-            var name = $"{device.Manufacturer} {model}";
+            // 4.0 repeats the maker when a device has no name. 3.2 left the
+            // name empty, but a device can also be named after its maker.
+            string[] models = model == device.Manufacturer ? ["", model] : [model];
+            var names = models.Select(each => $"{device.Manufacturer} {each}");
             var key = string.IsNullOrWhiteSpace(device.Serial) ? device.Location : device.Serial;
             if (!string.IsNullOrWhiteSpace(key))
             {
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)), 0, 4);
-                return [$"{name} #{hash}" + (device.Part != null ? $" {device.Part}" : "")];
+                return names.Select(name => $"{name} #{hash}" + (device.Part != null ? $" {device.Part}" : ""));
             }
 
             // 3.2 numbered these in the order it found them, without the part's name.
-            return [name, .. Enumerable.Range(2, MaxUnnumbered - 1).Select(i => $"{name} ({i})")];
+            return names;
         }
 
         private static string PlayStation(FoundDevice device)

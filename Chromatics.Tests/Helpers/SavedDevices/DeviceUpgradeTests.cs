@@ -1,0 +1,252 @@
+using Chromatics.Enums;
+using Chromatics.Helpers;
+using Chromatics.Helpers.SavedDevices;
+using Chromatics.Layers;
+using RGB.NET.Core;
+
+namespace Chromatics.Tests.Helpers.SavedDevices;
+
+/// <summary>Whole launches, from the files 4.4 left to the files 4.0 writes.</summary>
+[Collection("MappingLayers")]
+public class DeviceUpgradeTests : IDisposable
+{
+    private const LedId F13 = (LedId)86;
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("chromatics-test").FullName;
+
+    private static readonly FoundDevice _keyboard =
+        new("OpenRGB", "location:1", RGBDeviceType.Keyboard, "Maker", "Board", "Maker Board");
+    private static readonly LedId[] _keys = [LedId.Keyboard_Custom1, F13, LedId.Keyboard_Custom2];
+
+    public DeviceUpgradeTests()
+    {
+        FileOperationsHelper.SetConfigDirectoryOverride(_folder);
+        Forget();
+    }
+
+    public void Dispose()
+    {
+        Forget();
+        FileOperationsHelper.SetConfigDirectoryOverride(null);
+        Directory.Delete(_folder, true);
+    }
+
+    private static void Forget()
+    {
+        foreach (var layer in MappingLayers.GetLayers().Keys) MappingLayers.RemoveLayer(layer);
+        MappingLayers.ReplaceDeviceLayouts(null);
+        MappingLayers.ReplaceDeviceBrightness(null);
+        MappingLayers.ReplaceDisabledDevices(null);
+        MappingLayers.ReplaceConvertedDevices(null);
+        MappingLayers.ReplacePanelOrders(null);
+        MappingLayers.ClearRegisteredChanges();
+    }
+
+    private static Guid N(string name) => Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(name);
+
+    private static int AddLayer(Guid device, RGBDeviceType type, params LedId[] lights) =>
+        MappingLayers.AddLayer(0, LayerType.DynamicLayer, device, type, 0, 1, true,
+            lights.Select((light, i) => (light, i)).ToDictionary(pair => pair.i, pair => pair.light), false, LayerModes.None);
+
+    private static IEnumerable<LedId> Lights(Guid device) =>
+        MappingLayers.GetLayers().Values.Single(layer => layer.deviceGuid == device).deviceLeds.OrderBy(led => led.Key).Select(led => led.Value);
+
+    private static DeviceUpgrade Launch()
+    {
+        MappingLayers.SaveMappings();
+        Forget();
+        Assert.True(MappingLayers.LoadMappings());
+        return new DeviceUpgrade([]);
+    }
+
+    private string[] Backups() => Directory.GetDirectories(_folder, "backup_*");
+
+    [Fact]
+    public void LayersAreConvertedOnceAndBackedUpFirst()
+    {
+        AddLayer(N("Maker Board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom1, LedId.Keyboard_Custom2, LedId.Keyboard_Custom3);
+        var before = File.Exists(Path.Combine(_folder, "layers.chromatics4"));
+        Assert.False(before);
+
+        for (var launch = 0; launch < 3; launch++)
+        {
+            var upgrade = Launch();
+            Assert.Equal(N("Maker Board"), upgrade.Add(_keyboard, _keys));
+            Assert.Equal(_keys, Lights(N("Maker Board")));
+            upgrade.Add(_keyboard, _keys);
+            Assert.Equal(_keys, Lights(N("Maker Board")));
+        }
+
+        var backup = File.ReadAllText(Path.Combine(Assert.Single(Backups()), "layers.chromatics4"));
+        Assert.DoesNotContain("convertedDevices", backup);
+    }
+
+    // The app can close at any moment after this.
+    [Fact]
+    public void AConversionIsOnDiskBeforeAddReturns()
+    {
+        AddLayer(N("Maker Board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+
+        Launch().Add(_keyboard, _keys);
+
+        Assert.Contains("convertedDevices", File.ReadAllText(Path.Combine(_folder, "layers.chromatics4")));
+        Assert.Equal(N("Maker Board"), Assert.Single(FileOperationsHelper.LoadDeviceRecords().devices).guid);
+    }
+
+    // Its layers were made with 4.0 ids, so a later launch must not convert them.
+    [Fact]
+    public void ADeviceFirstSeenOn40IsNeverConverted()
+    {
+        var guid = Launch().Add(_keyboard, _keys);
+        AddLayer(guid, RGBDeviceType.Keyboard, _keys);
+
+        Assert.Equal(guid, Launch().Add(_keyboard, _keys));
+
+        Assert.Equal(_keys, Lights(guid));
+        Assert.Empty(Backups());
+    }
+
+    [Fact]
+    public void WithoutABackupNothingIsConverted()
+    {
+        AddLayer(N("Maker Board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+        using (new FileStream(Path.Combine(_folder, "settings.chromatics4"), FileMode.Create, FileAccess.Write, FileShare.None))
+            upgrade.Add(_keyboard, _keys);
+
+        Assert.Equal([LedId.Keyboard_Custom2], Lights(N("Maker Board")));
+        Assert.False(MappingLayers.IsConverted(N("Maker Board")));
+
+        Launch().Add(_keyboard, _keys);
+        Assert.Equal([F13], Lights(N("Maker Board")));
+    }
+
+    [Fact]
+    public void AnsweringReplacesTheNewDevicesOwnLayers()
+    {
+        AddLayer(N("Old board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+        var own = upgrade.Add(_keyboard, _keys);
+        AddLayer(own, RGBDeviceType.Keyboard, LedId.Keyboard_A);
+        Assert.True(upgrade.ShouldAsk);
+
+        var move = Assert.Single(upgrade.Answer(new Dictionary<Guid, string> { [N("Old board")] = upgrade.Questions()[0].Options[0].Id }));
+
+        Assert.Equal((own, N("Old board")), (move.From, move.To));
+        Assert.Equal([F13], Lights(N("Old board")));
+        Assert.DoesNotContain(MappingLayers.GetLayers().Values, layer => layer.deviceGuid == own);
+        Assert.Single(Backups());
+
+        var next = Launch();
+        Assert.Equal(N("Old board"), next.Add(_keyboard, _keys));
+        Assert.Equal([F13], Lights(N("Old board")));
+        Assert.Empty(next.Questions());
+    }
+
+    [Fact]
+    public void AskMeLaterIsRememberedAndKeepsTheLayers()
+    {
+        AddLayer(N("Old board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+        upgrade.Add(_keyboard, _keys);
+        upgrade.AskLater();
+
+        var next = Launch();
+        next.Add(_keyboard, _keys);
+
+        Assert.False(next.ShouldAsk);
+        Assert.Single(next.Questions());
+        Assert.Equal([LedId.Keyboard_Custom2], Lights(N("Old board")));
+    }
+
+    // Importing a file removes layers of devices that are not connected.
+    [Fact]
+    public void LayersThatAreGoneAreNotOffered()
+    {
+        var old = AddLayer(N("Old board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+        upgrade.Add(_keyboard, _keys);
+
+        MappingLayers.RemoveLayer(old);
+
+        Assert.Empty(upgrade.Questions());
+        Assert.False(upgrade.ShouldAsk);
+    }
+
+    [Fact]
+    public void ABrightnessWithoutLayersStaysWithItsDevice()
+    {
+        MappingLayers.ReplaceDeviceBrightness(new Dictionary<Guid, int> { [N("Maker Board1")] = 40 });
+        AddLayer(N("Maker Board"), RGBDeviceType.Keyboard, LedId.Keyboard_A);
+        var upgrade = Launch();
+
+        upgrade.Add(_keyboard, _keys);
+
+        Assert.Equal(N("Maker Board1"), upgrade.Add(_keyboard with { HardwareKey = "location:2" }, _keys));
+    }
+
+    private static FoundDevice Wall(params int[] panels) =>
+        new("Nanoleaf", "serial:1", OldNames.Art, "Nanoleaf", "Shapes", "Wall") { SavedName = "Wall", SavedPanels = [30, 10, 20], Panels = panels };
+
+    private static LedId[] Panels(int count) => [.. Enumerable.Range(0, count).Select(i => LedId.Custom1 + i)];
+
+    // The layer lights panels 30 and 20, whatever number 4.0 gives them.
+    [Fact]
+    public void NanoleafLayersFollowTheirPanelsAsTheWallChanges()
+    {
+        AddLayer(N("Wall"), RGBDeviceType.LedMatrix, LedId.Custom1, LedId.Custom3);
+
+        Launch().Add(Wall(10, 20, 30), Panels(3));
+        Assert.Equal([LedId.Custom3, LedId.Custom2], Lights(N("Wall")));
+
+        Launch().Add(Wall(10, 30), Panels(2));
+        Assert.Equal([LedId.Custom2, LedId.Custom3], Lights(N("Wall")));
+
+        Launch().Add(Wall(5, 10, 20, 30), Panels(4));
+        Assert.Equal([LedId.Custom4, LedId.Custom3], Lights(N("Wall")));
+    }
+
+    [Fact]
+    public void ALostPanelOrderLeavesConvertedLayersAlone()
+    {
+        AddLayer(N("Wall"), RGBDeviceType.LedMatrix, LedId.Custom1, LedId.Custom3);
+        Launch().Add(Wall(10, 20, 30), Panels(3));
+        MappingLayers.ReplacePanelOrders(null);
+
+        Launch().Add(Wall(10, 20, 30), Panels(3));
+
+        Assert.Equal([LedId.Custom3, LedId.Custom2], Lights(N("Wall")));
+        Assert.Equal([10, 20, 30], MappingLayers.GetPanelOrder(N("Wall")));
+    }
+
+    [Fact]
+    public void AWallWhoseLightsDoNotFitIsTriedAgainNextTime()
+    {
+        AddLayer(N("Wall"), RGBDeviceType.LedMatrix, LedId.Custom1, LedId.Custom3);
+
+        Launch().Add(Wall(10, 20, 30), Panels(4));
+        Assert.Equal([LedId.Custom1, LedId.Custom3], Lights(N("Wall")));
+
+        Launch().Add(Wall(10, 20, 30), Panels(3));
+        Assert.Equal([LedId.Custom3, LedId.Custom2], Lights(N("Wall")));
+    }
+
+    // Each provider loads on a thread of its own, and the app saves while they do.
+    [Fact]
+    public void ManyDevicesAtOnceAllKeepTheirLayers()
+    {
+        for (var i = 0; i < 24; i++) AddLayer(N("Maker B" + i), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+
+        Parallel.For(0, 24, i =>
+        {
+            upgrade.Add(_keyboard with { HardwareKey = "location:" + i, Model = "B" + i, Name = "Maker B" + i }, _keys);
+            MappingLayers.SaveMappings();
+        });
+
+        Launch();
+        Assert.All(Enumerable.Range(0, 24), i => Assert.Equal([F13], Lights(N("Maker B" + i))));
+        Assert.Equal(24, FileOperationsHelper.LoadDeviceRecords().devices.Count);
+        Assert.Single(Backups());
+    }
+}

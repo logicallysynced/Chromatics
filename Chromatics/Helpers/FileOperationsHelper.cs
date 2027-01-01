@@ -238,7 +238,8 @@ namespace Chromatics.Helpers
             IDictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts = null,
             IDictionary<Guid, int> deviceBrightness = null,
             IEnumerable<Guid> disabledDevices = null,
-            IEnumerable<Guid> convertedDevices = null)
+            IEnumerable<Guid> convertedDevices = null,
+            IReadOnlyDictionary<Guid, int[]> panelOrders = null)
         {
             var enviroment = GetConfigDirectory();
             var path = Path.Combine(enviroment, LayersFile);
@@ -264,16 +265,7 @@ namespace Chromatics.Helpers
                         src.Enabled, ledsCopy, src.allowBleed, src.layerModes);
                 }
 
-                var layoutsSnapshot = new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>();
-                if (deviceLayouts != null)
-                {
-                    foreach (var kvp in deviceLayouts)
-                    {
-                        layoutsSnapshot[kvp.Key] = kvp.Value != null
-                            ? new Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>(kvp.Value)
-                            : new Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>();
-                    }
-                }
+                var layoutsSnapshot = NumberKeys(deviceLayouts);
 
                 var brightnessSnapshot = new Dictionary<Guid, int>();
                 if (deviceBrightness != null)
@@ -290,6 +282,10 @@ namespace Chromatics.Helpers
                 if (convertedDevices != null)
                     convertedSnapshot.AddRange(convertedDevices);
 
+                // A marker without layers would vouch for layers 4.4 adds later.
+                var withLights = layersSnapshot.Values.Select(layer => layer.deviceGuid).Concat(layoutsSnapshot.Keys).ToHashSet();
+                disabledSnapshot.AddRange(convertedSnapshot.Where(withLights.Contains).Select(MappingFileV3.MarkerFor).Except(disabledSnapshot).ToList());
+
                 var wrapper = new MappingFileV3
                 {
                     schemaVersion = MappingFileV3.SchemaFor(convertedSnapshot),
@@ -297,7 +293,8 @@ namespace Chromatics.Helpers
                     deviceLayouts = layoutsSnapshot,
                     deviceBrightness = brightnessSnapshot,
                     disabledDevices = disabledSnapshot,
-                    convertedDevices = convertedSnapshot
+                    convertedDevices = convertedSnapshot,
+                    panelOrders = panelOrders?.ToDictionary(order => order.Key, order => order.Value) ?? []
                 };
 
                 WriteJsonAtomic(path, wrapper);
@@ -307,6 +304,10 @@ namespace Chromatics.Helpers
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Saving Layers: {ex.Message}");
             }
         }
+
+        private static Dictionary<Guid, Dictionary<int, DeviceKeyPosition>> NumberKeys(IDictionary<Guid, Dictionary<LedId, DeviceKeyPosition>> layouts) =>
+            layouts?.ToDictionary(device => device.Key,
+                device => device.Value?.ToDictionary(key => (int)key.Key, key => key.Value) ?? []) ?? [];
 
         // Serialize to a sibling .tmp file and only replace the real file once
         // the write has fully succeeded. If serialization throws mid-write (as
@@ -372,7 +373,8 @@ namespace Chromatics.Helpers
                        Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
                        Dictionary<Guid, int> deviceBrightness,
                        List<Guid> disabledDevices,
-                       List<Guid> convertedDevices)
+                       List<Guid> convertedDevices,
+                       Dictionary<Guid, int[]> panelOrders)
             LoadLayerMappings()
         {
             var enviroment = GetConfigDirectory();
@@ -402,7 +404,7 @@ namespace Chromatics.Helpers
                         Dictionary<Guid, int> deviceBrightness)
             LoadLayerMappings_LegacyTriple()
         {
-            var (l, ly, b, _, _) = LoadLayerMappings();
+            var (l, ly, b, _, _, _) = LoadLayerMappings();
             return (l, ly, b);
         }
 
@@ -519,16 +521,17 @@ namespace Chromatics.Helpers
                         Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
                         Dictionary<Guid, int> deviceBrightness,
                         List<Guid> disabledDevices,
-                        List<Guid> convertedDevices)
+                        List<Guid> convertedDevices,
+                        Dictionary<Guid, int[]> panelOrders)
             ParseMappingFile(string json)
         {
-            if (string.IsNullOrWhiteSpace(json)) return (null, null, null, null, null);
+            if (string.IsNullOrWhiteSpace(json)) return (null, null, null, null, null, null);
 
             JToken token;
             try { token = JToken.Parse(json); }
-            catch (JsonException) { return (null, null, null, null, null); }
+            catch (JsonException) { return (null, null, null, null, null, null); }
 
-            if (token is not JObject obj) return (null, null, null, null, null);
+            if (token is not JObject obj) return (null, null, null, null, null, null);
 
             // Current schema-versioned format.
             if (obj["schemaVersion"] != null && obj["layers"] != null)
@@ -562,20 +565,29 @@ namespace Chromatics.Helpers
                         .ToObject<List<Guid>>()
                         ?? new List<Guid>();
 
-                    return (layers, deviceLayouts, deviceBrightness, disabledDevices, convertedDevices);
+                    var panelOrders = obj["panelOrders"]?
+                        .ToObject<Dictionary<Guid, int[]>>()
+                        ?? new Dictionary<Guid, int[]>();
+
+                    var marked = layers.Values.Select(layer => layer.deviceGuid).Concat(deviceLayouts.Keys).Concat(convertedDevices)
+                        .Distinct().ToDictionary(MappingFileV3.MarkerFor);
+                    convertedDevices = convertedDevices.Union(disabledDevices.Where(marked.ContainsKey).Select(marker => marked[marker])).ToList();
+                    disabledDevices.RemoveAll(marked.ContainsKey);
+
+                    return (layers, deviceLayouts, deviceBrightness, disabledDevices, convertedDevices, panelOrders);
                 }
                 catch (Exception ex)
                 {
                     Logger.WriteConsole(Enums.LoggerTypes.Error,
                         $"Failed to parse layer file (schema format): {ex.Message}");
-                    return (null, null, null, null, null);
+                    return (null, null, null, null, null, null);
                 }
             }
 
             // Legacy format: all top-level keys are integer layer IDs.
             // Guard against non-layer files (e.g. palette/settings files with string keys).
             if (!obj.Properties().All(p => int.TryParse(p.Name, out _)))
-                return (null, null, null, null, null);
+                return (null, null, null, null, null, null);
 
             try
             {
@@ -588,13 +600,14 @@ namespace Chromatics.Helpers
                     new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(),
                     new Dictionary<Guid, int>(),
                     new List<Guid>(),
-                    new List<Guid>());
+                    new List<Guid>(),
+                    new Dictionary<Guid, int[]>());
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error,
                     $"Failed to parse layer file (legacy format): {ex.Message}");
-                return (null, null, null, null, null);
+                return (null, null, null, null, null, null);
             }
         }
 
@@ -619,10 +632,11 @@ namespace Chromatics.Helpers
         // call LoadLayerMappings against the live config dir instead.
         public static (ConcurrentDictionary<int, Layer> layers,
                        Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
-                       Dictionary<Guid, int> deviceBrightness)
+                       Dictionary<Guid, int> deviceBrightness,
+                       List<Guid> convertedDevices)
             ImportLayerMappingsFromPath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return (null, null, null);
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return (null, null, null, null);
 
             Logger.WriteConsole(Enums.LoggerTypes.System, @"Importing Layers..");
 
@@ -632,14 +646,14 @@ namespace Chromatics.Helpers
                 using (var sr = new StreamReader(path))
                     json = sr.ReadToEnd();
 
-                var (layers, layouts, brightness, _, _) = ParseMappingFile(json);
+                var (layers, layouts, brightness, _, converted, _) = ParseMappingFile(json);
                 Logger.WriteConsole(Enums.LoggerTypes.System, $"Successfully imported layers from {path}.");
-                return (layers, layouts, brightness);
+                return (layers, layouts, brightness, converted);
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error importing layers. Error: {ex.Message}");
-                return (null, null, null);
+                return (null, null, null, null);
             }
         }
 
@@ -656,15 +670,17 @@ namespace Chromatics.Helpers
             {
                 var layersCopy = new ConcurrentDictionary<int, Layer>();
                 foreach (var key in layers.Keys)
+                {
                     layersCopy[key] = CloneLayerWithoutDeviceGuid(layers[key]);
+                    if (convertedDevices?.Contains(layers[key].deviceGuid) == true) layersCopy[key].lightIds = MappingFileV3.LightIds40;
+                }
 
                 var wrapper = new MappingFileV3
                 {
                     schemaVersion = MappingFileV3.SchemaFor(convertedDevices),
                     layers = layersCopy,
-                    deviceLayouts = deviceLayouts != null
-                        ? new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(deviceLayouts)
-                        : new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(),
+                    deviceLayouts = NumberKeys(deviceLayouts),
+                    convertedDevices = [.. convertedDevices ?? []],
                     deviceBrightness = deviceBrightness != null
                         ? new Dictionary<Guid, int>(deviceBrightness)
                         : new Dictionary<Guid, int>(),
@@ -730,14 +746,16 @@ namespace Chromatics.Helpers
         public static string BackUpUserFiles()
         {
             var source = GetConfigDirectory();
-            var target = Path.Combine(source, $"backup_{DateTime.Now:yyyyMMdd_HHmmss}");
+            var name = Path.Combine(source, $"backup_{DateTime.Now:yyyyMMdd_HHmmss}");
+            var target = name;
+            for (var i = 2; Directory.Exists(target); i++) target = $"{name}_{i}";
             try
             {
                 Directory.CreateDirectory(target);
-                foreach (var name in new[] { LayersFile, PaletteFile, EffectsFile, SettingsFile, DevicesFile })
+                foreach (var saved in new[] { LayersFile, PaletteFile, EffectsFile, SettingsFile, DevicesFile })
                 {
-                    var file = Path.Combine(source, name);
-                    if (File.Exists(file)) File.Copy(file, Path.Combine(target, name));
+                    var file = Path.Combine(source, saved);
+                    if (File.Exists(file)) File.Copy(file, Path.Combine(target, saved));
                 }
                 Logger.WriteConsole(Enums.LoggerTypes.System, $"Backed up your settings to {target}.");
                 return target;
@@ -745,6 +763,8 @@ namespace Chromatics.Helpers
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Couldn't back up your settings: {ex.Message}");
+                // Half a backup looks like a whole one later.
+                try { if (Directory.Exists(target)) Directory.Delete(target, true); } catch (Exception inner) { Debug.WriteLine(inner.Message); }
                 return null;
             }
         }

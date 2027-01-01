@@ -1,5 +1,8 @@
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.ViewModels;
+using Newtonsoft.Json.Linq;
+using RGB.NET.Core;
+using System.Runtime.CompilerServices;
 
 namespace Chromatics.Tests.ViewModels;
 
@@ -59,5 +62,19 @@ public class MatchDevicesDialogViewModelTests
         window.LightUp(window.Rows[0]);
 
         Assert.Equal(["b"], flashed);
+    }
+
+    private static string LocaleFile([CallerFilePath] string here = "") =>
+        Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "Chromatics", "locale", "en.json");
+
+    [Fact]
+    public void EveryDeviceTypeHasATranslatedName()
+    {
+        var english = JObject.Parse(File.ReadAllText(LocaleFile()));
+        var types = Enum.GetNames<RGBDeviceType>().Concat([OldNames.Art.ToString(), OldNames.Chassis.ToString()]);
+
+        Assert.All(types, type => Assert.True(english.ContainsKey(MatchDevicesDialogViewModel.TypeName(type)), type));
+        Assert.Equal("Light panels", MatchDevicesDialogViewModel.TypeName(OldNames.Art.ToString()));
+        Assert.Equal("Other device", MatchDevicesDialogViewModel.TypeName("Unknown"));
     }
 }

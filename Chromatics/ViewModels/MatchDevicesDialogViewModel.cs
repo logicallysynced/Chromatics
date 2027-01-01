@@ -44,6 +44,30 @@ namespace Chromatics.ViewModels
             CanSave = !HasRepeat && Rows.All(row => row.Selected != null);
         }
 
+        // Every name here is a key in the locale files.
+        public static string TypeName(string deviceType) => deviceType switch
+        {
+            "Keyboard" => "Keyboard",
+            "Mouse" => "Mouse",
+            "Headset" => "Headset",
+            "Mousepad" => "Mouse mat",
+            "LedStripe" => "LED strip",
+            "LedMatrix" or "Art" or "1048576" => "Light panels",
+            "Mainboard" => "Motherboard",
+            "GraphicsCard" => "Graphics card",
+            "DRAM" => "Memory",
+            "HeadsetStand" => "Headset stand",
+            "Keypad" => "Keypad",
+            "Fan" => "Fan",
+            "Speaker" => "Speaker",
+            "Cooler" => "Cooler",
+            "Monitor" => "Monitor",
+            "LedController" => "Light controller",
+            "GameController" => "Game controller",
+            "Chassis" or "131072" => "PC case",
+            _ => "Other device"
+        };
+
         /// <param name="HardwareId">Null for "Not connected now".</param>
         public sealed record MatchOption(string HardwareId, string Label);
 
@@ -56,7 +80,7 @@ namespace Chromatics.ViewModels
                 _changed = changed;
                 var loc = LocalizationService.Instance;
                 SavedGuid = question.Saved.Guid;
-                Label = question.Saved.Name ?? question.Saved.DeviceType;
+                Label = question.Saved.Name ?? loc[TypeName(question.Saved.DeviceType)];
                 LayerCount = string.Format(loc["{0} layer(s)"], question.Saved.LayerCount);
                 Options =
                 [

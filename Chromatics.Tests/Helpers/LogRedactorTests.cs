@@ -58,4 +58,32 @@ public class LogRedactorTests
 
         Assert.DoesNotContain("secret", new LogRedactor([damaged], Home).Redact(damaged));
     }
+
+    [Theory]
+    [InlineData("Corsair:serial:SER12345/ch0/1", "SER12345")]
+    [InlineData("LIFX:serial:d073d5001122", "d073d5001122")]
+    [InlineData("PhilipsHue:bridge:001788fffe123456:abcd-ef", "001788fffe123456")]
+    [InlineData("OpenRGB:server:main/location:10.1.2.3:99/serial:XYZ987/zone:0/segment:1", "XYZ987")]
+    [InlineData("OpenRGB:server:main/location:10.1.2.3:99/serial:XYZ987/zone:0", "10.1.2.3")]
+    [InlineData("PlayStation:path:\\\\?\\hid#vid_054c", "\\\\?\\hid#vid_054c")]
+    public void Logs_LoseHardwareIdsKnownFromTheDevicesFile(string hardwareId, string secret)
+    {
+        var devices = JsonConvert.SerializeObject(new { devices = new[] { new { hardwareId } } });
+
+        var result = new LogRedactor([devices], Home).Redact($"Lost {secret} again");
+
+        Assert.Equal("Lost [removed] again", result);
+    }
+
+    // These are ordinary words. Removing them would make the log useless.
+    [Theory]
+    [InlineData("Razer:Mouse|Naga", "Razer Mouse Naga")]
+    [InlineData("Asus:model:ROG Strix/0", "ROG Strix")]
+    [InlineData("Corsair:id:1234", "1234 lights")]
+    public void Logs_KeepWordsThatOnlyNameAModelOrSlot(string hardwareId, string line)
+    {
+        var devices = JsonConvert.SerializeObject(new { hardwareId });
+
+        Assert.Equal(line, new LogRedactor([devices], Home).Redact(line));
+    }
 }

@@ -21,16 +21,23 @@ namespace Chromatics.Helpers.SavedDevices
 
         public bool Bluetooth { get; init; }
 
-        /// <summary>The name in the user's settings, for devices they paired.</summary>
+        /// <summary>
+        /// The name 4.4 saved the device under, for providers that know it: the
+        /// user's own name for a paired device, or <see cref="IIdentityNamed"/>.
+        /// </summary>
         public string SavedName { get; init; } = "";
 
-        /// <summary>The Nanoleaf panel order in the user's settings.</summary>
+        /// <summary>The Nanoleaf panel order in the user's settings. It can include the controller, which has no light.</summary>
         public IReadOnlyList<int> SavedPanels { get; init; } = [];
 
-        /// <summary>The Nanoleaf panels that are connected now.</summary>
+        /// <summary>The Nanoleaf panels 4.0 made lights for. Leave the controller out.</summary>
         public IReadOnlyList<int> Panels { get; init; } = [];
     }
 
     /// <summary>A connected device, described the way 4.4 would have.</summary>
-    public sealed record SeenDevice(string Id, string Name, string Manufacturer, string DeviceType, IReadOnlyList<string> OldNames);
+    public sealed record SeenDevice(string Id, string Name, string Manufacturer, string DeviceType, IReadOnlyList<string> OldNames)
+    {
+        /// <summary>The 4.0 type, which layers have once they are converted.</summary>
+        public string NewType { get; init; } = DeviceType;
+    }
 }

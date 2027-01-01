@@ -3,6 +3,8 @@ using Chromatics.Core;
 using Chromatics.Enums;
 using System;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
@@ -142,7 +144,7 @@ namespace Chromatics.Helpers
 
         // Fetches one feed and returns null (silently) when the feed is unreachable
         // or does not yet contain a release JSON — expected when the channel has
-        // never had a release published.
+        // never had a release published, and the server then answers 404.
         private static async Task<(UpdateResult? Update, bool Reached)> CheckFeed(string feedUrl, bool isBeta)
         {
             try
@@ -151,11 +153,14 @@ namespace Chromatics.Helpers
                 var info = await mgr.CheckForUpdatesAsync();
                 return (info != null ? new UpdateResult(info, IsBeta: isBeta, IsPreRelease: isBeta) : null, true);
             }
-            catch
+            catch (Exception ex)
             {
-                return (null, false);
+                return (null, IsEmptyFeed(ex));
             }
         }
+
+        public static bool IsEmptyFeed(Exception ex) =>
+            ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
 
         public static async Task DownloadAndApplyAsync(UpdateResult result, Action<int>? progress = null)
         {

@@ -27,4 +27,17 @@ public class DeviceLogTests : IDisposable
         Assert.Equal("Razer Naga", found[DeviceHelper.GenerateDeviceGuid("Razer Naga1")].Name);
         Assert.Equal("Cooler Master", found[DeviceHelper.GenerateDeviceGuid("Cooler Master X: Pro")].Manufacturer);
     }
+
+    [Fact]
+    public void TheNewestEntryWins()
+    {
+        File.WriteAllLines(_log,
+        [
+            "[05-22 08:00:00] [Devices] Found Old Unknown: Pad.",
+            "[05-23 08:00:00] [Devices] Found New Mouse: Pad."
+        ]);
+
+        var guid = DeviceHelper.GenerateDeviceGuid("Pad");
+        Assert.Equal(new LoggedDevice("Pad", "New", "Mouse"), DeviceLog.Read([_log], new HashSet<Guid> { guid })[guid]);
+    }
 }

@@ -23,18 +23,39 @@ namespace Chromatics.Helpers
         private static readonly Regex _loggedHueKey = new(
             @"(Registered with Hue Bridge: )\S+", RegexOptions.Compiled);
 
+        // The part of a hardware id that names one device. Ids such as
+        // "Razer:Mouse" only name a slot and are also ordinary words.
+        private static readonly Regex _hardwareId = new(
+            @"[:/](?:serial|id|path|address|location|mac|bridge):(?<id>.+?)(?=/(?:serial|zone):|(?:/ch\d+)?(?:/\d+)?$)", RegexOptions.Compiled);
+
+        // Shorter ones would also remove unrelated text.
+        private const int ShortestId = 5;
+
         private readonly IReadOnlyList<string> _secrets;
         private readonly string _homePath;
 
-        /// <param name="settingsTexts">Settings files to learn the keys from, so they can be found in the logs as well.</param>
+        /// <param name="settingsTexts">Settings and device files to learn the keys and ids from, so they can be found in the logs as well.</param>
         public LogRedactor(IEnumerable<string> settingsTexts, string homePath)
         {
             _secrets = settingsTexts
                 .SelectMany(text => _secretFields.Matches(text))
-                .Select(match => match.Groups[2].Value)
+                .SelectMany(Secrets)
                 .Distinct()
+                .OrderByDescending(secret => secret.Length)
                 .ToList();
             _homePath = homePath?.TrimEnd('\\') ?? string.Empty;
+        }
+
+        private static IEnumerable<string> Secrets(Match match)
+        {
+            var written = match.Groups[2].Value;
+            if (!match.Groups[1].Value.Contains("hardwareId", StringComparison.OrdinalIgnoreCase)) return [written];
+
+            // A Hue id is the bridge and then the light, so the bridge counts on its own too.
+            return _hardwareId.Matches(written).Select(id => id.Groups["id"].Value)
+                .SelectMany(id => id.Split(':', 2).Prepend(id))
+                .Where(secret => secret.Length >= ShortestId)
+                .SelectMany(secret => new[] { secret, secret.Replace(@"\\", @"\") });
         }
 
         public string Redact(string text)

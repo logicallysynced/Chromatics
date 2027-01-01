@@ -12,21 +12,25 @@ Nothing calls this yet. Phase 4 of the migration connects it once the app runs o
 - `DeviceLog.cs`: reads device names from the log, because layer files only hold a hash of each name.
 - `DeviceMatcher.cs`: finds the layer id for each connected device, and works out what to ask the user.
 - `DeviceRecords.cs`: the contents of `devices.chromatics4`.
+- `DeviceUpgrade.cs`: runs the whole upgrade as devices are found.
 - `FoundDevice.cs`: what 4.0 reports about a device, and the same device described the 3.2 way.
 - `OldLights.cs`: which 4.0 light each saved 3.2 light id means.
 - `OldNames.cs`: the name and type 3.2 gave each device.
 
-## Order of calls
+## How to use it
 
-1. `FileOperationsHelper.BackUpUserFiles`. If it returns null, stop and leave the files alone.
-2. `DeviceMatcher.Find` for every device, as it is found.
-3. `MappingLayers.ConvertDevice` for each device whose id is not temporary, then save.
-4. `DeviceMatcher.Settle` once every provider has loaded, and the window if `ShouldAsk`.
-5. `FileOperationsHelper.SaveDeviceRecords`.
+Create one `DeviceUpgrade` after `MappingLayers.LoadMappings`. It owns the order of every step: back up, match, convert, save the layers, then save the records.
+
+1. Call `Add` for every device as it is found, before it gets default layers, and again when its lights change. Use the id it returns. Any thread may call it.
+2. Once every provider has loaded, open the window if `ShouldAsk`. Pass its choices to `Answer`, or call `AskLater`.
+3. `Answer` returns the devices whose id changed. Move anything else stored under the old id.
 
 ## Rules
 
 - Names must match 3.2 exactly, including its quirks such as "Asus Asus Motherboard". They come from its source code, so check there before changing one.
-- Never match a device silently on anything less than its exact old name.
-- Do not save layers under an id while `IsTemporary` is true for it.
+- Never match a device silently on anything less than its exact old name. Only spaces may differ.
+- A new device gets its own id straight away. It stays `isNew`, so the user can still give it another device's layers from Settings.
+- A device is converted once. `MappingLayers` keeps the list in the layer file, with a marker in `disabledDevices` that survives a save by 4.4.
+- Nanoleaf light ids move whenever the wall changes. `panelOrders` in the layer file says which panel each id means.
+- Keep the provider name options at their defaults. Hardware ids start with them.
 - `hardwareId` can hold a serial number or network address. `LogRedactor` removes it from support zips.

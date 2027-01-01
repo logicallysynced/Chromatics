@@ -1,6 +1,7 @@
 ﻿using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Helpers.SavedDevices;
 using Chromatics.Interfaces;
 using HidSharp;
 using OpenRGB.NET;
@@ -56,6 +57,17 @@ namespace Chromatics.Layers
         // in the layer file so the ids and this mark are always saved together.
         // Converting Nanoleaf panels twice would scramble them.
         private static readonly ConcurrentDictionary<Guid, byte> _convertedDevices = new();
+
+        // The Nanoleaf panel behind each light id, for converted devices.
+        // 4.0 numbers panels again whenever one joins or leaves the wall.
+        private static readonly ConcurrentDictionary<Guid, int[]> _panelOrders = new();
+
+        // What moving to 4.0 changed for each device found since launch. Not saved.
+        private static readonly ConcurrentDictionary<Guid, DeviceChange> _deviceChanges = new();
+
+        // Keeps a save from writing a half-converted device, or one that is
+        // converted but not marked yet.
+        private static readonly System.Threading.Lock _convertLock = new();
 
 
         public static int AddLayer(int index, LayerType rootLayerType, Guid deviceGuid, RGBDeviceType deviceType, int layerTypeIndex, int zindex, bool enabled, Dictionary<int, LedId> deviceLeds, bool allowBleed, LayerModes layerModes)
@@ -402,42 +414,112 @@ namespace Chromatics.Layers
                 _convertedDevices[guid] = 0;
         }
 
+        public static bool IsConverted(Guid deviceId) => _convertedDevices.ContainsKey(deviceId);
+
+        public static IReadOnlyList<int> GetPanelOrder(Guid deviceId) => _panelOrders.GetValueOrDefault(deviceId);
+
+        public static void ReplacePanelOrders(IReadOnlyDictionary<Guid, int[]> fresh)
+        {
+            _panelOrders.Clear();
+            foreach (var (guid, order) in fresh ?? new Dictionary<Guid, int[]>())
+                _panelOrders[guid] = order;
+        }
+
+        /// <summary>Every device with layers, key positions, a brightness or a disabled mark.</summary>
+        public static IReadOnlyCollection<Guid> GetSavedDevices() =>
+        [
+            .. _layers.Values.Select(layer => layer.deviceGuid)
+                .Concat(_deviceLayouts.Keys).Concat(_deviceBrightness.Keys).Concat(GetAllDisabledDevices())
+                .Where(guid => guid != Guid.Empty).Distinct()
+        ];
+
+        public static bool HasLights(Guid deviceId) =>
+            _deviceLayouts.ContainsKey(deviceId) || _layers.Values.Any(layer => layer.deviceGuid == deviceId);
+
+        /// <summary>Remembers how a connected device changed, so files imported later can be converted too.</summary>
+        public static void RegisterChange(Guid deviceId, DeviceChange change) => _deviceChanges[deviceId] = change;
+
+        public static void ClearRegisteredChanges() => _deviceChanges.Clear();
+
         /// <summary>
         /// Moves one device's layers and key positions from RGB.NET 3.2 light ids
         /// to 4.0 ones. Does nothing the second time. The caller saves.
         /// </summary>
-        /// <param name="changed">Old light id to new. Ids that are not listed stay as they are.</param>
-        public static bool ConvertDevice(Guid deviceId, RGBDeviceType deviceType, IReadOnlyDictionary<LedId, LedId> changed)
+        public static bool ConvertDevice(Guid deviceId, DeviceChange change)
         {
-            if (!_convertedDevices.TryAdd(deviceId, 0)) return false;
-
-            foreach (var layer in _layers.Values)
+            lock (_convertLock)
             {
-                if (layer.deviceGuid != deviceId) continue;
-                layer.deviceType = deviceType;
-                layer.deviceLeds = layer.deviceLeds?.ToDictionary(led => led.Key, led => changed.GetValueOrDefault(led.Value, led.Value));
-                layer.requestUpdate = true;
+                if (IsConverted(deviceId)) return false;
+                MoveLights(deviceId, change);
+                _convertedDevices[deviceId] = 0;
+                return true;
             }
+        }
 
-            if (_deviceLayouts.TryGetValue(deviceId, out var layout))
+        /// <summary>Moves lights whether or not the device was converted before. The caller saves.</summary>
+        /// <returns>Whether anything changed.</returns>
+        public static bool MoveLights(Guid deviceId, DeviceChange change)
+        {
+            lock (_convertLock)
             {
-                // Renamed keys go in last, so they win over a stale key with the same id.
-                var moved = layout.Where(key => !changed.ContainsKey(key.Key)).ToDictionary(key => key.Key, key => key.Value);
-                foreach (var (oldId, newId) in changed)
-                    if (layout.TryGetValue(oldId, out var position))
-                        moved[newId] = position;
-                _deviceLayouts[deviceId] = moved;
-            }
+                var newOrder = change.PanelOrder != null && !change.PanelOrder.SequenceEqual(GetPanelOrder(deviceId) ?? []);
+                if (newOrder) _panelOrders[deviceId] = [.. change.PanelOrder];
 
-            _version++;
+                var moved = false;
+                foreach (var layer in _layers.Values)
+                {
+                    if (layer.deviceGuid != deviceId || (change.Changed.Count == 0 && layer.deviceType == change.Type)) continue;
+                    MoveLights(layer, change);
+                    layer.requestUpdate = true;
+                    moved = true;
+                }
+                moved |= MoveKeyPositions(deviceId, change);
+                if (moved) _version++;
+                return moved || newOrder;
+            }
+        }
+
+        private static void MoveLights(Layer layer, DeviceChange change)
+        {
+            layer.deviceType = change.Type;
+            layer.deviceLeds = layer.deviceLeds?.ToDictionary(led => led.Key, led => change.Changed.GetValueOrDefault(led.Value, led.Value));
+        }
+
+        private static bool MoveKeyPositions(Guid deviceId, DeviceChange change)
+        {
+            if (change.Changed.Count == 0 || !_deviceLayouts.TryGetValue(deviceId, out var layout)) return false;
+
+            // Renamed keys go in last, so they win over a stale key with the same id.
+            var moved = layout.Where(key => !change.Changed.ContainsKey(key.Key)).ToDictionary(key => key.Key, key => key.Value);
+            foreach (var (oldId, newId) in change.Changed)
+                if (layout.TryGetValue(oldId, out var position))
+                    moved[newId] = position;
+            _deviceLayouts[deviceId] = moved;
             return true;
+        }
+
+        /// <summary>Forgets everything saved for a device. The caller saves.</summary>
+        public static void RemoveDevice(Guid deviceId)
+        {
+            lock (_convertLock)
+            {
+                foreach (var layer in _layers.Values.Where(layer => layer.deviceGuid == deviceId).ToList())
+                    _layers.TryRemove(layer.layerID, out _);
+                _deviceLayouts.TryRemove(deviceId, out _);
+                _deviceBrightness.TryRemove(deviceId, out _);
+                _convertedDevices.TryRemove(deviceId, out _);
+                _deviceChanges.TryRemove(deviceId, out _);
+                _panelOrders.TryRemove(deviceId, out _);
+                lock (_disabledDevicesLock) _disabledDevices.Remove(deviceId);
+                _version++;
+            }
         }
 
         public static bool LoadMappings(bool over = false)
         {
             if (!FileOperationsHelper.CheckLayerMappingsExist()) return false;
 
-            var (tempLayers, tempDeviceLayouts, tempDeviceBrightness, tempDisabledDevices, tempConvertedDevices) = FileOperationsHelper.LoadLayerMappings();
+            var (tempLayers, tempDeviceLayouts, tempDeviceBrightness, tempDisabledDevices, tempConvertedDevices, tempPanelOrders) = FileOperationsHelper.LoadLayerMappings();
             if (tempLayers == null) return false;
 
             SanitizeLayerTypeIndexes(tempLayers);
@@ -450,6 +532,7 @@ namespace Chromatics.Layers
             ReplaceDeviceBrightness(tempDeviceBrightness);
             ReplaceDisabledDevices(tempDisabledDevices);
             ReplaceConvertedDevices(tempConvertedDevices);
+            ReplacePanelOrders(tempPanelOrders);
 
             var flag = false;
             var empty = false;
@@ -528,7 +611,8 @@ namespace Chromatics.Layers
 
         public static bool SaveMappings()
         {
-            FileOperationsHelper.SaveLayerMappings(_layers, _deviceLayouts, _deviceBrightness, GetAllDisabledDevices(), GetAllConvertedDevices());
+            lock (_convertLock)
+                FileOperationsHelper.SaveLayerMappings(_layers, _deviceLayouts, _deviceBrightness, GetAllDisabledDevices(), GetAllConvertedDevices(), _panelOrders);
             return true;
         }
 
@@ -565,7 +649,32 @@ namespace Chromatics.Layers
             }
         }
 
+        // Tests have no devices to import for.
+        public static Func<IReadOnlyDictionary<Guid, RGBDeviceType>> LiveDeviceTypes { get; set; } = GetLiveDeviceTypes;
+
+        public static IReadOnlyDictionary<Guid, RGBDeviceType> GetLiveDeviceTypes() =>
+            RGBController.GetLiveDevices().ToDictionary(device => device.Key, device => device.Value.DeviceInfo.DeviceType);
+
+        private static bool Has40Lights(Layer layer) => layer.lightIds == MappingFileV3.LightIds40;
+
+        // A layer from 3.2 has the type 3.2 gave the device, which 4.0 may have changed.
+        private static List<Guid> DevicesFor(RGBDeviceType type, bool has40Lights, IReadOnlyDictionary<Guid, RGBDeviceType> devices) =>
+            devices.Where(device => (!has40Lights && _deviceChanges.TryGetValue(device.Key, out var change) ? change.OldType : device.Value) == type)
+                .Select(device => device.Key).ToList();
+
+        private static void GiveTo(Layer layer, Guid deviceId)
+        {
+            layer.deviceGuid = deviceId;
+            if (!Has40Lights(layer) && _deviceChanges.TryGetValue(deviceId, out var change)) MoveLights(layer, change);
+            layer.lightIds = null;
+        }
+
         public static bool ImportMappings(ConcurrentDictionary<int, Layer> importedLayer = null, bool empty = false)
+        {
+            lock (_convertLock) return ImportMappingsLocked(importedLayer, empty);
+        }
+
+        private static bool ImportMappingsLocked(ConcurrentDictionary<int, Layer> importedLayer, bool empty)
         {
             var layers = importedLayer;
 
@@ -575,46 +684,46 @@ namespace Chromatics.Layers
 
 
                 var migratedLayers = new Dictionary<int, Layer>();
-                var layersToMigrate = layers.Where(l => l.Value.layerVersion == "1").GroupBy(l => l.Value.deviceType);
+                var layersToMigrate = layers.Where(l => l.Value.layerVersion == "1").GroupBy(l => (l.Value.deviceType, Has40Lights(l.Value)));
 
                 if (importedLayer != null && !empty)
                 {
                     Logger.WriteConsole(Enums.LoggerTypes.System, $"Detected version 1 layers to migrate. Count: {layersToMigrate.Count()}.");
                 }
 
-                var currentDevices = RGBController.GetLiveDevices();
+                var currentDevices = LiveDeviceTypes();
 
                 foreach (var group in layersToMigrate)
                 {
-                    var deviceType = group.Key;
+                    var (deviceType, has40Lights) = group.Key;
                     var deviceLayers = group.ToList();
 
-                    var availableDevices = currentDevices.Where(d => d.Value.DeviceInfo.DeviceType == deviceType).ToList();
+                    var availableDevices = DevicesFor(deviceType, has40Lights, currentDevices);
                     if (availableDevices.Count == 0)
                     {
                         Logger.WriteConsole(Enums.LoggerTypes.System, $"No available devices of type {deviceType} to migrate layers.");
                         continue;
                     }
 
-                    var selectedDeviceGuid = availableDevices.First().Key; // Automatically select the first available device
+                    var selectedDeviceGuid = availableDevices.First(); // Automatically select the first available device
 
                     foreach (var layer in deviceLayers)
                     {
-                        layer.Value.deviceGuid = selectedDeviceGuid;
+                        GiveTo(layer.Value, selectedDeviceGuid);
                         layer.Value.layerVersion = AppSettings.currentMappingLayerVersion;
                         migratedLayers[layer.Key] = layer.Value;
                     }
                 }
 
                 // Process layers with blank deviceGuid
-                var layersWithBlankGuid = layers.Where(l => l.Value.deviceGuid == Guid.Empty).GroupBy(l => l.Value.deviceType);
+                var layersWithBlankGuid = layers.Where(l => l.Value.deviceGuid == Guid.Empty).GroupBy(l => (l.Value.deviceType, Has40Lights(l.Value)));
 
                 foreach (var group in layersWithBlankGuid)
                 {
-                    var deviceType = group.Key;
+                    var (deviceType, has40Lights) = group.Key;
                     var deviceLayers = group.ToList();
 
-                    var availableDevices = currentDevices.Where(d => d.Value.DeviceInfo.DeviceType == deviceType).ToList();
+                    var availableDevices = DevicesFor(deviceType, has40Lights, currentDevices);
                     if (availableDevices.Count == 0)
                     {
                         //Logger.WriteConsole(Enums.LoggerTypes.System, $"No available devices of type {deviceType} to assign layers with blank GUID.");
@@ -630,7 +739,7 @@ namespace Chromatics.Layers
                                 _layerAutoID++,
                                 layer.Value.layerIndex,
                                 layer.Value.rootLayerType,
-                                device.Key, // Assign to current device
+                                device, // Assign to current device
                                 layer.Value.deviceType,
                                 layer.Value.layerTypeindex,
                                 layer.Value.zindex,
@@ -638,7 +747,8 @@ namespace Chromatics.Layers
                                 new Dictionary<int, LedId>(layer.Value.deviceLeds),
                                 layer.Value.allowBleed,
                                 layer.Value.layerModes
-                            );
+                            ) { lightIds = layer.Value.lightIds };
+                            GiveTo(newLayer, device);
                             migratedLayers[newLayer.layerID] = newLayer;
                         }
                     }
@@ -648,7 +758,17 @@ namespace Chromatics.Layers
                 _layers.Clear();
                 foreach (var layer in layers.Where(l => l.Value.layerVersion != "1" && l.Value.deviceGuid != Guid.Empty))
                 {
+                    if (!IsConverted(layer.Value.deviceGuid)) GiveTo(layer.Value, layer.Value.deviceGuid);
+                    layer.Value.lightIds = null;
                     _layers[layer.Key] = layer.Value;
+                }
+
+                // Every layer of a connected device now has 4.0 lights. Its key
+                // positions came with the file and may still need converting.
+                foreach (var (deviceId, change) in _deviceChanges)
+                {
+                    if (!IsConverted(deviceId)) MoveKeyPositions(deviceId, change);
+                    _convertedDevices[deviceId] = 0;
                 }
 
                 // Add migrated layers
@@ -674,11 +794,15 @@ namespace Chromatics.Layers
         // pipeline by funnelling through ImportMappings(imported, empty: false).
         public static bool ImportMappingsFromPath(string path)
         {
-            var (loaded, loadedLayouts, loadedBrightness) = FileOperationsHelper.ImportLayerMappingsFromPath(path);
+            var (loaded, loadedLayouts, loadedBrightness, loadedConverted) = FileOperationsHelper.ImportLayerMappingsFromPath(path);
             if (loaded == null) return false;
-            ReplaceDeviceLayouts(loadedLayouts);
-            ReplaceDeviceBrightness(loadedBrightness);
-            return ImportMappings(loaded);
+            lock (_convertLock)
+            {
+                ReplaceDeviceLayouts(loadedLayouts);
+                ReplaceDeviceBrightness(loadedBrightness);
+                ReplaceConvertedDevices(loadedConverted);
+                return ImportMappings(loaded);
+            }
         }
 
         public static bool ExportMappingsToPath(string path)
@@ -753,20 +877,32 @@ namespace Chromatics.Layers
     //       SanitizeLayerTypeIndexes guard covers them.
     //   v9: + convertedDevices (devices whose light ids and device type are
     //       the RGB.NET 4.0 ones). Only written once a device is converted,
-    //       so a build on 3.2 keeps writing v8.
+    //       so a build on 3.2 keeps writing v8. 4.4 drops fields it does not
+    //       know when it saves, so each converted device also has a marker in
+    //       disabledDevices, which 4.4 keeps. Also panelOrders, and lightIds
+    //       on exported layers. deviceLayouts keys are numbers, because 4.4
+    //       refuses the whole file over a light name it does not know.
     public class MappingFileV3
     {
         public static int SchemaFor(IReadOnlyCollection<Guid> convertedDevices) => convertedDevices is { Count: > 0 } ? 9 : 8;
 
+        /// <summary>The value of <see cref="Layer.lightIds"/> for a layer with RGB.NET 4.0 light ids.</summary>
+        public const int LightIds40 = 4;
+
+        /// <summary>Stands in for a converted device in <see cref="disabledDevices"/>.</summary>
+        public static Guid MarkerFor(Guid deviceId) => Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid("converted " + deviceId);
+
         public int schemaVersion { get; set; } = 8;
         public ConcurrentDictionary<int, Layer> layers { get; set; } = new ConcurrentDictionary<int, Layer>();
-        public Dictionary<Guid, Dictionary<LedId, DeviceKeyPosition>> deviceLayouts { get; set; }
-            = new Dictionary<Guid, Dictionary<LedId, DeviceKeyPosition>>();
+        public Dictionary<Guid, Dictionary<int, DeviceKeyPosition>> deviceLayouts { get; set; }
+            = new Dictionary<Guid, Dictionary<int, DeviceKeyPosition>>();
         public Dictionary<Guid, int> deviceBrightness { get; set; }
             = new Dictionary<Guid, int>();
         public List<Guid> disabledDevices { get; set; } = new List<Guid>();
         public List<Guid> convertedDevices { get; set; } = new List<Guid>();
         public bool ShouldSerializeconvertedDevices() => convertedDevices.Count > 0;
+        public Dictionary<Guid, int[]> panelOrders { get; set; } = new Dictionary<Guid, int[]>();
+        public bool ShouldSerializepanelOrders() => panelOrders.Count > 0;
     }
 
     public class Layer : IMappingLayer
@@ -784,6 +920,9 @@ namespace Chromatics.Layers
         public Dictionary<int, LedId> deviceLeds { get; set; }
         public LayerModes layerModes { get; set; }
         public bool requestUpdate { get; set; }
+
+        /// <summary>Only set in exported files, which leave out the device a layer belongs to.</summary>
+        public int? lightIds { get; set; }
 
         public Layer(string _layerVersion, int _id, int _index, LayerType _rootLayerType, Guid _deviceGuid, RGBDeviceType _deviceType, int _layerTypeIndex, int _zindex, bool _enabled, Dictionary<int, LedId> _deviceLeds, bool _allowBleed, LayerModes _mode)
         {

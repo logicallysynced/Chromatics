@@ -1,10 +1,16 @@
 #nullable enable
 using RGB.NET.Core;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Chromatics.Helpers.SavedDevices
 {
+    /// <summary>What moving from RGB.NET 3.2 to 4.0 changes in one device's layers.</summary>
+    /// <param name="Changed">Old light id to new. Ids that are not listed stay as they are.</param>
+    /// <param name="PanelOrder">The Nanoleaf panel each light id means from now on.</param>
+    public sealed record DeviceChange(RGBDeviceType OldType, RGBDeviceType Type, IReadOnlyDictionary<LedId, LedId> Changed, IReadOnlyList<int>? PanelOrder = null);
+
     /// <summary>
     /// Finds which RGB.NET 4.0 light each saved 3.2 light id means. Only the
     /// providers named here changed any ids.
@@ -17,15 +23,29 @@ namespace Chromatics.Helpers.SavedDevices
         private const LedId F24 = (LedId)97;
 
         /// <param name="lights">The device's 4.0 light ids, in the order the device lists them.</param>
-        /// <returns>The ids that changed, old to new.</returns>
-        public static IReadOnlyDictionary<LedId, LedId> Map(FoundDevice device, IReadOnlyList<LedId> lights) => device.Provider switch
+        /// <returns>Null if the lights do not fit the device, in which case leave its layers alone.</returns>
+        public static DeviceChange? Describe(FoundDevice device, IReadOnlyList<LedId> lights)
         {
-            "PlayStation" => Shift(lights, LedId.Custom1, LedId.GameController1),
-            "Asus" when device.DeviceType == OldNames.Chassis => Shift(lights, LedId.Unknown1, Chassis1),
-            "OpenRGB" => OpenRgb(OldNames.OldType(device), lights),
-            "Nanoleaf" => Nanoleaf(device),
-            _ => new Dictionary<LedId, LedId>()
-        };
+            var oldType = OldNames.OldType(device);
+            if (device.Provider == "Nanoleaf")
+            {
+                if (device.Panels.Count != lights.Count) return null;
+                var (moved, order) = Nanoleaf(device.SavedPanels, device.Panels);
+                return new DeviceChange(oldType, device.DeviceType, moved, order);
+            }
+
+            var changed = device.Provider switch
+            {
+                "PlayStation" => Shift(lights, LedId.Custom1, LedId.GameController1),
+                "Asus" when device.DeviceType == OldNames.Chassis => Shift(lights, LedId.Unknown1, Chassis1),
+                // 3.2 kept these three keys at the start of its numbered ones.
+                "Asus" when device.DeviceType == RGBDeviceType.Keyboard =>
+                    Shift([.. lights.Where(light => light is >= F13 and <= F13 + 2)], LedId.Keyboard_Custom1, F13),
+                "OpenRGB" => OpenRgb(oldType, lights),
+                _ => []
+            };
+            return new DeviceChange(oldType, device.DeviceType, changed);
+        }
 
         private static Dictionary<LedId, LedId> Shift(IReadOnlyList<LedId> lights, LedId oldFirst, LedId newFirst) =>
             lights.ToDictionary(light => light - newFirst + oldFirst, light => light);
@@ -69,19 +89,23 @@ namespace Chromatics.Helpers.SavedDevices
         // We kept panels in the order they were first seen. 4.0 sorts them by
         // number. Panels that are missing today go to the end, so their place
         // in a layer never points at another panel.
-        private static Dictionary<LedId, LedId> Nanoleaf(FoundDevice device)
+        private static (Dictionary<LedId, LedId> Moved, int[] Order) Nanoleaf(IReadOnlyList<int> savedPanels, IReadOnlyList<int> panels)
         {
-            var connected = device.Panels.ToHashSet();
-            int[] saved = [.. device.SavedPanels, .. connected.Except(device.SavedPanels).Order()];
+            var connected = panels.ToHashSet();
+            // With no panel in common this is another wall taking over the
+            // layers, and the nth panel takes over from the nth.
+            if (!savedPanels.Any(connected.Contains)) return ([], [.. connected.Order()]);
+
+            int[] saved = [.. savedPanels, .. connected.Except(savedPanels).Order()];
             int[] now = [.. connected.Order(), .. saved.Where(panel => !connected.Contains(panel))];
 
-            var changed = new Dictionary<LedId, LedId>();
+            var moved = new Dictionary<LedId, LedId>();
             for (var i = 0; i < saved.Length; i++)
             {
-                var place = System.Array.IndexOf(now, saved[i]);
-                if (place != i) changed[LedId.Custom1 + i] = LedId.Custom1 + place;
+                var place = Array.IndexOf(now, saved[i]);
+                if (place != i) moved[LedId.Custom1 + i] = LedId.Custom1 + place;
             }
-            return changed;
+            return (moved, now);
         }
     }
 }

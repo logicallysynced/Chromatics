@@ -85,7 +85,8 @@ namespace Chromatics.Helpers
         private static LogRedactor CreateRedactor()
         {
             var settings = new List<string>();
-            foreach (var path in ConfigFiles(FileOperationsHelper.GetConfigDirectory(), "settings"))
+            var folder = FileOperationsHelper.GetConfigDirectory();
+            foreach (var path in ConfigFiles(folder, "settings").Concat(ConfigFiles(folder, "devices")))
             {
                 try { settings.Add(ReadShared(path)); } catch { }
             }

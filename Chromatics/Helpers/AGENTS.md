@@ -43,12 +43,12 @@ These files hold hours of a user's work:
 - Write them through `WriteJsonAtomic`, so a crash mid-save leaves the old file intact. Exports of layer files use it too.
 - Load files from every earlier version. Missing fields get defaults.
 - A newer file opened in an older build must not crash it. Reset values the build does not know.
-- Keep a backup before any one-way migration.
+- Call `BackUpUserFiles` before any one-way migration, and only when there is something to convert. Stop if it returns null.
 - Tests call `SetConfigDirectoryOverride` so they never touch real user files.
 
 ## Layer file schema
 
-Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. `MappingFileV3.SchemaFor` in `Layers/MappingLayers.cs` picks the number for both saving and exporting. Version 9 is only written once a device uses RGB.NET 4.0 light ids.
+Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. `MappingFileV3.SchemaFor` in `Layers/MappingLayers.cs` picks the number for both saving and exporting. Version 9 is only written once a device uses RGB.NET 4.0 light ids. Users go back to 4.4 and forward again, so a version 9 file must load there and survive a save.
 
 Add a line to the version history above `MappingFileV3`. `SanitizeLayerTypeIndexes` in `MappingLayers` resets unknown layer types on load and import.
 

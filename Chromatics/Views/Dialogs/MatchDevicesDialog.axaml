@@ -17,7 +17,7 @@
                    FontWeight="SemiBold"
                    Margin="0,0,0,6" />
         <TextBlock Grid.Row="1"
-                   Text="{loc:Tr Key=&quot;Chromatics found saved layers but doesn&apos;t know which device they belong to. Choose the device for each one. If you don&apos;t have it plugged in, its layers are kept for later.&quot;}"
+                   Text="{loc:Tr Key=&quot;Chromatics found saved layers but doesn&apos;t know which device they belong to. Choose the device for each one. It will use these layers instead of its own. If you don&apos;t have it plugged in, its layers are kept for later.&quot;}"
                    TextWrapping="Wrap"
                    Opacity="0.8"
                    Margin="0,0,0,16" />
