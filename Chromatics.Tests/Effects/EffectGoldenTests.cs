@@ -23,6 +23,7 @@ public class EffectGoldenTests
 
         if (Environment.GetEnvironmentVariable("CHROMATICS_RECORD") is { Length: > 0 } target)
         {
+            Assert.True(EffectStage.CanRecord, "Record with Chromatics.Tests. RGB.NET 3.2 defines the look.");
             using var output = new GZipStream(File.Create(Path.Combine(target, name + ".gz")), CompressionLevel.SmallestSize);
             output.Write(actual);
             return;

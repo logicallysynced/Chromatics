@@ -14,7 +14,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // brush, so it composites at the group's ZIndex like the other effect
     // layers and bleeds through outside the ring (alpha 0 is a Color+
     // no-op).
-    public class RippleBrushDecorator : Decorator, IBrushDecorator
+    public class RippleBrushDecorator : SurfaceDecorator, IBrushDecorator
     {
         private readonly double speed;
         private readonly double ringWidth;
@@ -34,7 +34,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // startKey anchors the ring; pass null to launch from the grid
         // centre. A startKey missing from this device's grid (numpadless
         // boards, mice, strips) also falls back to centre.
-        public RippleBrushDecorator(EffectLedGroup ledGroup, LedId? startKey, double speed, double ringWidth, Color ringColor)
+        public RippleBrushDecorator(EffectLedGroup ledGroup, RGBSurface surface, LedId? startKey, double speed, double ringWidth, Color ringColor) : base(surface)
         {
             this.speed = Math.Max(0.1, speed);
             this.ringWidth = Math.Max(0.3, ringWidth);
@@ -60,11 +60,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             _maxExtent = Math.Sqrt(farR * farR + farC * farC);
         }
 
-        protected override void AdvanceCore(in FrameTime time)
+        protected override void Update(double deltaTime)
         {
             if (_finished) return;
 
-            _radius += speed * time.Delta.TotalSeconds;
+            _radius += speed * deltaTime;
             if (_radius > _maxExtent + ringWidth * 2)
                 _finished = true;
         }

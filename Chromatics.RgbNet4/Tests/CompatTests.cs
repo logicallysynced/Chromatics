@@ -1,4 +1,5 @@
 using Chromatics.Extensions.RGB.NET;
+using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Tests.Effects;
 using RGB.NET.Core;
 
@@ -74,6 +75,38 @@ public class CompatTests
         _surface.Update();
 
         Assert.Equal(200, _led.Output.G8);
+    }
+
+    // The title animation adds every LED twice.
+    [Fact]
+    public void RepeatedLeds_ArePaintedOnce()
+    {
+        _led.Paint(Rgb.Of(0, 0, 0));
+        var group = new EffectLedGroup(_surface, [_led, _led]) { Brush = new SolidColorBrush(Rgb.Of(0.5f, 1f, 1f, 1f)) };
+
+        _surface.Update();
+
+        Assert.Single(group);
+        Assert.Equal(128, _led.Output.R8);
+    }
+
+    [Fact]
+    public void Flash_RunsOutWhileItsGroupIsNotDrawn()
+    {
+        var clock = new ManualClock();
+        var (surface, leds) = TestBoard.Create(RGBDeviceType.Keyboard, [(LedId.Keyboard_A, 0, 0)], clock);
+        var brush = new SolidColorBrush(Rgb.Of(255, 255, 255));
+        brush.AddDecorator(new ShotFlashDecorator(surface) { Interval = 0.1f, Repetitions = 1 });
+        _ = new EffectLedGroup(null, leds) { Brush = brush };
+
+        for (int i = 0; i < 40; i++)
+        {
+            clock.Advance(0.05);
+            surface.Update();
+        }
+
+        Assert.Empty(brush.Decorators);
+        Assert.Equal(0, brush.Opacity);
     }
 
     // Raid effects rely on this: dynamic layers stay visible over them.

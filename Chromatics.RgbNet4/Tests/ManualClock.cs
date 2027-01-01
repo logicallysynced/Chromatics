@@ -6,5 +6,6 @@ internal sealed class ManualClock : TimeProvider
 
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
     public override long GetTimestamp() => _ticks;
-    public void Advance(double seconds) => _ticks += TimeSpan.FromSeconds(seconds).Ticks;
+    // TimeSpan.FromSeconds drops the last fraction of a tick, enough to move a beat.
+    public void Advance(double seconds) => _ticks += (long)Math.Round(seconds * TimeSpan.TicksPerSecond);
 }

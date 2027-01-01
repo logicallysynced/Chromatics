@@ -2,8 +2,7 @@ using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET;
 
-// Version 4's int constructor throws on values outside 0 to 255, and effects
-// rely on clamping.
+// Version 4 has no constructor for whole numbers, and effects rely on clamping.
 public static class Rgb
 {
     /// <summary>Channels from 0 to 255. Values outside that are clamped.</summary>

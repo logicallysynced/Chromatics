@@ -11,11 +11,11 @@ namespace Chromatics.Extensions.RGB.NET;
 public sealed class EffectLedGroup : LedGroup, IDecoratable, IEnumerable<Led>
 {
     private ImmutableArray<IGroupDecorator> _decorators = [];
-    private ImmutableArray<Led> _leds;
+    private ImmutableArray<Led> _leds = [];
 
     public EffectLedGroup(RGBSurface? surface, IEnumerable<Led> leds)
     {
-        _leds = [.. leds];
+        SetLeds(leds);
         if (surface != null) Attach(surface);
     }
 
@@ -23,7 +23,8 @@ public sealed class EffectLedGroup : LedGroup, IDecoratable, IEnumerable<Led>
 
     public ImmutableArray<IGroupDecorator> Decorators => _decorators;
 
-    public void SetLeds(IEnumerable<Led> leds) => _leds = [.. leds];
+    /// <summary>Repeated LEDs count once, or see-through brushes would paint them twice.</summary>
+    public void SetLeds(IEnumerable<Led> leds) => _leds = [.. leds.Distinct()];
 
     public void AddDecorator(IGroupDecorator decorator)
     {

@@ -13,28 +13,42 @@ namespace Chromatics.Tests.Effects;
 internal static class EffectRecorder
 {
     private const int Frames = 400;
+    private const int RemovedAtFrame = 350;
     private const double FrameSeconds = 0.05;
 
-    // The other options turn every switch on and pick the last choice of every list.
-    private static readonly (string Name, bool Keyboard, bool Alternate)[] _variants =
-        [("keyboard", true, false), ("keyboard, other options", true, true), ("strip", false, false)];
+    // Add new ones at the end. Recordings hold the variants in this order.
+    private static readonly EffectVariant[] _variants =
+    [
+        new("keyboard") { Keyboard = KeyboardLocalization.qwerty },
+        new("keyboard, last options") { Keyboard = KeyboardLocalization.qwerty, LastOptions = true },
+        new("strip"),
+        new("see-through on QWERTZ") { Keyboard = KeyboardLocalization.qwertz, SeeThrough = true },
+        new("app options on AZERTY") { Keyboard = KeyboardLocalization.azerty, AppOptions = true },
+        new("one light") { StripLights = 1 },
+        new("three lights") { StripLights = 3 },
+    ];
 
     public static IEnumerable<string> Names() =>
         typeof(EffectRandom).Assembly.GetTypes()
             .Where(t => t.IsPublic && !t.IsAbstract && t != typeof(AudioVisualizerEffect) && EffectStage.IsEffect(t))
             .Select(t => t.Name)
-            .Concat(EffectStage.Replaced)
+            .Concat(EffectStage.LibraryEffects)
             .Order(StringComparer.Ordinal);
 
     public static List<(string Variant, int Leds, byte[] Colours)> Record(string effect)
     {
         var settings = AppSettings.GetSettings();
         var layout = settings.keyboardLayout;
-        settings.keyboardLayout = KeyboardLocalization.qwerty;
         EffectRandom.Seed = 1;
         try
         {
-            return [.. _variants.Select(v => Play(effect, v.Name, v.Keyboard, v.Alternate))];
+            var recorded = new List<(string, int, byte[])>();
+            foreach (var variant in _variants)
+            {
+                settings.keyboardLayout = variant.Keyboard ?? KeyboardLocalization.qwerty;
+                recorded.Add(Play(effect, variant));
+            }
+            return recorded;
         }
         finally
         {
@@ -43,58 +57,51 @@ internal static class EffectRecorder
         }
     }
 
-    private static (string, int, byte[]) Play(string effect, string variant, bool keyboard, bool alternate)
+    private static (string, int, byte[]) Play(string effect, EffectVariant variant)
     {
-        var stage = new EffectStage(keyboard ? RGBDeviceType.Keyboard : RGBDeviceType.LedStripe, Keys(keyboard));
-        stage.Show(stage.CreateReplaced(effect, alternate) ?? Create(effect, stage, keyboard, alternate), alternate);
+        var stage = new EffectStage(variant);
+        stage.Show(effect, stage.CreateLibraryEffect(effect) ?? Create(effect, stage, variant));
 
         var colours = new List<byte>();
         for (int frame = 0; frame < Frames; frame++)
         {
+            if (variant.SeeThrough && frame == RemovedAtFrame) stage.Remove();
             stage.Step(FrameSeconds);
             foreach (var led in stage.Leds) colours.AddRange(stage.ColourOf(led));
         }
 
-        return (variant, stage.Leds.Count, [.. colours]);
+        return (variant.Name, stage.Leds.Count, [.. colours]);
     }
 
-    private static IDecorator Create(string effect, EffectStage stage, bool keyboard, bool alternate)
+    private static IDecorator Create(string effect, EffectStage stage, EffectVariant variant)
     {
         var type = typeof(EffectRandom).Assembly.GetTypes().Single(t => t.Name == effect);
         var constructor = type.GetConstructors()[0];
         return (IDecorator)constructor.Invoke(
-            [.. constructor.GetParameters().Select(p => Argument(p, stage.Group, stage.Surface, keyboard, alternate))]);
+            [.. constructor.GetParameters().Select(p => Argument(p, stage.Group, stage.Surface, variant))]);
     }
 
-    // Keys are listed by name and position, never by LedId number, because
-    // the numbers differ between RGB.NET versions.
-    private static IEnumerable<(LedId Id, int Row, int Column)> Keys(bool keyboard) => keyboard
-        ? KeyLocalization.QWERTY_Grid
-            .OrderBy(k => k.Value[0]).ThenBy(k => k.Value[1])
-            .Select(k => (k.Key, k.Value[0], k.Value[1]))
-            .Concat([(LedId.Keyboard_Custom1, 7, 0), (LedId.Keyboard_Custom2, 7, 1)])   // on no grid
-        : Enumerable.Range(0, 20).Select(i => (LedId.LedStripe1 + i, 0, i));
-
-    private static object? Argument(ParameterInfo parameter, EffectLedGroup group, RGBSurface surface, bool keyboard, bool alternate)
+    private static object? Argument(ParameterInfo parameter, EffectLedGroup group, RGBSurface surface, EffectVariant variant)
     {
         var type = parameter.ParameterType;
         var name = parameter.Name!.ToLowerInvariant();
 
         if (type == typeof(EffectLedGroup)) return group;
         if (type == typeof(RGBSurface)) return surface;
-        if (type == typeof(Color[])) return new[] { Rgb.Of(255, 40, 0), Rgb.Of(0, 200, 255), Rgb.Of(180, 0, 255) };
-        if (type == typeof(Color)) return name == "basecolor" ? Rgb.Of(10, 20, 30) : Rgb.Of(255, 255, 255);
+        if (type == typeof(Color[])) return new[] { variant.Colour(255, 40, 0), variant.Colour(0, 200, 255), variant.Colour(180, 0, 255) };
+        if (type == typeof(Color) && name == "basecolor") return variant.SeeThrough ? default : Rgb.Of(10, 20, 30);
+        if (type == typeof(Color)) return variant.Colour(255, 255, 255);
         if (type == typeof(LedId)) return LedId.Keyboard_G;
-        if (type == typeof(LedId?)) return alternate ? null : LedId.Keyboard_G;
-        if (type == typeof(RGBDeviceType)) return keyboard ? RGBDeviceType.Keyboard : RGBDeviceType.LedStripe;
+        if (type == typeof(LedId?)) return variant.LastOptions ? null : LedId.Keyboard_G;
+        if (type == typeof(RGBDeviceType)) return variant.DeviceType;
         // Nothing uses a one-shot strobe, and it hides the random timing storms use.
         if (name == "oneshot" && parameter.Member.DeclaringType == typeof(StrobeDecorator)) return false;
-        if (type == typeof(bool)) return alternate;
-        if (type.IsEnum) return Enum.GetValues(type).GetValue(alternate ? Enum.GetValues(type).Length - 1 : 0);
+        if (type == typeof(bool)) return variant.LastOptions;
+        if (type.IsEnum) return Choice(type, variant);
         if (type == typeof(int))
             return name switch
             {
-                "bpm" => 128, "numberofleds" => 17, "interval" => 300, "stepspeed" => 100,
+                "bpm" => variant.Bpm, "numberofleds" => 17, "interval" => 300, "stepspeed" => 100,
                 "accentevery" => 4, "groupsize" or "fancount" or "blocksize" => 3, _ => 6,
             };
         if (type == typeof(double))
@@ -105,5 +112,20 @@ internal static class EffectRecorder
             };
 
         throw new NotSupportedException($"No value chosen for {parameter.Name} ({type.Name}).");
+    }
+
+    private static object Choice(Type type, EffectVariant variant)
+    {
+        var choices = Enum.GetValues(type);
+        if (variant.LastOptions) return choices.GetValue(choices.Length - 1)!;
+        if (!variant.AppOptions) return choices.GetValue(0)!;
+        return type.Name switch
+        {
+            "MatrixDirection" => Enum.Parse(type, "Left"),
+            "LaserDirection" => Enum.Parse(type, "RandomDiagonal"),
+            // The app picks at random, and this one runs backwards.
+            "DiagonalDirection" => Enum.Parse(type, "BottomLeftToTopRight"),
+            _ => choices.GetValue(1)!,
+        };
     }
 }

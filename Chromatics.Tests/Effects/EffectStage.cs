@@ -1,6 +1,7 @@
 // Aliases do not cross projects, so this repeats the one in RgbNetCompat.cs.
 global using EffectLedGroup = RGB.NET.Core.ListLedGroup;
 using System.Reflection;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using RGB.NET.Core;
 using RGB.NET.Presets.Decorators;
@@ -14,20 +15,24 @@ internal sealed class EffectStage
 {
     private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
     private readonly ListLedGroup _background;
+    private readonly EffectVariant _variant;
     private IDecorator? _effect;
     private MethodInfo? _step;
 
-    public EffectStage(RGBDeviceType type, IEnumerable<(LedId Id, int Row, int Column)> keys)
+    public EffectStage(EffectVariant variant)
     {
-        var board = new Board(type, keys);
+        _variant = variant;
+        var board = new Board(variant.DeviceType, variant.Keys());
         Surface.Attach(board);
         Leds = [.. board];
-        _background = new ListLedGroup(Surface, Leds) { Brush = new SolidColorBrush(new Color(10, 20, 30)) };
+        _background = new ListLedGroup(Surface, Leds) { Brush = new SolidColorBrush(Rgb.Of(10, 20, 30)) };
         Surface.Update();
         Group = new ListLedGroup(Surface, Leds) { ZIndex = 1 };
     }
 
-    public static IEnumerable<string> Replaced => [];
+    public static bool CanRecord => true;
+
+    public static IEnumerable<string> LibraryEffects => ["MoveGradientDecorator"];
 
     public RGBSurface Surface { get; } = new();
     public IReadOnlyList<Led> Leds { get; }
@@ -38,11 +43,13 @@ internal sealed class EffectStage
         || type.IsAssignableTo(typeof(IBrushDecorator))
         || type.IsAssignableTo(typeof(IGradientDecorator));
 
-    public IDecorator? CreateReplaced(string effect, bool alternate) => null;
+    public IDecorator? CreateLibraryEffect(string effect) => effect == "MoveGradientDecorator"
+        ? new MoveGradientDecorator(Surface, _variant.AppOptions ? 80 : 180, direction: _variant.AppOptions || _variant.LastOptions)
+        : null;
 
-    public void Show(IDecorator effect, bool alternate)
+    public void Show(string name, IDecorator effect)
     {
-        if (effect is ShotFlashDecorator flash && alternate)
+        if (effect is ShotFlashDecorator flash && _variant.LastOptions)
             (flash.Attack, flash.Decay, flash.SustainValue, flash.Repetitions) = (0.4f, 0.3f, 0.5f, 3);
 
         switch (effect)
@@ -53,18 +60,21 @@ internal sealed class EffectStage
                 _background.Detach();
                 break;
             case IBrushDecorator forBrush:
-                var solid = new SolidColorBrush(new Color(255, 40, 0));
+                var solid = new SolidColorBrush(_variant.Colour(255, 40, 0));
                 solid.AddDecorator(forBrush);
+                // The damage flash dims its brush like this.
+                if (_variant.AppOptions) solid.Opacity = 0.5f;
                 Group.Brush = solid;
                 break;
             case IGradientDecorator forGradient:
-                var gradient = new LinearGradient(
-                    new GradientStop(0f, new Color(0, 0, 0)), new GradientStop(0.2f, new Color(255, 0, 0)),
-                    new GradientStop(0.5f, new Color(0, 255, 0)), new GradientStop(0.95f, new Color(0, 0, 255)))
+                IGradient gradient = new LinearGradient(
+                    new GradientStop(0f, _variant.Colour(0, 0, 0)), new GradientStop(0.2f, _variant.Colour(255, 0, 0)),
+                    new GradientStop(0.5f, _variant.Colour(0, 255, 0)), new GradientStop(0.95f, _variant.Colour(0, 0, 255)))
                     { WrapGradient = true };
+                if (name == "MoveGradientDecorator") gradient = new RainbowGradient();
                 gradient.AddDecorator(forGradient);
                 var size = new Size(100, 100);
-                Group.Brush = new TextureBrush(alternate
+                Group.Brush = new TextureBrush(_variant.LastOptions
                     ? new ConicalGradientTexture(size, gradient)
                     : new LinearGradientTexture(size, gradient));
                 break;
@@ -76,9 +86,16 @@ internal sealed class EffectStage
         _step = effect.GetType().GetMethod("Update", Hidden, [typeof(double)])!;
     }
 
+    public void Remove()
+    {
+        Group.RemoveAllDecorators();
+        Group.Detach();
+        _effect = null;
+    }
+
     public void Step(double seconds)
     {
-        _step!.Invoke(_effect, [seconds]);
+        if (_effect != null) _step!.Invoke(_effect, [seconds]);
         Surface.Update();
     }
 

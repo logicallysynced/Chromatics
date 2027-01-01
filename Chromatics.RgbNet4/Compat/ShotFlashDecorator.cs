@@ -7,7 +7,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators;
 /// version 4's own flash it replaces the brush's alpha, and leaves the brush
 /// dark after the last repetition.
 /// </summary>
-public sealed class ShotFlashDecorator : Decorator, IBrushDecorator
+public sealed class ShotFlashDecorator(RGBSurface surface) : SurfaceDecorator(surface), IBrushDecorator
 {
     private enum Phase { Attack, Decay, Sustain, Release, Pause }
 
@@ -45,9 +45,9 @@ public sealed class ShotFlashDecorator : Decorator, IBrushDecorator
         _alpha = 0;
     }
 
-    protected override void AdvanceCore(in FrameTime time)
+    protected override void Update(double deltaTime)
     {
-        _timeLeft -= (float)time.Delta.TotalSeconds;
+        _timeLeft -= (float)deltaTime;
 
         // Separate ifs, so a phase of length 0 is skipped within one frame.
         if (_phase == Phase.Attack)

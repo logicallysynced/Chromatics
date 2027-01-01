@@ -22,4 +22,5 @@ Gives effects on RGB.NET 4.0 the behaviour they had on 3.2, plus the few classes
 
 - On 3.2 the same names are aliases in [RgbNetCompat.cs](../../Chromatics/Extensions/RGB.NET/AGENTS.md). Change both together.
 - The surface needs `ClearAfterCommit` and `CompositeOverBlack` set to false. The 4.0 defaults turn LEDs black when an effect leaves them alone.
-- `new Color(int, int, int)` throws on 4.0 for values outside 0 to 255. Use `Rgb.Of`.
+- 4.0 has no `new Color(int, int, int)`, and the version with alpha always throws. Use `Rgb.Of`.
+- 4.0 steps a brush or gradient effect only while its brush is drawn. `SurfaceDecorator` steps on every update, as 3.2 did. Gradient movers use the 4.0 behaviour, so they pause while hidden.

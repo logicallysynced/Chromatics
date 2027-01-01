@@ -9,17 +9,23 @@ internal sealed class EffectStage
 {
     private readonly ManualClock _clock = new();
     private readonly EffectLedGroup _background;
+    private readonly EffectVariant _variant;
 
-    public EffectStage(RGBDeviceType type, IEnumerable<(LedId Id, int Row, int Column)> keys)
+    public EffectStage(EffectVariant variant)
     {
-        (Surface, Leds) = TestBoard.Create(type, keys, _clock);
+        _variant = variant;
+        (Surface, Leds) = TestBoard.Create(variant.DeviceType, variant.Keys(), _clock);
         _background = new EffectLedGroup(Surface, Leds) { Brush = new SolidColorBrush(Rgb.Of(10, 20, 30)) };
         Surface.Update();
         Group = new EffectLedGroup(Surface, Leds) { ZIndex = 1 };
     }
 
-    // Classes version 4 makes unnecessary. What replaced them must look the same.
-    public static IEnumerable<string> Replaced => ["MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
+    // Never record here. Version 3.2 defines the look.
+    public static bool CanRecord => false;
+
+    // The library's own gradient mover, and the two of ours it replaces.
+    public static IEnumerable<string> LibraryEffects =>
+        ["MoveGradientDecorator", "MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
 
     public RGBSurface Surface { get; }
     public IReadOnlyList<Led> Leds { get; }
@@ -28,18 +34,18 @@ internal sealed class EffectStage
     public static bool IsEffect(Type type) =>
         type.IsAssignableTo(typeof(IGroupDecorator)) || type.IsAssignableTo(typeof(IBrushDecorator));
 
-    // The recordings use 128 BPM. The plain one ran backwards unless its switch
-    // was on. The diagonal one ran forwards, by choice and by seeded chance.
-    public IDecorator? CreateReplaced(string effect, bool alternate) => effect switch
+    // Directions match what each variant picks on version 3.2.
+    public IDecorator? CreateLibraryEffect(string effect) => effect switch
     {
-        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(128, forward: alternate),
-        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(128),
+        "MoveGradientDecorator" => new MoveGradientDecorator(_variant.AppOptions ? 80 : _variant.LastOptions ? 180 : -180),
+        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(_variant.Bpm, forward: _variant.LastOptions),
+        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(_variant.Bpm, forward: !_variant.AppOptions),
         _ => null,
     };
 
-    public void Show(IDecorator effect, bool alternate)
+    public void Show(string name, IDecorator effect)
     {
-        if (effect is ShotFlashDecorator flash && alternate)
+        if (effect is ShotFlashDecorator flash && _variant.LastOptions)
             (flash.Attack, flash.Decay, flash.SustainValue, flash.Repetitions) = (0.4f, 0.3f, 0.5f, 3);
 
         switch (effect)
@@ -50,21 +56,30 @@ internal sealed class EffectStage
                 _background.Detach();
                 break;
             case IBrushDecorator forBrush:
-                var solid = new SolidColorBrush(Rgb.Of(255, 40, 0));
+                var solid = new SolidColorBrush(_variant.Colour(255, 40, 0));
                 solid.AddDecorator(forBrush);
+                // The damage flash dims its brush like this.
+                if (_variant.AppOptions) solid.Opacity = 0.5f;
                 Group.Brush = solid;
                 break;
             case IGradientDecorator forGradient:
-                var gradient = new LinearGradient(
-                    new GradientStop(0f, Rgb.Of(0, 0, 0)), new GradientStop(0.2f, Rgb.Of(255, 0, 0)),
-                    new GradientStop(0.5f, Rgb.Of(0, 255, 0)), new GradientStop(0.95f, Rgb.Of(0, 0, 255)))
+                IGradient gradient = new LinearGradient(
+                    new GradientStop(0f, _variant.Colour(0, 0, 0)), new GradientStop(0.2f, _variant.Colour(255, 0, 0)),
+                    new GradientStop(0.5f, _variant.Colour(0, 255, 0)), new GradientStop(0.95f, _variant.Colour(0, 0, 255)))
                     { WrapGradient = true };
+                if (name == "MoveGradientDecorator") gradient = new RainbowGradient();
                 gradient.AddDecorator(forGradient);
-                Group.Brush = new TextureBrush(alternate
+                Group.Brush = new TextureBrush(_variant.LastOptions
                     ? new ConicalGradientTexture(gradient)
                     : new LinearGradientTexture(gradient));
                 break;
         }
+    }
+
+    public void Remove()
+    {
+        Group.RemoveAllDecorators();
+        Group.Detach();
     }
 
     public void Step(double seconds)
