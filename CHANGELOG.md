@@ -40,7 +40,7 @@ All notable changes to Chromatics are documented here.
 - Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
 - Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
-- Fixed raid effects starting over and over when effects were turned off for one of your devices.
+- Fixed raid effects starting over when effects were turned off for one of your devices.
 - Fixed raid effects changing with the music on only one device. All of them now change together.
 - Fixed the raid effect in Recollection never getting past its first moment.
 - Fixed Keybinds layers on two keyboards turning each other off.
