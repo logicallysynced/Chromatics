@@ -234,14 +234,14 @@ namespace Chromatics.Views
         private Task _backendStart;
         private bool _backendStopped;
         private bool _updateChecked;
+        private bool _updateCheckRunning;
 
         private async void OnOpened(object sender, EventArgs e)
         {
             ForceTaskbarIcon();
             await StartBackendAsync();
 
-            if (_updateChecked || !AppSettings.GetSettings().checkupdates) return;
-            _updateChecked = true;
+            if (_updateChecked || _updateCheckRunning || !AppSettings.GetSettings().checkupdates) return;
             _ = CheckForUpdateAsync();
         }
 
@@ -342,20 +342,27 @@ namespace Chromatics.Views
             // path and Sentry captures it as an unhandled crash. Wrap the whole
             // body so the worst case is a verbose-log line, not a beta-channel
             // Sentry event.
+            _updateCheckRunning = true;
             try
             {
                 var includeBeta = AppSettings.GetSettings().betaChannel;
-                var result = await UpdateService.CheckAsync(includeBeta);
-                if (result == null) return;
+                var (result, completed) = await UpdateService.CheckAsync(includeBeta);
+                if (result == null)
+                {
+                    // A failed check runs again the next time the window opens.
+                    _updateChecked = completed;
+                    return;
+                }
 
                 await Dispatcher.UIThread.InvokeAsync(async () =>
                 {
                     // If the user hid the window to the tray between the check
                     // kickoff and the result landing, ShowDialog throws "Cannot
-                    // show window with non-visible owner". The next launch will
-                    // re-detect the same update, so skip silently this run.
+                    // show window with non-visible owner". Opening the window
+                    // again repeats the check.
                     if (!IsVisible) return;
 
+                    _updateChecked = true;
                     var dialog = new UpdateDialog(result);
                     await dialog.ShowDialog(this);
                 });
@@ -363,6 +370,10 @@ namespace Chromatics.Views
             catch (Exception ex)
             {
                 Logger.WriteVerbose($"[MainWindow] CheckForUpdateAsync skipped: {ex.GetType().Name} — {ex.Message}");
+            }
+            finally
+            {
+                _updateCheckRunning = false;
             }
         }
 

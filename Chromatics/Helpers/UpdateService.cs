@@ -97,7 +97,9 @@ namespace Chromatics.Helpers
         //   - When both feeds return a result, the higher version wins; stable wins ties.
         // Skipped entirely when not running inside a Velopack-managed directory
         // (dev/IDE launches never see a spurious update prompt).
-        public static async Task<UpdateResult?> CheckAsync(bool includeBeta)
+        // Completed is false when the stable feed could not be reached, so a
+        // caller can tell "no update" from "could not check".
+        public static async Task<(UpdateResult? Update, bool Completed)> CheckAsync(bool includeBeta)
         {
 #if PORTABLE_BUILD
             // Portable builds carry the com.logicallysynced.Chromatics.Portable
@@ -110,14 +112,14 @@ namespace Chromatics.Helpers
             // identity"). Portable users update by downloading a fresh
             // Chromatics-win-Portable-X.Y.Z.zip from the website.
             Logger.WriteVerbose("[Update] Portable build — in-app update check skipped.");
-            return null;
+            return (null, true);
 #else
             var probeMgr = new UpdateManager(new SimpleWebSource(StableFeedUrl));
             if (!probeMgr.IsInstalled)
-                return null;
+                return (null, true);
 
-            var stableResult = await CheckFeed(StableFeedUrl, isBeta: false);
-            var betaResult   = includeBeta ? await CheckFeed(BetaFeedUrl, isBeta: true) : null;
+            var (stableResult, reached) = await CheckFeed(StableFeedUrl, isBeta: false);
+            var betaResult = includeBeta ? (await CheckFeed(BetaFeedUrl, isBeta: true)).Update : null;
 
             Logger.WriteVerbose(
                 $"[Update] stable={FormatResult(stableResult)} beta={FormatResult(betaResult)} includeBeta={includeBeta} markerBeta={IsBetaChannel()}");
@@ -126,27 +128,27 @@ namespace Chromatics.Helpers
             {
                 var sv = stableResult.Info.TargetFullRelease.Version;
                 var bv = betaResult.Info.TargetFullRelease.Version;
-                return sv >= bv ? stableResult : betaResult;
+                return (sv >= bv ? stableResult : betaResult, reached);
             }
 
-            return stableResult ?? betaResult;
+            return (stableResult ?? betaResult, reached);
 #endif
         }
 
         // Fetches one feed and returns null (silently) when the feed is unreachable
         // or does not yet contain a release JSON — expected when the channel has
         // never had a release published.
-        private static async Task<UpdateResult?> CheckFeed(string feedUrl, bool isBeta)
+        private static async Task<(UpdateResult? Update, bool Reached)> CheckFeed(string feedUrl, bool isBeta)
         {
             try
             {
                 var mgr  = new UpdateManager(new SimpleWebSource(feedUrl));
                 var info = await mgr.CheckForUpdatesAsync();
-                return info != null ? new UpdateResult(info, IsBeta: isBeta, IsPreRelease: isBeta) : null;
+                return (info != null ? new UpdateResult(info, IsBeta: isBeta, IsPreRelease: isBeta) : null, true);
             }
             catch
             {
-                return null;
+                return (null, false);
             }
         }
 

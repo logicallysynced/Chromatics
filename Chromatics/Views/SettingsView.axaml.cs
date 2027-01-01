@@ -59,7 +59,7 @@ namespace Chromatics.Views
             try
             {
                 var s = AppSettings.GetSettings();
-                var result = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
+                var (result, _) = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
 
                 if (result == null)
                 {
