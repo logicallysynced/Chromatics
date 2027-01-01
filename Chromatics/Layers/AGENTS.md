@@ -44,7 +44,7 @@ To add a layer type:
 ## Cleaning up
 
 - Store the layer's LED groups in `RGBController.GetLiveLayerGroups()[layerID]` at the end of `Process`.
-- `layer.requestUpdate` means the type, keys or settings changed. `GameController` detaches the old groups before it calls the processor. The processor sets the flag back to false.
+- `layer.requestUpdate` means the type, keys or settings changed. `GameController` detaches the old groups before it calls the processor. The processor sets it back to false, which clears only the requests made before `BeginFrame`.
 - Base and effect layers also get `RemoveAllDecorators()` there. That call releases the audio capture when a user leaves Audio Visualizer.
 - Override `CleanupLayer` only for state the shared cleanup cannot see. The game loop calls it on dynamic processors, not base or effect ones.
 - Fade-mode processors must detach and clear their old groups before adding new ones. `Contains` compares references, so a new group never matches an old one and the list grows every tick.

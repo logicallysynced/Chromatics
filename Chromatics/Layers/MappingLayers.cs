@@ -10,6 +10,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Text;
 using System.Timers;
 using System.Runtime.Serialization;
@@ -918,7 +919,23 @@ namespace Chromatics.Layers
         public int layerTypeindex { get; set; }
         public Dictionary<int, LedId> deviceLeds { get; set; }
         public LayerModes layerModes { get; set; }
-        public bool requestUpdate { get; set; }
+        // Counted, because a request can arrive while the layer is being drawn.
+        // Clearing a flag at the end of the frame would lose it.
+        private int _requests;
+        private int _handled;
+        private int? _inFrame;
+
+        public bool requestUpdate
+        {
+            get => Volatile.Read(ref _requests) != _handled;
+            set
+            {
+                if (value) Interlocked.Increment(ref _requests);
+                else _handled = _inFrame ?? Volatile.Read(ref _requests);
+            }
+        }
+
+        public void BeginFrame() => _inFrame = Volatile.Read(ref _requests);
 
         /// <summary>Only set in exported files, which leave out the device a layer belongs to.</summary>
         public int? lightIds { get; set; }

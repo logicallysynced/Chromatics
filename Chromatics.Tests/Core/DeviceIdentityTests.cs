@@ -383,6 +383,62 @@ public class DeviceIdentityTests : IAsyncLifetime
         Assert.DoesNotContain(device, RGBController.GetActiveDevices().Keys);
     }
 
+    // Some decorators run with the surface, so they need more than their lights taken away.
+    [Fact]
+    public async Task RemovedDevice_StopsItsAnimation()
+    {
+        await PlugAsync("Pad", "a");
+        var surface = RGBController.GetLiveSurfaces();
+        var guid = LiveId("a");
+        var running = Running();
+        var group = new EffectLedGroup(surface, Device("a")!.Leds) { Brush = new SolidColorBrush(Rgb.Of(0, 0, 10)) };
+        try
+        {
+            group.AddDecorator(new StarfieldDecorator(group, 1, 10, 500, [Rgb.Of(255, 0, 0)], surface, false, Rgb.Of(0, 0, 10)));
+            RGBController.RegisterTaggedEffect("title", guid, group);
+            Assert.Equal(running + 1, Running());
+
+            await DeviceProviders.Unload(_entry);
+            await Wait.UntilAsync(() => !RGBController.HasActiveTaggedEffect("title") && Running() == running);
+        }
+        finally
+        {
+            group.RemoveAllDecorators();
+        }
+
+        int Running() => ((Delegate?)typeof(RGBSurface).GetField("Updating", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(surface))?.GetInvocationList().Length ?? 0;
+    }
+
+    // Releasing the devices empties the list, and they come back in any order.
+    [Theory]
+    [InlineData("a")]
+    [InlineData("b")]
+    public async Task DevicesThatComeBack_KeepTheListAndTheSelection(string selected)
+    {
+        await PlugAsync("Pad", "a");
+        await PlugAsync("Pad", "b");
+        var all = RGBController.GetLiveDevices().Where(d => d.Value is FakeDevice).ToDictionary(d => d.Key, d => d.Value);
+        var (first, second) = (LiveId("a"), LiveId("b"));
+        var wanted = LiveId(selected);
+        using var mappings = new MappingViewModel();
+        mappings.RefreshDevices(all);
+        var order = mappings.Devices.Select(d => d.DeviceId).ToList();
+        Assert.Equal([first, second], order);
+        mappings.SelectedDevice = mappings.Devices.Single(d => d.DeviceId == wanted);
+
+        mappings.RefreshDevices(new Dictionary<Guid, IRGBDevice>());
+        // What the list box does when its selected entry leaves.
+        mappings.SelectedDevice = null!;
+        mappings.RefreshDevices(new Dictionary<Guid, IRGBDevice> { [second] = all[second] });
+        Assert.Equal(second, mappings.SelectedDevice!.DeviceId);
+        mappings.RefreshDevices(all);
+
+        Assert.Equal(wanted, mappings.SelectedDevice!.DeviceId);
+        Assert.Equal(wanted, mappings.SelectedVirtualDevice!.DeviceId);
+        Assert.Equal(order, mappings.Devices.Select(d => d.DeviceId));
+    }
+
     private static int AddLayer(Guid device) =>
         MappingLayers.AddLayer(1, LayerType.BaseLayer, device, RGBDeviceType.LedMatrix, 0, 1, true, [], false, LayerModes.None);
 

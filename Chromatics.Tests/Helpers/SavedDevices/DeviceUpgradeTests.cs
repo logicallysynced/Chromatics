@@ -1,8 +1,10 @@
+using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.Layers;
 using RGB.NET.Core;
+using System.Collections.Concurrent;
 
 namespace Chromatics.Tests.Helpers.SavedDevices;
 
@@ -120,6 +122,27 @@ public class DeviceUpgradeTests : IDisposable
 
         Assert.Equal(_keys, Lights(guid));
         Assert.Empty(Backups());
+    }
+
+    [Fact]
+    public void DeviceWithoutLayers_IsNamedOnlyUntilItHasSome()
+    {
+        var hints = new ConcurrentQueue<string>();
+        OnConsoleLoggedEventHandler listen = (_, e) => { if (e.Message.Contains("has no saved layers of its own")) hints.Enqueue(e.Message); };
+        Logger.OnConsoleLogged += listen;
+        try
+        {
+            AddLayer(N("Old Board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom1);
+            Launch().AskLater();
+            var guid = Launch().Add(_keyboard, _keys);
+            Assert.Single(hints);
+
+            AddLayer(guid, RGBDeviceType.Keyboard, _keys);
+            for (var launch = 0; launch < 2; launch++) Assert.Equal(guid, Launch().Add(_keyboard, _keys));
+
+            Assert.Single(hints);
+        }
+        finally { Logger.OnConsoleLogged -= listen; }
     }
 
     [Fact]

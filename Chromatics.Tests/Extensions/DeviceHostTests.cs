@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Chromatics.Extensions.RGB.NET;
@@ -679,6 +680,85 @@ public sealed class DeviceHostTests : IDisposable
         Assert.Equal(2, provider.Connects);
         Assert.Equal(ProviderState.Ready, provider.State);
         Assert.DoesNotContain(_log.Lines, line => line.Contains("could not"));
+    }
+
+    // Closing the vendor connection can hang inside the vendor's own code.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProviderThatHangsWhileReleasing_DoesNotKeepTheOthersDark(bool canHandOff)
+    {
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hanging = new TestProvider("Hanging") { Disconnect = () => closing.Task };
+        var good = Provider("Good", canHandOff: canHandOff);
+        good.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Hanging", () => hanging);
+        await _host.AddAsync("Good", () => good);
+
+        _ = _host.SetReleasedAsync(true);
+        await Wait.UntilAsync(() => canHandOff
+            ? good.Devices[0].ConnectionState == DeviceConnectionState.Suspended
+            : good.State == ProviderState.Stopped);
+        var watch = Stopwatch.StartNew();
+        var takeBack = _host.SetReleasedAsync(false);
+
+        await Wait.UntilAsync(() => good.State == ProviderState.Ready && _surface.Devices is [{ ConnectionState: DeviceConnectionState.Connected }]);
+        // The limit for the one that hangs is 10 seconds.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Back after {watch.Elapsed}");
+        Assert.False(takeBack.IsCompleted);
+
+        closing.SetResult();
+        await Wait.For(takeBack);
+        Assert.Equal(2, hanging.Connects);
+    }
+
+    [Fact]
+    public async Task ProviderThatHangsWhileReleasing_IsNamedAndComesBackWhenItCan()
+    {
+        using var surface = TestBoard.Surface();
+        var host = new DeviceHost(surface, _ => { }, _ => false, _settle, TimeSpan.FromMilliseconds(200));
+        var closing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hanging = new TestProvider("Hanging") { Disconnect = () => closing.Task };
+        var good = new TestProvider("Good");
+        await host.AddAsync("Hanging", () => hanging);
+        await host.AddAsync("Good", () => good);
+
+        await Wait.For(host.SetReleasedAsync(true));
+        Assert.Contains("[Hanging] is taking a long time to let go of its devices.", _log.Lines);
+
+        // It is first in line to start again, and cannot yet.
+        var takeBack = host.SetReleasedAsync(false);
+        await Wait.UntilAsync(() => good.Connects == 2);
+        Assert.Equal(1, hanging.Connects);
+
+        closing.SetResult();
+        await Wait.For(takeBack);
+        Assert.Equal(2, hanging.Connects);
+        Assert.Equal(ProviderState.Ready, hanging.State);
+        await host.CloseAsync(Wait.Patience);
+    }
+
+    // Devices with the same name are numbered in the order they arrive.
+    [Fact]
+    public async Task ProvidersThatStartAgain_TakeTurns()
+    {
+        var mayConnect = Task.CompletedTask;
+        var first = new TestProvider("First") { Connect = cancel => mayConnect.WaitAsync(cancel) };
+        var second = new TestProvider("Second");
+        await _host.AddAsync("First", () => first);
+        await _host.AddAsync("Second", () => second);
+        await Wait.For(_host.SetReleasedAsync(true));
+
+        var answer = new TaskCompletionSource();
+        mayConnect = answer.Task;
+        var takeBack = _host.SetReleasedAsync(false);
+        await Wait.UntilAsync(() => first.Connects == 2);
+        await Task.Delay(200, Cancel);
+        Assert.Equal(1, second.Connects);
+
+        answer.SetResult();
+        await Wait.For(takeBack);
+        Assert.Equal(2, second.Connects);
     }
 
     [Fact]

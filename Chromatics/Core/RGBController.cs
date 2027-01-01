@@ -33,7 +33,7 @@ namespace Chromatics.Core
 
         /// <summary>Gives the devices to their own apps while FFXIV is not running, if the user wants that.</summary>
         public static DeviceControl Control { get; } = new(
-            () => _loaded && AppSettings.GetSettings().releaseDevicesWhenDisconnected && !GameController.IsGameConnected() && !GameController.IsGameRunning(),
+            () => DeviceControl.IsIdle(_loaded, AppSettings.GetSettings().releaseDevicesWhenDisconnected, GameController.IsGameConnected(), GameController.IsGameRunning),
             released => Devices.SetReleasedAsync(released));
 
         private static bool _loaded;
@@ -395,7 +395,7 @@ namespace Chromatics.Core
             // count as animated while the animation holds the old lights.
             foreach (var guid in guids)
                 foreach (var tag in new[] { "startup", "title" })
-                    TakeTaggedEffect(tag, guid)?.Detach();
+                    if (TakeTaggedEffect(tag, guid) is { } effect) Stop(effect);
 
             lock (_activeDevicesLock) _activeDevices.Remove(device);
             surface.AlignDevices();
@@ -778,17 +778,20 @@ namespace Chromatics.Core
             StopAndClear(snapshot);
         }
 
+        // Some decorators run with the surface and would go on without their group.
+        private static void Stop(EffectLedGroup group)
+        {
+            foreach (var decorator in group.Decorators) decorator.IsEnabled = false;
+            group.RemoveAllDecorators();
+            group.Detach();
+        }
+
         // Painting between frames is not enough: a frame that is being drawn
         // can still put the effect back. Layers draw after Updating, so the
         // ones on the same lights stay visible.
         private static void StopAndClear(IReadOnlyList<EffectLedGroup> groups)
         {
-            foreach (var group in groups)
-            {
-                foreach (var decorator in group.Decorators) decorator.IsEnabled = false;
-                group.RemoveAllDecorators();
-                group.Detach();
-            }
+            foreach (var group in groups) Stop(group);
 
             if (surface == null) return;
 

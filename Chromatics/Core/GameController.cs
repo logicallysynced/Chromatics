@@ -673,6 +673,7 @@ namespace Chromatics.Core
 
                 foreach (IMappingLayer layer in _layers.Values.OrderBy(x => x.zindex, comparer))
                 {
+                    layer.BeginFrame();
                     switch (layer.rootLayerType)
                     {
                         case LayerType.BaseLayer:

@@ -23,6 +23,7 @@ public sealed class DeviceHost
     private readonly Action<IRGBDevice> _prepare;
     private readonly Func<IRGBDevice, bool> _isDisabled;
     private readonly TimeSpan _settleTime;
+    private readonly TimeSpan _handoverLimit;
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Slot> _slots = [];
     private readonly HashSet<IRGBDevice> _announced = [];
@@ -33,8 +34,10 @@ public sealed class DeviceHost
     /// <param name="prepare">Identifies a new device and applies its layout and brightness, before it is drawn.</param>
     /// <param name="isDisabled">Whether the user turned the device off. Asked after <paramref name="prepare"/>.</param>
     /// <param name="settleTime">How long a provider has to stay connected before silence counts as an answer. 10 seconds if left out.</param>
-    public DeviceHost(RGBSurface surface, Action<IRGBDevice> prepare, Func<IRGBDevice, bool> isDisabled, TimeSpan? settleTime = null)
+    /// <param name="handoverLimit">How long to wait for a provider to let go of its devices. 10 seconds if left out.</param>
+    public DeviceHost(RGBSurface surface, Action<IRGBDevice> prepare, Func<IRGBDevice, bool> isDisabled, TimeSpan? settleTime = null, TimeSpan? handoverLimit = null)
     {
+        _handoverLimit = handoverLimit ?? TimeSpan.FromSeconds(10);
         _settleTime = settleTime ?? TimeSpan.FromSeconds(10);
         _surface = surface;
         _prepare = prepare;
@@ -95,7 +98,7 @@ public sealed class DeviceHost
     /// Gives every device back to its own app, or takes them all back. Providers
     /// that start meanwhile follow.
     /// </summary>
-    /// <returns>Done once every provider has changed hands.</returns>
+    /// <returns>Done once every provider has changed hands or ran out of time.</returns>
     public Task SetReleasedAsync(bool released)
     {
         lock (_lock)
@@ -107,27 +110,37 @@ public sealed class DeviceHost
                 Logger.WriteConsole(LoggerTypes.Devices, released
                     ? "Chromatics released your devices because \"Let other lighting apps control your devices while FFXIV is not running\" is turned on in Settings."
                     : "Chromatics is taking your devices back.");
-            return _handover = HandOverAllAsync(_handover);
+            return _handover = HandOverAll();
         }
     }
 
-    private async Task HandOverAllAsync(Task previous)
+    // Called under the lock. Providers don't wait for an earlier change of the
+    // others, because one that hangs would keep all of them dark.
+    private Task HandOverAll()
     {
-        await previous.ConfigureAwait(false);
-
-        Slot[] slots;
-        lock (_lock) slots = [.. _slots.Values];
-
-        // Devices with the same name are numbered as they arrive, so providers
-        // that have to start again take turns, as they do at launch.
-        var atOnce = slots.Where(slot => !slot.IsStopped).Select(Enqueue).ToList();
-        foreach (var slot in slots.Where(slot => slot.IsStopped)) await Enqueue(slot).ConfigureAwait(false);
-        await Task.WhenAll(atOnce).ConfigureAwait(false);
-
-        Task Enqueue(Slot slot)
+        var all = new List<Task>();
+        var restarts = new List<Task>();
+        foreach (var slot in _slots.Values)
         {
-            lock (_lock) return slot.Enqueue(() => HandOverAsync(slot));
+            // Devices with the same name are numbered as they arrive, so providers
+            // that have to start again take turns, as they do at launch.
+            var takesTurn = slot.IsStopped && slot.IsIdle;
+            Task[] earlier = takesTurn ? [.. restarts] : [];
+            var change = slot.Enqueue(async () =>
+            {
+                await WaitForTurnAsync(earlier).ConfigureAwait(false);
+                return await HandOverAsync(slot).ConfigureAwait(false);
+            });
+            all.Add(change);
+            if (takesTurn) restarts.Add(change);
         }
+        return Task.WhenAll(all);
+    }
+
+    private async Task WaitForTurnAsync(Task[] earlier)
+    {
+        try { await Task.WhenAll(earlier).WaitAsync(_handoverLimit).ConfigureAwait(false); }
+        catch (TimeoutException) { /* an earlier one hangs, its number does not matter more than these lights */ }
     }
 
     // Reads what is wanted when its turn comes, because that can have changed again.
@@ -146,7 +159,7 @@ public sealed class DeviceHost
         var provider = slot.Provider;
         try
         {
-            if (release && provider.SupportsControlHandoff) await provider.ReleaseControlAsync().ConfigureAwait(false);
+            if (release && provider.SupportsControlHandoff) await LetGoAsync(slot, provider.ReleaseControlAsync()).ConfigureAwait(false);
             else if (release) await PauseAsync(slot, provider).ConfigureAwait(false);
             else if (slot.IsStopped) await RestartAsync(slot, provider, wanted).ConfigureAwait(false);
             else await TakeBackAsync(slot, provider, wanted).ConfigureAwait(false);
@@ -177,7 +190,18 @@ public sealed class DeviceHost
     {
         slot.IsStopped = true;
         lock (_lock) slot.Version++;
-        await provider.StopAsync().ConfigureAwait(false);
+        await LetGoAsync(slot, provider.StopAsync()).ConfigureAwait(false);
+    }
+
+    // Only the waiting ends. The provider goes on letting go, and a later start
+    // waits for that by itself.
+    private async Task LetGoAsync(Slot slot, Task release)
+    {
+        try { await release.WaitAsync(_handoverLimit).ConfigureAwait(false); }
+        catch (TimeoutException)
+        {
+            Logger.WriteConsole(LoggerTypes.Devices, $"[{slot.Name}] is taking a long time to let go of its devices.");
+        }
     }
 
     private static async Task RestartAsync(Slot slot, IRGBDeviceProvider provider, CancellationToken wanted)
@@ -474,6 +498,9 @@ public sealed class DeviceHost
 
         public string Name { get; } = name;
         public IRGBDeviceProvider? Provider { get; set; }
+
+        /// <summary>Every change asked for so far is done.</summary>
+        public bool IsIdle => _last.IsCompleted;
 
         /// <summary>Cancelled when the user turns the provider off.</summary>
         public CancellationTokenSource? Wanted { get; set; }

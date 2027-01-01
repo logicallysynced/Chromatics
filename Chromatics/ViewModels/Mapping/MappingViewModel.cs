@@ -43,6 +43,11 @@ namespace Chromatics.ViewModels.Mapping
         [ObservableProperty] private bool _noDevicesAvailable = true;
 
         private IReadOnlyDictionary<Guid, IRGBDevice> _connectedDevices;
+
+        // Outlives the device's place in the list, which it loses while the
+        // devices are released or its provider is off.
+        private Guid? _wantedDevice;
+        private bool _isRefreshingDevices;
         private readonly Dictionary<int, LedId> _pendingKeySelection = new();
 
         // Suppresses OnIsSelectedDeviceEnabledChanged while RefreshIsDeviceEnabled
@@ -155,6 +160,7 @@ namespace Chromatics.ViewModels.Mapping
 
         partial void OnSelectedDeviceChanged(DeviceOptionItem value)
         {
+            if (value != null && !_isRefreshingDevices) _wantedDevice = value.DeviceId;
             SelectedVirtualDevice = value == null
                 ? null
                 : VirtualDevices.FirstOrDefault(v => v.DeviceId == value.DeviceId);
@@ -194,6 +200,13 @@ namespace Chromatics.ViewModels.Mapping
         public void RefreshDevices(IReadOnlyDictionary<Guid, IRGBDevice> connectedDevices)
         {
             if (connectedDevices == null) return;
+            _isRefreshingDevices = true;
+            try { UpdateDevices(connectedDevices); }
+            finally { _isRefreshingDevices = false; }
+        }
+
+        private void UpdateDevices(IReadOnlyDictionary<Guid, IRGBDevice> connectedDevices)
+        {
             var known = _connectedDevices;
             _connectedDevices = connectedDevices;
 
@@ -223,7 +236,8 @@ namespace Chromatics.ViewModels.Mapping
                     continue;
                 }
 
-                Devices.Add(new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected });
+                var option = new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected };
+                Devices.Insert(Devices.Count(d => CompareDevices(d, option) < 0), option);
 
                 VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
 
@@ -250,12 +264,13 @@ namespace Chromatics.ViewModels.Mapping
             if (layersChanged)
                 MappingLayers.SaveMappings();
 
-            // Re-seed if SelectedDevice is null (first call) OR points at a
-            // device that just got pruned above (e.g. its provider was
-            // disabled). Without the second check the ComboBox renders blank
-            // because SelectedItem no longer matches any entry in ItemsSource.
-            if (SelectedDevice == null || !Devices.Contains(SelectedDevice))
+            // The selected device can have left the list above, and the one the
+            // user chose can be back. Without a valid item the ComboBox is blank.
+            var wanted = Devices.FirstOrDefault(d => d.DeviceId == _wantedDevice);
+            if (wanted != null) SelectedDevice = wanted;
+            else if (SelectedDevice == null || !Devices.Contains(SelectedDevice))
                 SelectedDevice = Devices.FirstOrDefault();
+            _wantedDevice ??= SelectedDevice?.DeviceId;
 
             // If SelectedDevice was already set, partial-method didn't run;
             // sync the virtual-device pointer manually so a freshly-enumerated
@@ -272,6 +287,13 @@ namespace Chromatics.ViewModels.Mapping
             // re-pull layers so newly-seeded rows appear in the list.
             RefreshLayers();
             RefreshIsDeviceEnabled();
+        }
+
+        // Devices arrive in any order, and the list should not change with it.
+        private static int CompareDevices(DeviceOptionItem a, DeviceOptionItem b)
+        {
+            var byName = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+            return byName != 0 ? byName : a.DeviceId.CompareTo(b.DeviceId);
         }
 
         // Full default stack for a first-seen device. Mirrors the old

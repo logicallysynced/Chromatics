@@ -44,11 +44,13 @@ namespace Chromatics.Helpers.SavedDevices
                 var guid = _matcher.Find(seen);
                 if (Convert(guid, device, lights)) MappingLayers.SaveMappings();
                 if (firstTime) SaveRecords();
-                if (firstTime && _matcher.WasAsked && Questions().Any(question => question.Options.Any(option => option.Id == seen.Id)))
+                if (firstTime && _matcher.WasAsked && !HasLayers(guid) && Questions().Any(question => question.Options.Any(option => option.Id == seen.Id)))
                     Logger.WriteConsole(LoggerTypes.Devices, $"{device.Name} has no saved layers of its own, but there are saved layers without a device. To use them, choose Match devices in Settings.");
                 return guid;
             }
         }
+
+        private static bool HasLayers(Guid guid) => MappingLayers.GetLayers().Values.Any(layer => layer.deviceGuid == guid);
 
         /// <summary>The layer id of a device that was added, by its hardware id.</summary>
         public Guid? IdOf(string hardwareId)

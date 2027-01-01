@@ -10,6 +10,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Mapping view models](../.
 ## Files
 
 - `LayerItemViewModelTests.cs`: card edits reach the layer store, and construction changes nothing.
+- `LayerRequestTests.cs`: a request to start over survives the frame it arrives in.
 - `MappingLayersTests.cs`: saved key positions, including that callers get a copy.
 - `MappingViewModelTests.cs`: add, remove, move, duplicate and layout change. Also defines the `MappingLayers` collection and its temp folder.
 - `VirtualDeviceViewModelLayoutTests.cs`: saved positions override the grid while defaults stay put.
