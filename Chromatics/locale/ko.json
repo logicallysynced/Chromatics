@@ -1053,5 +1053,9 @@
   "BST: Blank Key": "BST: 빈 키",
   "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.": "전술 포인트(0–100). 자신의 TP 자원으로, 비스트마스터 능력 사용에 소모됩니다.",
   "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.": "소환수 전술 포인트(0–100). 활성화된 소환수의 자체 자원으로, 당신의 능력이 아니라 소환수의 능력 사용에 소모됩니다.",
-  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "자연의 본능(0–3). 본능 콤보로 쌓이는 중첩입니다."
+  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "자연의 본능(0–3). 본능 콤보로 쌓이는 중첩입니다.",
+  "Up to Date": "최신 상태",
+  "Chromatics is up to date.": "Chromatics가 최신 상태입니다.",
+  "Update Check Failed": "업데이트 확인 실패",
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics가 업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요."
 }

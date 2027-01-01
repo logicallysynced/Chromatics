@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.ViewModels;
 using Chromatics.Views.Dialogs;
 using System;
@@ -59,11 +60,16 @@ namespace Chromatics.Views
             try
             {
                 var s = AppSettings.GetSettings();
-                var (result, _) = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
+                var (result, completed) = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
 
                 if (result == null)
                 {
-                    await DialogService.ShowAsync("Up to Date", "Chromatics is up to date.");
+                    var loc = LocalizationService.Instance;
+                    if (completed)
+                        await DialogService.ShowAsync(loc["Up to Date"], loc["Chromatics is up to date."]);
+                    else
+                        await DialogService.ShowAsync(loc["Update Check Failed"],
+                            loc["Chromatics couldn't reach the update server. Check your internet connection and try again."]);
                     return;
                 }
 

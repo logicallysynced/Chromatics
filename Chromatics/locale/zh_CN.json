@@ -1052,5 +1052,9 @@
   "BST: Blank Key": "BST：空白键",
   "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.": "战术点数（0–100）。你自己的 TP 储备，用于施放兽王能力。",
   "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.": "宠物战术点数（0–100）。当前宠物自己的储备，由它的能力消耗，而不是消耗你的储备。",
-  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "自然本能（0–3）。通过本能连击积累的层数。"
+  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "自然本能（0–3）。通过本能连击积累的层数。",
+  "Up to Date": "已是最新版本",
+  "Chromatics is up to date.": "Chromatics 已是最新版本。",
+  "Update Check Failed": "更新检查失败",
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics 无法连接到更新服务器。请检查您的互联网连接，然后重试。"
 }

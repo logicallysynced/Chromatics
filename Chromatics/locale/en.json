@@ -1067,5 +1067,9 @@
     "BST: Blank Key":  "BST: Blank Key",
     "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.":  "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.",
     "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.":  "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.",
-    "Natural Instinct (0–3). Stacks built by the Instinctual combo.":  "Natural Instinct (0–3). Stacks built by the Instinctual combo."
+    "Natural Instinct (0–3). Stacks built by the Instinctual combo.":  "Natural Instinct (0–3). Stacks built by the Instinctual combo.",
+    "Up to Date": "Up to Date",
+    "Chromatics is up to date.": "Chromatics is up to date.",
+    "Update Check Failed": "Update Check Failed",
+    "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics couldn't reach the update server. Check your internet connection and try again."
 }

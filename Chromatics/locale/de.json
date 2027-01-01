@@ -1052,5 +1052,9 @@
   "BST: Blank Key": "BST: Leere Taste",
   "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.": "Taktikpunkte (0–100). Dein eigener TP-Vorrat, der für Fähigkeiten des Tierbändigers verbraucht wird.",
   "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.": "Begleiter-Taktikpunkte (0–100). Der eigene Vorrat des aktiven Begleiters, der von seinen Fähigkeiten statt von deinen verbraucht wird.",
-  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "Natürlicher Instinkt (0–3). Stapel, die durch die Instinktiv-Kombo aufgebaut werden."
+  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "Natürlicher Instinkt (0–3). Stapel, die durch die Instinktiv-Kombo aufgebaut werden.",
+  "Up to Date": "Auf dem neuesten Stand",
+  "Chromatics is up to date.": "Chromatics ist auf dem neuesten Stand.",
+  "Update Check Failed": "Update-Prüfung fehlgeschlagen",
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics konnte den Update-Server nicht erreichen. Überprüfe deine Internetverbindung und versuche es erneut."
 }

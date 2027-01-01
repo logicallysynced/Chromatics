@@ -97,7 +97,7 @@ namespace Chromatics.Helpers
         //   - When both feeds return a result, the higher version wins; stable wins ties.
         // Skipped entirely when not running inside a Velopack-managed directory
         // (dev/IDE launches never see a spurious update prompt).
-        // Completed is false when the stable feed could not be reached, so a
+        // Completed is false when a feed could not be reached, so a
         // caller can tell "no update" from "could not check".
         public static async Task<(UpdateResult? Update, bool Completed)> CheckAsync(bool includeBeta)
         {
@@ -119,7 +119,12 @@ namespace Chromatics.Helpers
                 return (null, true);
 
             var (stableResult, reached) = await CheckFeed(StableFeedUrl, isBeta: false);
-            var betaResult = includeBeta ? (await CheckFeed(BetaFeedUrl, isBeta: true)).Update : null;
+            UpdateResult? betaResult = null;
+            if (includeBeta)
+            {
+                (betaResult, var betaReached) = await CheckFeed(BetaFeedUrl, isBeta: true);
+                reached &= betaReached;
+            }
 
             Logger.WriteVerbose(
                 $"[Update] stable={FormatResult(stableResult)} beta={FormatResult(betaResult)} includeBeta={includeBeta} markerBeta={IsBetaChannel()}");

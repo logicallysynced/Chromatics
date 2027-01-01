@@ -1052,5 +1052,9 @@
   "BST: Blank Key": "BST : touche vide",
   "Tactical Points (0–100). Your own TP pool, spent on Beastmaster abilities.": "Points tactiques (0–100). Votre propre réserve de PT, dépensée pour les techniques de Maître des bêtes.",
   "Pet Tactical Points (0–100). The active pet's own pool, spent by its abilities rather than yours.": "Points tactiques du familier (0–100). La réserve propre du familier actif, dépensée par ses techniques plutôt que par les vôtres.",
-  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "Instinct naturel (0–3). Cumuls générés par le combo instinctif."
+  "Natural Instinct (0–3). Stacks built by the Instinctual combo.": "Instinct naturel (0–3). Cumuls générés par le combo instinctif.",
+  "Up to Date": "À jour",
+  "Chromatics is up to date.": "Chromatics est à jour.",
+  "Update Check Failed": "Échec de la vérification des mises à jour",
+  "Chromatics couldn't reach the update server. Check your internet connection and try again.": "Chromatics n’a pas pu joindre le serveur de mise à jour. Vérifiez votre connexion Internet et réessayez."
 }
