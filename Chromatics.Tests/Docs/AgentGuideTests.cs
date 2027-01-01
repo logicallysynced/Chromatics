@@ -8,7 +8,7 @@ namespace Chromatics.Tests.Docs;
 public class AgentGuideTests
 {
     private const int MaxLines = 80;
-    private static readonly string[] _projects = ["Chromatics", "Chromatics.Tests", "Chromatics.DecoratorHarnessUI"];
+    private static readonly string[] _projects = ["Chromatics", "Chromatics.Tests", "Chromatics.DecoratorHarnessUI", "Chromatics.RgbNet4"];
     private static readonly string[] _generatedFolders = ["bin", "obj"];
 
     public static TheoryData<string> CodeFolders()

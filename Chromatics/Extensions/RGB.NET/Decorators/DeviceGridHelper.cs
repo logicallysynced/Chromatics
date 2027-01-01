@@ -14,7 +14,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // Returns a row/col grid for the LEDs in the group. Tries three sources
         // in order: keyboard layout grid, device mapping overrides (X/Y from the
         // Mappings tab), and finally a synthetic default grid.
-        internal static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(ListLedGroup ledGroup)
+        internal static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
         {
             var kbGrid = KeyLocalization.GetActiveGrid(AppSettings.GetSettings().keyboardLayout);
             if (HasCoverage(ledGroup, kbGrid))
@@ -33,7 +33,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             return BuildDefaultGrid(ledGroup);
         }
 
-        private static bool HasCoverage(ListLedGroup ledGroup, Dictionary<LedId, int[]> grid)
+        private static bool HasCoverage(EffectLedGroup ledGroup, Dictionary<LedId, int[]> grid)
         {
             foreach (var led in ledGroup)
                 if (grid.ContainsKey(led.Id))
@@ -41,7 +41,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             return false;
         }
 
-        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol)? BuildFromMappingOverrides(ListLedGroup ledGroup)
+        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol)? BuildFromMappingOverrides(EffectLedGroup ledGroup)
         {
             var leds = ledGroup.ToArray();
             if (leds.Length == 0) return null;
@@ -66,7 +66,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             return NormalizeToGrid(matched);
         }
 
-        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) BuildDefaultGrid(ListLedGroup ledGroup)
+        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) BuildDefaultGrid(EffectLedGroup ledGroup)
         {
             var leds = ledGroup.ToArray();
             int count = leds.Length;

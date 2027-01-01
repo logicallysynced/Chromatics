@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds the app's effects against RGB.NET 4.0 until the app itself moves.
+       Then these files go into Chromatics and Chromatics.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="RGB.NET.Core" Version="[4.0.0-prerelease.6]" />
+    <PackageReference Include="RGB.NET.Rendering" Version="[4.0.0-prerelease.6]" />
+    <PackageReference Include="RGB.NET.Layout" Version="[4.0.0-prerelease.6]" />
+    <PackageReference Include="RGB.NET.Devices.Debug" Version="[4.0.0-prerelease.6]" />
+    <PackageReference Include="NAudio" Version="3.4.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="RGB.NET.Rendering" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Chromatics\Extensions\RGB.NET\Decorators\*.cs" LinkBase="Shared\Decorators" />
+    <!-- Ported by hand in Compat, because brushes and gradients work differently. -->
+    <Compile Remove="..\Chromatics\Extensions\RGB.NET\Decorators\MoveBPM*.cs" />
+    <Compile Remove="..\Chromatics\Extensions\RGB.NET\Decorators\ShotFlashDecorator.cs" />
+    <Compile Remove="..\Chromatics\Extensions\RGB.NET\Decorators\RippleBrushDecorator.cs" />
+    <Compile Include="..\Chromatics\Localization\KeyLocalization.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics\Models\KeyboardKeyModel.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics\Enums\DeviceLocalizationTypes.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics\Helpers\DeviceHelper.cs" LinkBase="Shared" />
+    <Compile Include="..\Chromatics.Tests\Effects\EffectRecorder.cs" LinkBase="Shared\Effects" />
+    <Compile Include="..\Chromatics.Tests\Effects\EffectGoldenTests.cs" LinkBase="Shared\Effects" />
+  </ItemGroup>
+
+</Project>

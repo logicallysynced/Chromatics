@@ -12,9 +12,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // A colour packet orbiting the keyboard perimeter. On each beat the
     // packet's colour advances; between beats it smoothly moves around
     // the edge. Creates a "light chaser" / marquee effect synced to BPM.
-    public class BPMChaseDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMChaseDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly int bpm;
         private readonly double tailLength;
         private readonly Color[] colors;
@@ -29,13 +29,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double _position;
         private int _colorIndex;
 
-        public BPMChaseDecorator(ListLedGroup _ledGroup, int bpm, double tailLength, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMChaseDecorator(EffectLedGroup _ledGroup, int bpm, double tailLength, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.tailLength = Math.Max(1, tailLength);
-            this.colors = colors.Length > 0 ? colors : [new Color(255, 0, 100)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(255, 0, 100)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             _beatInterval = 60.0 / this.bpm;
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -80,7 +80,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -91,11 +91,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     {
                         float intensity = (float)(1.0 - dist / tailLength);
                         intensity *= intensity;
-                        led.Color = LerpColor(baseColor, currentColor, intensity);
+                        led.Paint(LerpColor(baseColor, currentColor, intensity));
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
@@ -129,7 +129,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

@@ -3,7 +3,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,9 +13,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class StarfieldDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class StarfieldDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int numberOfLeds;
         private readonly double interval;
@@ -43,7 +42,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // critical section in one place.
         private readonly Lock _updateLock = new();
 
-        public StarfieldDecorator(ListLedGroup _ledGroup, int numberOfLeds, double interval, double fadeSpeed, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public StarfieldDecorator(EffectLedGroup _ledGroup, int numberOfLeds, double interval, double fadeSpeed, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             // Floor numberOfLeds to 1 when the ledgroup has any LEDs at all.
@@ -223,15 +222,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (fadingInLeds != null && fadingInLeds.ContainsKey(led))
                     {
-                        led.Color = fadingInLeds[led];
+                        led.Paint(fadingInLeds[led]);
                     }
                     else if (fadingOutLeds != null && fadingOutLeds.ContainsKey(led))
                     {
-                        led.Color = fadingOutLeds[led];
+                        led.Paint(fadingOutLeds[led]);
                     } 
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
 
                 }
@@ -271,7 +270,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
 
         private void WaitForInterval(double deltaTime)

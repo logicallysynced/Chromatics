@@ -11,9 +11,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // travelling across the device at once. BPM controls travel speed via
     // beatsPerCycle (1.0 = full sweep per beat). New beams spawn whenever
     // an active beam falls off the edge so the count stays constant.
-    public class BPMLaserEffect2 : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMLaserEffect2 : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly double width;
@@ -40,15 +40,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public double Width;
         }
 
-        public BPMLaserEffect2(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, double width, int simultaneousBeams, Color[] colors, RGBSurface surface, LaserEffect.LaserDirection direction = LaserEffect.LaserDirection.RandomAll, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMLaserEffect2(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, double width, int simultaneousBeams, Color[] colors, RGBSurface surface, LaserEffect.LaserDirection direction = LaserEffect.LaserDirection.RandomAll, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.25, beatsPerCycle);
             this.width = Math.Max(0.3, width);
             this.simultaneousBeams = Math.Max(1, simultaneousBeams);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             _direction = direction;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -126,7 +126,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -153,9 +153,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = bestIntensity > 0.01f
+                    led.Paint(bestIntensity > 0.01f
                         ? LerpColor(baseColor, bestColor, bestIntensity)
-                        : baseColor;
+                        : baseColor);
                 }
             }
             catch (Exception ex)
@@ -166,7 +166,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

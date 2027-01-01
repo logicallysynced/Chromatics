@@ -12,9 +12,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // toward LEDs that haven't been picked recently (spread). Optional
     // fadeBetween (seconds) cross-fades from the previous selection to the
     // new one — set 0 for an instant snap.
-    public class BPMChaseRandom : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMChaseRandom : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly double fadeBetween;
@@ -33,14 +33,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // spread weighting next pick.
         private readonly Dictionary<Led, int> _staleness = new();
 
-        public BPMChaseRandom(ListLedGroup _ledGroup, int bpm, double fadeBetween, int groupSize, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMChaseRandom(EffectLedGroup _ledGroup, int bpm, double fadeBetween, int groupSize, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.fadeBetween = Math.Max(0.0, fadeBetween);
             this.groupSize = Math.Clamp(groupSize, 1, 8);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             _beatInterval = 60.0 / this.bpm;
         }
 
@@ -139,7 +139,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         target = baseColor;
                     }
 
-                    led.Color = target;
+                    led.Paint(target);
                 }
             }
             catch (Exception ex)
@@ -150,7 +150,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

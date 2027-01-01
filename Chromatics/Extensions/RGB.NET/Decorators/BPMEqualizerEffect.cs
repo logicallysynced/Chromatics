@@ -13,9 +13,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // looks like an EQ display with bars dancing in time with the music.
     // Lower rows are coloured with the first slot, higher rows with the
     // later slots, producing the classic green→yellow→red EQ gradient.
-    public class BPMEqualizerEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMEqualizerEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly double decay; // seconds for a bar to fall full height
@@ -28,13 +28,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double _beatTimer;
         private double[] _barHeight = [];
 
-        public BPMEqualizerEffect(ListLedGroup _ledGroup, int bpm, double decay, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMEqualizerEffect(EffectLedGroup _ledGroup, int bpm, double decay, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.decay = Math.Max(0.05, decay);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 255, 0), new Color(255, 200, 0), new Color(255, 0, 0)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 255, 0), Rgb.Of(255, 200, 0), Rgb.Of(255, 0, 0)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
             _beatInterval = 60.0 / this.bpm;
@@ -84,7 +84,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -92,7 +92,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     int col = pos[1];
                     if (col < 0 || col >= _barHeight.Length)
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -105,24 +105,24 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         float lerp;
                         if (colors.Length == 1)
                         {
-                            led.Color = colors[0];
+                            led.Paint(colors[0]);
                             continue;
                         }
                         double scaled = rowFrac * (colors.Length - 1);
                         int idx = (int)scaled;
                         if (idx >= colors.Length - 1)
                         {
-                            led.Color = colors[^1];
+                            led.Paint(colors[^1]);
                             continue;
                         }
                         col1 = colors[idx];
                         col2 = colors[idx + 1];
                         lerp = (float)(scaled - idx);
-                        led.Color = LerpColor(col1, col2, lerp);
+                        led.Paint(LerpColor(col1, col2, lerp));
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
@@ -134,7 +134,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

@@ -3,7 +3,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -12,9 +11,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class PulseDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class PulseDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly RGBDeviceType deviceType;
         private readonly int interval;
         private readonly int stepspeed;
@@ -32,7 +31,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double updateCounter = 0;
         private int globalStep;
 
-        public PulseDecorator(ListLedGroup _ledGroup, int interval, int stepspeed, double fadeSpeed, Color highlightColor, RGBSurface surface, RGBDeviceType deviceType, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
+        public PulseDecorator(EffectLedGroup _ledGroup, int interval, int stepspeed, double fadeSpeed, Color highlightColor, RGBSurface surface, RGBDeviceType deviceType, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.deviceType = deviceType;
@@ -362,7 +361,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         {
                             foreach (var led in ledGroup)
                             {
-                                led.Color = savedColors[led];
+                                led.Paint(savedColors[led]);
                             } 
 
                             currentBrightness.Clear();
@@ -381,7 +380,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
             foreach (var led in currentColors)
             {
-                led.Key.Color = led.Value;
+                led.Key.Paint(led.Value);
                 //Surface.Update(true);
             }
 
@@ -404,7 +403,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
 
         private void WaitForInterval(double deltaTime)

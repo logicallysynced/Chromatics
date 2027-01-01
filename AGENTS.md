@@ -14,6 +14,7 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 | Translations and keyboard layouts | [Chromatics/Localization](Chromatics/Localization/AGENTS.md) |
 | Windows, dialogs and view models | [Chromatics/Views](Chromatics/Views/AGENTS.md) |
 | Tests | [Chromatics.Tests](Chromatics.Tests/AGENTS.md) |
+| Effects on RGB.NET 4.0 (temporary) | [Chromatics.RgbNet4](Chromatics.RgbNet4/AGENTS.md) |
 | Decorator test app | [Chromatics.DecoratorHarnessUI](Chromatics.DecoratorHarnessUI/AGENTS.md) |
 
 ## Build and test
@@ -56,7 +57,7 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 
 ## RGB.NET v4 migration
 
-Chromatics 4.5 moves from RGB.NET 3.2 to 4.0. Until that lands, the code and these guides describe 3.2. Three things must survive the move:
+Chromatics 4.5 moves from RGB.NET 3.2 to 4.0. Until that lands, the code and these guides describe 3.2, and `Chromatics.RgbNet4` checks the effects on 4.0. Three things must survive the move:
 
 - Users keep their devices, layers, palettes and settings without setting anything up again.
 - Every decorator looks and behaves the same.

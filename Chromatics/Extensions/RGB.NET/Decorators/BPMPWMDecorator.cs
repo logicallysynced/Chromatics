@@ -8,9 +8,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMPWMDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMPWMDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly double waveFrequency;
         private readonly Color[] colors;
@@ -27,7 +27,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private int bpm;
         private double fadeTime;
 
-        public BPMPWMDecorator(ListLedGroup _ledGroup, int bpm, double waveFrequency, Color[] colors, double fadeTime, int groupSize, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public BPMPWMDecorator(EffectLedGroup _ledGroup, int bpm, double waveFrequency, Color[] colors, double fadeTime, int groupSize, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.bpm = bpm;
@@ -126,7 +126,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     float transitionProgress = fadeTime > 0 ? (float)Math.Min(timeSinceTransitionStart / fadeTime, 1.0) : 1.0f;
 
                     var color = fadeTime == 0 ? targetColors[led] : Lerp(currentColors[led], targetColors[led], transitionProgress);
-                    led.Color = color;
+                    led.Paint(color);
 
                     // Update the current color if the transition is complete
                     if (transitionProgress >= 1.0)
@@ -147,7 +147,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
+            return Rgb.Of((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
         }
     }
 }

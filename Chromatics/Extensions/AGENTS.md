@@ -7,6 +7,7 @@ Helpers that extend framework and library types, the screen sampler, and the RGB
 
 Child guides:
 
+- [RGB.NET add-ons](RGB.NET/AGENTS.md)
 - [Decorators](RGB.NET/Decorators/AGENTS.md)
 - [Device providers](RGB.NET/Devices/AGENTS.md)
 - [Gradients](RGB.NET/Gradients/AGENTS.md)

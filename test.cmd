@@ -12,5 +12,7 @@ if "%CONFIG%"=="" set CONFIG=Release
 pushd "%~dp0"
 dotnet test --project Chromatics.Tests\Chromatics.Tests.csproj --configuration %CONFIG%
 set EXITCODE=%ERRORLEVEL%
+dotnet test --project Chromatics.RgbNet4\Chromatics.RgbNet4.csproj --configuration %CONFIG%
+if errorlevel 1 set EXITCODE=1
 popd
 exit /b %EXITCODE%

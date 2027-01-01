@@ -8,9 +8,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class ArenaLightShowDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class ArenaLightShowDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly double interval;
         private readonly double waveSpeed;
@@ -22,7 +22,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private Dictionary<Led, Color> currentColors;
         private double Timing;
 
-        public ArenaLightShowDecorator(ListLedGroup _ledGroup, double interval, double waveSpeed, double waveFrequency, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public ArenaLightShowDecorator(EffectLedGroup _ledGroup, double interval, double waveSpeed, double waveFrequency, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.interval = interval;
@@ -82,13 +82,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                     var color = Lerp(currentColor, nextColor, (float)intensity);
 
-                    var newCol = new Color(
+                    var newCol = Rgb.Of(
                         (int)(color.R * 255 * intensity + baseColor.R * 255 * (1 - intensity)),
                         (int)(color.G * 255 * intensity + baseColor.G * 255 * (1 - intensity)),
                         (int)(color.B * 255 * intensity + baseColor.B * 255 * (1 - intensity))
                     );
 
-                    led.Color = newCol;
+                    led.Paint(newCol);
                 }
             }
             catch (Exception ex)
@@ -103,7 +103,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
     }
 }

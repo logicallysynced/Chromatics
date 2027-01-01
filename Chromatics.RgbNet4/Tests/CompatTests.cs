@@ -1,0 +1,97 @@
+using Chromatics.Extensions.RGB.NET;
+using Chromatics.Tests.Effects;
+using RGB.NET.Core;
+
+namespace Chromatics.Tests.Extensions;
+
+public class CompatTests
+{
+    private readonly RGBSurface _surface;
+    private readonly Led _led;
+
+    public CompatTests()
+    {
+        (_surface, var leds) = TestBoard.Create(RGBDeviceType.Keyboard, [(LedId.Keyboard_A, 0, 0)]);
+        _led = leds[0];
+    }
+
+    [Fact]
+    public void Decorator_StepsOncePerFrameUntilItIsRemoved()
+    {
+        var group = new EffectLedGroup(_surface, [_led]);
+        var counter = new Counter(_surface);
+        group.AddDecorator(counter);
+        group.AddDecorator(counter);
+
+        _surface.Update();
+        _surface.Update();
+        Assert.Equal(2, counter.Steps);
+
+        group.RemoveAllDecorators();
+        _surface.Update();
+        Assert.Equal(2, counter.Steps);
+        Assert.Empty(group.Decorators);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void DisabledDecorator_StepsOnlyWhenAskedTo(bool updateIfDisabled, int expected)
+    {
+        var counter = new Counter(_surface, updateIfDisabled) { IsEnabled = false };
+        new EffectLedGroup(_surface, [_led]).AddDecorator(counter);
+
+        _surface.Update();
+
+        Assert.Equal(expected, counter.Steps);
+    }
+
+    [Fact]
+    public void Paint_BlendsOverTheColourAlreadyThere()
+    {
+        _led.Paint(Rgb.Of(255, 0, 0));
+        _led.Paint(Rgb.Of(0.5f, 0f, 0f, 1f));
+        _surface.Update();
+
+        Assert.Equal((128, 0, 128), (_led.Output.R8, _led.Output.G8, _led.Output.B8));
+    }
+
+    [Fact]
+    public void Rgb_ClampsLikeVersion3()
+    {
+        var color = Rgb.Of(300, -5, 128);
+
+        Assert.Equal((255, 0, 128), (color.R8, color.G8, color.B8));
+    }
+
+    [Fact]
+    public void SetLeds_ChangesWhatTheGroupPaints()
+    {
+        var group = new EffectLedGroup(_surface, []) { Brush = new SolidColorBrush(Rgb.Of(0, 200, 0)) };
+        Assert.Empty(group);
+
+        group.SetLeds([_led]);
+        _surface.Update();
+
+        Assert.Equal(200, _led.Output.G8);
+    }
+
+    // Raid effects rely on this: dynamic layers stay visible over them.
+    [Fact]
+    public void DirectPainting_SitsUnderEveryGroup()
+    {
+        _ = new EffectLedGroup(_surface, [_led]) { ZIndex = 10, Brush = new SolidColorBrush(Rgb.Of(0, 255, 0)) };
+        _surface.Updating += (_, _) => _led.Paint(Rgb.Of(255, 0, 0));
+
+        _surface.Update();
+
+        Assert.Equal((0, 255), (_led.Output.R8, _led.Output.G8));
+    }
+
+    private sealed class Counter(RGBSurface surface, bool updateIfDisabled = false)
+        : SurfaceDecorator(surface, updateIfDisabled), IGroupDecorator
+    {
+        public int Steps { get; private set; }
+        protected override void Update(double deltaTime) => Steps++;
+    }
+}

@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class StrobeDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class StrobeDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int interval;
         private readonly bool randomise;
@@ -28,7 +28,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double startDelay;
         private double updateCounter = 0;
 
-        public StrobeDecorator(ListLedGroup _ledGroup, int interval, double fadeSpeed, bool randomise, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
+        public StrobeDecorator(EffectLedGroup _ledGroup, int interval, double fadeSpeed, bool randomise, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.interval = interval;
@@ -200,15 +200,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (fadingInLeds.ContainsKey(led))
                     {
-                        led.Color = fadingInLeds[led];
+                        led.Paint(fadingInLeds[led]);
                     }
                     else if (fadingOutLeds.ContainsKey(led))
                     {
-                        led.Color = fadingOutLeds[led];
+                        led.Paint(fadingOutLeds[led]);
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
 
                 }
@@ -250,7 +250,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
 
         private void WaitForInterval(double deltaTime)

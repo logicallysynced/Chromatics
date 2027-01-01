@@ -11,9 +11,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // numpad and edge clusters, this resolves every LED through
     // DeviceGridHelper, so the ring crosses the full physical board
     // (numpad, nav cluster, media keys) and works on non-keyboards too.
-    public class OneShotPulseEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class OneShotPulseEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly double speed;
         private readonly double ringWidth;
         private readonly Color[] colors;
@@ -31,13 +31,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // lifetime.
         public bool IsFinished => _finished;
 
-        public OneShotPulseEffect(ListLedGroup _ledGroup, double speed, double ringWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public OneShotPulseEffect(EffectLedGroup _ledGroup, double speed, double ringWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.speed = Math.Max(0.1, speed);
             this.ringWidth = Math.Max(0.3, ringWidth);
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(255, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
             double centerR = _maxRow / 2.0;
@@ -79,7 +79,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (_finished || !_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -96,11 +96,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         // first slot, trailing edge the last.
                         double band = (dist - _radius + ringWidth) / (ringWidth * 2);
                         int ci = Math.Clamp((int)(band * colors.Length), 0, colors.Length - 1);
-                        led.Color = LerpColor(baseColor, colors[ci], Math.Min(intensity, 1f));
+                        led.Paint(LerpColor(baseColor, colors[ci], Math.Min(intensity, 1f)));
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
@@ -112,7 +112,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

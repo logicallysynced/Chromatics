@@ -9,9 +9,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMCircularPulseEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMCircularPulseEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly double beatsPerCycle;
@@ -36,15 +36,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color { get; set; }
         }
 
-        public BPMCircularPulseEffect(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, double pulseRadius, double fadeWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMCircularPulseEffect(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, double pulseRadius, double fadeWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.25, beatsPerCycle);
             this.pulseRadius = Math.Max(1, pulseRadius);
             this.fadeWidth = Math.Max(0.3, fadeWidth);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 200, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 200, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             _beatInterval = 60.0 / this.bpm;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -95,7 +95,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -123,9 +123,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = bestIntensity > 0.01f
+                    led.Paint(bestIntensity > 0.01f
                         ? LerpColor(baseColor, bestColor, Math.Min(bestIntensity, 1f))
-                        : baseColor;
+                        : baseColor);
                 }
             }
             catch (Exception ex)
@@ -136,7 +136,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

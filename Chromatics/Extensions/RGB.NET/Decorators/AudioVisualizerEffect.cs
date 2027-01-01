@@ -11,9 +11,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class AudioVisualizerEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class AudioVisualizerEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Color[] colors;
         private readonly Color baseColor;
         private readonly Dictionary<LedId, int[]> _grid;
@@ -43,11 +43,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public int EndColumn { get; set; }
         }
 
-        public AudioVisualizerEffect(ListLedGroup _ledGroup, Color[] colors, RGBSurface surface, Color baseColor = default(Color)) : base(surface, updateIfDisabled: false)
+        public AudioVisualizerEffect(EffectLedGroup _ledGroup, Color[] colors, RGBSurface surface, Color baseColor = default(Color)) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.colors = colors;
-            this.baseColor = baseColor == default(Color) ? new Color(0, 0, 0) : baseColor;
+            this.baseColor = baseColor == default(Color) ? Rgb.Of(0, 0, 0) : baseColor;
 
             int maxCol;
             (_grid, _maxRow, maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -155,16 +155,16 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         var peak = peaks.FirstOrDefault(p => col >= p.StartColumn && col <= p.EndColumn);
                         if (peak != null && peak.CurrentHeight > 0.1 && row >= (_maxRow - (int)Math.Round(peak.CurrentHeight)))
                         {
-                            led.Color = GetColorForRow(row, (int)Math.Round(peak.CurrentHeight));
+                            led.Paint(GetColorForRow(row, (int)Math.Round(peak.CurrentHeight)));
                         }
                         else
                         {
-                            led.Color = baseColor;
+                            led.Paint(baseColor);
                         }
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }

@@ -12,9 +12,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // spawn at the leading edge to keep the cascade dense. Each lit cell
     // also flickers its opacity over time so the cascade reads as alive
     // rather than a smooth gradient.
-    public class MatrixEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class MatrixEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly double fallSpeed;
         private readonly double flickerOpacity;
@@ -46,14 +46,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color;
         }
 
-        public MatrixEffect(ListLedGroup _ledGroup, double fallSpeed, double flickerOpacity, double flickerSpeed, Color[] colors, RGBSurface surface, MatrixDirection direction = MatrixDirection.Down, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public MatrixEffect(EffectLedGroup _ledGroup, double fallSpeed, double flickerOpacity, double flickerSpeed, Color[] colors, RGBSurface surface, MatrixDirection direction = MatrixDirection.Down, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.fallSpeed = Math.Max(0.5, fallSpeed);
             this.flickerOpacity = Math.Clamp(flickerOpacity, 0.0, 1.0);
             this.flickerSpeed = Math.Max(0.0, flickerSpeed);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 255, 100)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 255, 100)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             this.direction = direction;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -115,7 +115,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -161,11 +161,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                             bestIntensity *= flicker;
                         }
 
-                        led.Color = LerpColor(baseColor, bestColor, bestIntensity);
+                        led.Paint(LerpColor(baseColor, bestColor, bestIntensity));
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
@@ -177,7 +177,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

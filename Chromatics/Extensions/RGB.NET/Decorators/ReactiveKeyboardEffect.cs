@@ -6,9 +6,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class ReactiveKeyboardEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class ReactiveKeyboardEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly LedId startKey;
         private readonly double speed;
         private readonly double ringWidth;
@@ -32,15 +32,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // repeating mode.
         public bool IsFinished => _finished;
 
-        public ReactiveKeyboardEffect(ListLedGroup _ledGroup, LedId startKey, double speed, double ringWidth, Color[] colors, RGBSurface surface, Color baseColor = default, bool oneShot = false) : base(surface, updateIfDisabled: false)
+        public ReactiveKeyboardEffect(EffectLedGroup _ledGroup, LedId startKey, double speed, double ringWidth, Color[] colors, RGBSurface surface, Color baseColor = default, bool oneShot = false) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.startKey = startKey;
             this.speed = Math.Max(0.1, speed);
             this.ringWidth = Math.Max(0.3, ringWidth);
             this.oneShot = oneShot;
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(0, 200, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(0, 200, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
             _maxExtent = Math.Sqrt(_maxRow * _maxRow + _maxCol * _maxCol);
@@ -107,7 +107,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (_finished || !_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (_finished || !_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     double dr = pos[0] - _originR;
                     double dc = pos[1] - _originC;
@@ -120,11 +120,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         // The wave loses energy as it travels so the far
                         // corners flash dimmer than keys near the origin.
                         intensity *= (float)(1.0 - Math.Clamp(_radius / (_maxExtent + ringWidth), 0, 0.6));
-                        led.Color = LerpColor(baseColor, waveColor, Math.Min(intensity, 1f));
+                        led.Paint(LerpColor(baseColor, waveColor, Math.Min(intensity, 1f)));
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
@@ -136,7 +136,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

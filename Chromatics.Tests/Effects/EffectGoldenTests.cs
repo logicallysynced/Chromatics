@@ -12,14 +12,13 @@ public class EffectGoldenTests
     // Rounding differs by a step or two between processors and RGB.NET versions.
     private const int Tolerance = 2;
 
-    public static TheoryData<string> Names() => [.. EffectRecorder.Effects().Select(t => t.Name)];
+    public static TheoryData<string> Names() => [.. EffectRecorder.Names()];
 
     [Theory]
     [MemberData(nameof(Names))]
     public void LooksTheSameAsRecorded(string name)
     {
-        var effect = EffectRecorder.Effects().Single(t => t.Name == name);
-        var recorded = EffectRecorder.Record(effect);
+        var recorded = EffectRecorder.Record(name);
         byte[] actual = [.. recorded.SelectMany(r => r.Colours)];
 
         if (Environment.GetEnvironmentVariable("CHROMATICS_RECORD") is { Length: > 0 } target)
@@ -49,7 +48,7 @@ public class EffectGoldenTests
     [Fact]
     public void EveryRecordingBelongsToAnEffect() =>
         Assert.Equal(
-            EffectRecorder.Effects().Select(t => t.Name).Order(),
+            EffectRecorder.Names().Order(),
             Directory.GetFiles(Folder(), "*.gz").Select(Path.GetFileNameWithoutExtension).Order());
 
     private static byte[] Load(string name)

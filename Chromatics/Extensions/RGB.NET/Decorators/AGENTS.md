@@ -59,18 +59,19 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 
 - Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. [Recordings](../../../../Chromatics.Tests/Effects/AGENTS.md) check this.
 - Get random numbers from `EffectRandom.Create()`, never `new Random()` or the clock. Recordings depend on it.
+- Group effects use `EffectLedGroup`, `SurfaceDecorator`, `IGroupDecorator`, `Rgb.Of` and `led.Paint`, so they also build on [RGB.NET 4.0](../../../../Chromatics.RgbNet4/AGENTS.md).
 - Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It tries the keyboard layout, then Mappings tab positions, then a made-up rectangle.
 - Paint LEDs missing from the grid with the base colour. Check a strip and a single LED.
 - Animate from elapsed time, never a frame count. The update rate changes when idle.
 - `beatsPerCycle` is beats per cycle: 1.0 is one per beat, lower is faster, fractions are valid. Each effect sets its own minimum.
-- Every `ILedGroupDecorator` detaches its group in `OnAttached` and writes `led.Color` itself. `OnDetached` does not attach it again.
+- Every `IGroupDecorator` detaches its group in `OnAttached` and calls `led.Paint` itself. `OnDetached` does not attach it again.
 - Those writes happen before brushes render, so an opaque group attached to the same LEDs paints over them. To composite, write an `IBrushDecorator`.
 - Release in `OnDetached` whatever the constructor or `OnAttached` acquired. An unattached `AudioVisualizerEffect` keeps capturing.
 - Create a new instance instead of reattaching one. Some null or clear their state on detach.
 - Owners remove a decorator once its `IsFinished` is true. Others, such as `ShotFlashDecorator`, call `Detach()` themselves.
 - Gradient decorators attach to the gradient, so remove them from the gradient. They use the `RGB.NET.Presets.Decorators` namespace.
 - Audio arrives on a capture thread. Guard shared state, as `_peakLock` does.
-- `Color` channels read as 0 to 1. Byte and int constructors take 0 to 255.
+- `Color` channels read as 0 to 1. `Rgb.Of` takes whole numbers from 0 to 255, or four fractions with alpha first.
 
 ## Adding one
 

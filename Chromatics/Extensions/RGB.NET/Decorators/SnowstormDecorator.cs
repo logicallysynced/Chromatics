@@ -6,9 +6,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class SnowstormDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class SnowstormDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly Random random = EffectRandom.Create();
         private readonly int flakeCount;
         private readonly double speed;
@@ -43,13 +43,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color { get; set; }
         }
 
-        public SnowstormDecorator(ListLedGroup _ledGroup, int flakeCount, double speed, Color[] colors, RGBSurface surface, SnowDirection direction, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public SnowstormDecorator(EffectLedGroup _ledGroup, int flakeCount, double speed, Color[] colors, RGBSurface surface, SnowDirection direction, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.flakeCount = Math.Max(1, flakeCount);
             this.speed = Math.Max(0.1, speed);
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(255, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             this.direction = direction;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -101,7 +101,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     float best = 0;
                     Color bestColor = baseColor;
@@ -119,7 +119,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor;
+                    led.Paint(best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor);
                 }
             }
             catch (Exception ex)
@@ -183,7 +183,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));
