@@ -1,7 +1,7 @@
 using RGB.NET.Core;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Windows.Devices.Lights;
-using WinColor = Windows.UI.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
@@ -10,37 +10,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
     {
         public override string DevicePath => def.DeviceId;
 
-        public override void BeginShutdown()
-        {
-            base.BeginShutdown();
-
-            // Paint every lamp to black before tearing down so the device
-            // doesn't keep showing whatever colors we wrote on the last
-            // frame. We tried LampArray.IsEnabled = false in 4.2.24 — most
-            // hardware ignored it (the device just held the last frame
-            // anyway) and on some devices the false state stuck on the
-            // COM proxy across LampArray.FromIdAsync calls, breaking
-            // re-enable in the same session. Writing an explicit black
-            // frame is the most reliable way to leave the device in a
-            // visibly-released state.
-            try
-            {
-                var la = def.LampArray;
-                if (la != null && la.LampCount > 0)
-                {
-                    int count = la.LampCount;
-                    var black = new WinColor[count];
-                    var indices = new int[count];
-                    for (int i = 0; i < count; i++)
-                    {
-                        black[i] = WinColor.FromArgb(255, 0, 0, 0);
-                        indices[i] = i;
-                    }
-                    la.SetColorsForIndices(black, indices);
-                }
-            }
-            catch { /* best-effort release */ }
-        }
+        // Windows cannot say what the lamps showed before. Most devices keep the last
+        // frame, and setting LampArray.IsEnabled to false broke turning them on again
+        // in the same session.
+        public override Task RestoreAsync() => updateQueue.TurnDarkAsync();
 
         // Layout pulls per-lamp metadata from the WinRT LampArray:
         //
@@ -61,11 +34,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         // every shipping LampArray device family.
         protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            var lampArray = def.LampArray;
-            if (lampArray == null) return;
-
-            int lampCount = lampArray.LampCount;
-            if (lampCount <= 0) return;
+            var lamps = def.Lamps;
+            int lampCount = lamps.Count;
 
             // Bounding box is in millimetres. RGB.NET uses arbitrary
             // units, but ratios are what matter for decorators — so
@@ -80,7 +50,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             // GetIndicesForKey returns the lamp indices the OS associates
             // with that virtual key; for the standard ANSI 104 we walk
             // each LedId.Keyboard_* and look it up.
-            bool isKeyboard = lampArray.LampArrayKind == LampArrayKind.Keyboard;
+            bool isKeyboard = lamps.Kind == LampArrayKind.Keyboard;
             var assigned = new HashSet<int>();
             var ledIndexByLedId = new Dictionary<LedId, int>();
 
@@ -88,16 +58,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             {
                 foreach (var (ledId, vk) in DynamicLightingKeyMap.LedIdToVirtualKey)
                 {
-                    int[] indices;
-                    try { indices = lampArray.GetIndicesForKey(vk); }
-                    catch { indices = System.Array.Empty<int>(); }
-
-                    if (indices == null || indices.Length == 0) continue;
+                    int[] indices = lamps.FindKey(vk);
+                    if (indices.Length == 0) continue;
                     int lampIndex = indices[0];
                     if (lampIndex < 0 || lampIndex >= lampCount) continue;
                     if (assigned.Contains(lampIndex)) continue;
 
-                    AddLedFromLampInfo(leds, lampArray, lampIndex, ledId, MmToUnits);
+                    AddLed(leds, lamps, lampIndex, ledId, MmToUnits);
                     ledIndexByLedId[ledId] = lampIndex;
                     assigned.Add(lampIndex);
                 }
@@ -113,7 +80,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             {
                 if (assigned.Contains(i)) continue;
                 var ledId = (LedId)((int)LedId.Custom1 + customCounter);
-                AddLedFromLampInfo(leds, lampArray, i, ledId, MmToUnits);
+                AddLed(leds, lamps, i, ledId, MmToUnits);
                 ledIndexByLedId[ledId] = i;
                 customCounter++;
             }
@@ -121,12 +88,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             updateQueue.SetLedIndexMap(ledIndexByLedId);
         }
 
-        private void AddLedFromLampInfo(LedCollection.Builder leds, LampArray lampArray, int lampIndex, LedId ledId, float mmToUnits)
+        private void AddLed(LedCollection.Builder leds, ILamps lamps, int lampIndex, LedId ledId, float mmToUnits)
         {
-            LampInfo info;
-            try { info = lampArray.GetLampInfo(lampIndex); }
-            catch { info = null; }
-
             // Lamp positions are Vector3 in millimetres relative to the
             // device bounding box origin. We project to 2D by dropping Z
             // (depth) since RGB.NET decorators operate in 2D space; for
@@ -134,15 +97,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             // dropping Z loses no information.
             Point location;
             Size size = new Size(20, 20);
-            if (info != null)
+            if (lamps.PositionOf(lampIndex) is { } position)
             {
-                location = new Point(info.Position.X * mmToUnits, info.Position.Y * mmToUnits);
+                location = new Point(position.X * mmToUnits, position.Y * mmToUnits);
             }
             else
             {
                 // Fallback: arrange in a wider-than-tall grid like the
                 // synthetic layouts in DeviceGridHelper.
-                int cols = System.Math.Max(1, (int)System.Math.Ceiling(System.Math.Sqrt(lampArray.LampCount * 4.0 / 3.0)));
+                int cols = System.Math.Max(1, (int)System.Math.Ceiling(System.Math.Sqrt(lamps.Count * 4.0 / 3.0)));
                 int row = lampIndex / cols;
                 int col = lampIndex % cols;
                 location = new Point(col * 30f, row * 30f);

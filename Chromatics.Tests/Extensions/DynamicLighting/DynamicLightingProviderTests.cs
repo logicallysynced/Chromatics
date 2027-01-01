@@ -1,0 +1,202 @@
+using System.Runtime.InteropServices;
+using Chromatics.Extensions.RGB.NET;
+using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
+using RGB.NET.Core;
+using Windows.Devices.Lights;
+using Windows.System;
+
+namespace Chromatics.Tests.Extensions.DynamicLighting;
+
+[Collection("MappingLayers")]
+public class DynamicLightingProviderTests : ProviderTest
+{
+    private const int Hp = 0x03F0;
+    private const int Razer = 0x1532;
+
+    private readonly FakeWindowsLamps _windows = new();
+    private readonly FakeLamps _mouse = new("mouse", "Omen Mouse", Hp, 4);
+    private readonly HashSet<int> _owned = [];
+
+    private async Task<DynamicLightingRGBDeviceProvider> StartAsync(params FakeLamps[] devices)
+    {
+        _windows.Plug(devices);
+        var provider = new DynamicLightingRGBDeviceProvider(_windows, vendor => _owned.Contains(vendor) ? "Razer" : null);
+        await StartAsync((IRGBDeviceProvider)provider);
+        return provider;
+    }
+
+    private async Task PaintMouseAsync(byte r, byte g, byte b)
+    {
+        Paint(Rgb.Of(r, g, b));
+        await Wait.UntilAsync(() => _mouse.Shows(r, g, b));
+    }
+
+    [Theory]
+    [InlineData(200, 10, 20)]
+    [InlineData(0, 0, 0)]
+    public async Task IsPaintedAndGoesDarkWhenChromaticsCloses(byte r, byte g, byte b)
+    {
+        var provider = await StartAsync(_mouse);
+        await PaintMouseAsync(r, g, b);
+
+        await provider.StopAsync(Cancel);
+
+        Assert.True(_mouse.Shows(0, 0, 0));
+        Assert.False(_windows.IsWatching);
+    }
+
+    // Layers are saved under these ids.
+    [Fact]
+    public async Task Keyboard_LampsGetTheirKeyAndTheRestANumber()
+    {
+        var keyboard = new FakeLamps("keyboard", "Board", Hp, 5, LampArrayKind.Keyboard)
+        {
+            Keys = { [VirtualKey.A] = [3], [VirtualKey.Space] = [1, 2], [VirtualKey.B] = [3], [VirtualKey.C] = [99] },
+        };
+        await StartAsync(keyboard);
+
+        var leds = Devices[0].Leds.ToDictionary(led => (LedId)led.Id);
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_Space, LedId.Custom1, LedId.Custom2, LedId.Custom3], leds.Keys.Order());
+
+        Paint(led => led == leds[LedId.Keyboard_A] ? Rgb.Of(1, 1, 1) : led == leds[LedId.Keyboard_Space] ? Rgb.Of(2, 2, 2) : Rgb.Of(3, 3, 3));
+        await Wait.UntilAsync(() => keyboard.Shown.Select(c => (int)c.R).SequenceEqual([3, 2, 3, 1, 3]));
+    }
+
+    // The call always takes as many entries as there are lamps.
+    [Fact]
+    public async Task OnlyLampsThatChanged_AreSent()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+
+        var last = Devices[0].Leds.Last();
+        Paint(led => led == last ? Rgb.Of(0, 200, 0) : Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => _mouse.Shown[3].G == 200);
+
+        Assert.Equal([3], _mouse.LastFrame);
+        Assert.All(_mouse.Shown[..3], lamp => Assert.Equal((200, 0), (lamp.R, lamp.G)));
+    }
+
+    [Fact]
+    public async Task LightsThatAnotherAppHad_ArePaintedOnceTheyAreBack()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+
+        _mouse.IsEnabled = false;
+        _mouse.ShowWindowsEffect();
+        Paint(Rgb.Of(0, 200, 0));
+        await Task.Delay(150, Cancel);
+        _mouse.IsEnabled = true;
+
+        // Nothing changes any more, so only the heartbeat can notice.
+        await Wait.UntilAsync(() => _mouse.Shows(0, 200, 0));
+    }
+
+    [Fact]
+    public async Task AnotherAppInTheMiddleOfAFrame_IsNotAnError()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+
+        lock (_mouse.Errors) _mouse.Errors.Enqueue(new COMException("taken"));
+        await PaintMouseAsync(0, 200, 0);
+        Assert.Equal(1, _mouse.Opens);
+        Assert.Equal(DeviceConnectionState.Connected, Devices[0].ConnectionState);
+    }
+
+    [Fact]
+    public async Task FrameThatFails_IsSentAgain()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+
+        lock (_mouse.Errors) _mouse.Errors.Enqueue(new InvalidOperationException("busy"));
+        await PaintMouseAsync(0, 200, 0);
+    }
+
+    [Fact]
+    public async Task TurnedOffInMappings_GoesDarkUntilItIsTurnedOn()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+        var device = (DynamicLightingDevice)Devices[0];
+
+        await TurnOffAsync(device);
+        Paint(Rgb.Of(0, 200, 0));
+        await Task.Delay(150, Cancel);
+        Assert.True(_mouse.Shows(0, 0, 0));
+
+        // The colours from before, which the lamps no longer show.
+        Paint(Rgb.Of(200, 0, 0));
+        await TurnOnAsync(device);
+        await Wait.UntilAsync(() => _mouse.Shows(200, 0, 0));
+
+        // The restore runs in the background, so a quick second click can overtake it.
+        await device.RestoreAsync();
+        Assert.True(_mouse.Shows(200, 0, 0));
+    }
+
+    [Fact]
+    public async Task TurnedOffInMappings_IsLeftAloneFromTheStart()
+    {
+        TurnOffInMappings("HP Omen Mouse (Dynamic Lighting)");
+        await StartAsync(_mouse);
+        Assert.Equal("HP Omen Mouse (Dynamic Lighting)", Devices[0].DeviceInfo.DeviceName);
+        Paint(Rgb.Of(200, 0, 0));
+        await Task.Delay(150, Cancel);
+        Assert.Equal(0, _mouse.Frames);
+    }
+
+    [Fact]
+    public async Task ClosingWhileAnotherAppHasTheLights_LeavesThemAlone()
+    {
+        var provider = await StartAsync(_mouse);
+        _mouse.IsEnabled = false;
+        lock (_mouse.Errors) _mouse.Errors.Enqueue(new InvalidOperationException("not ours"));
+
+        await provider.StopAsync(Cancel);
+
+        Assert.Single(_mouse.Errors);
+    }
+
+    [Fact]
+    public async Task Replugged_ComesBackPaintedUnderTheSameId()
+    {
+        await StartAsync(_mouse);
+        await PaintMouseAsync(200, 0, 0);
+        var id = Devices[0].Id;
+
+        _windows.Unplug(_mouse);
+        await Wait.UntilAsync(() => Devices.All(d => d.ConnectionState == DeviceConnectionState.Disconnected));
+        var again = new FakeLamps("another port", "Omen Mouse", Hp, 4);
+        _windows.Plug(again);
+
+        await Wait.UntilAsync(() => Devices is [{ ConnectionState: DeviceConnectionState.Connected }]);
+        Assert.Equal(id, Devices[0].Id);
+        Paint(Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => again.Shows(200, 0, 0));
+    }
+
+    // Two providers that write to one device make it flicker.
+    [Fact]
+    public async Task DeviceOfAnEnabledVendorProvider_IsLeftToItUntilItIsTurnedOff()
+    {
+        var keyboard = new FakeLamps("razer", "Huntsman", Razer, 2);
+        _owned.Add(Razer);
+        await StartAsync(keyboard, _mouse);
+        Assert.Single(Devices);
+
+        _windows.Plug();
+        await Task.Delay(150, Cancel);
+        Assert.Equal(1, keyboard.Opens);
+
+        _owned.Clear();
+        _windows.Plug();
+        await Wait.UntilAsync(() => Devices.Count == 2);
+
+        _owned.Add(Razer);
+        _windows.Plug();
+        await Wait.UntilAsync(() => Devices.Count(d => d.ConnectionState == DeviceConnectionState.Connected) == 1);
+    }
+}

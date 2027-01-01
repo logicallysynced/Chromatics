@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.32
+## 4.5.33
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -16,6 +16,8 @@ All notable changes to Chromatics are documented here.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
+- Dynamic Lighting devices now go dark when you turn them off in Chromatics, instead of keeping their last colours.
+- Dynamic Lighting now takes over or lets go of a device by itself when you turn a vendor provider such as Razer off or on.
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
 - Fixed every device being set up again each time you opened Chromatics from the tray.

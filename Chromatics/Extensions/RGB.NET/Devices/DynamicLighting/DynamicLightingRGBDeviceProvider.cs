@@ -2,101 +2,74 @@
 
 using Chromatics.Core;
 using Chromatics.Enums;
+using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Devices.Enumeration;
-using Windows.Devices.Lights;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
-    public class DynamicLightingRGBDeviceProvider() : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting")
+    /// <param name="windows">Where the devices come from. This PC if left out.</param>
+    /// <param name="findOwner">The name of the Chromatics provider that already paints devices of a USB vendor, or null.</param>
+    public class DynamicLightingRGBDeviceProvider(WindowsLamps? windows = null, Func<int, string?>? findOwner = null)
+        : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting", new RGBDeviceProviderOptions { Watch = { Debounce = (windows ??= new WindowsLamps()).SettleTime } })
     {
-        private readonly HashSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
+        private readonly WindowsLamps _windows = windows!;
+        private readonly Func<int, string?> _findOwner = findOwner ?? FindOwner;
         private readonly LostControlNotice _notice = new(TimeProvider.System);
-        private IReadOnlyList<DeviceInformation> _present = [];
-        private DeviceWatcher? _windowsWatcher;
-        private bool _hasReportedNone;
+
+        // So that searches do not have to open a device to know whose it is.
+        private readonly Dictionary<string, int> _vendorIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
+        private IReadOnlyList<(string Id, string Name)> _present = [];
 
         protected override void OnConnecting()
         {
-            _skipped.Clear();
-            _hasReportedNone = false;
-            try
-            {
-                _windowsWatcher = DeviceInformation.CreateWatcher(LampArray.GetDeviceSelector());
-                _windowsWatcher.Added += OnDeviceAdded;
-                _windowsWatcher.Removed += OnDeviceRemoved;
-                _windowsWatcher.Start();
-            }
-            catch (Exception ex)
-            {
-                Core.Logger.WriteConsole(LoggerTypes.Error, $"[DynamicLighting] Windows does not report new devices: {ex.Message}");
-            }
+            _windows.Changed += DevicesMayHaveChanged;
+            _windows.StartWatching();
         }
 
         protected override void OnDisconnected()
         {
-            if (_windowsWatcher is not { } watcher) return;
-
-            _windowsWatcher = null;
-            watcher.Added -= OnDeviceAdded;
-            watcher.Removed -= OnDeviceRemoved;
-            try { watcher.Stop(); }
-            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[DynamicLighting] watcher stop failed: {ex.Message}"); }
+            _windows.StopWatching();
+            _windows.Changed -= DevicesMayHaveChanged;
         }
-
-        private void OnDeviceAdded(DeviceWatcher sender, DeviceInformation device) => DevicesMayHaveChanged();
-
-        private void OnDeviceRemoved(DeviceWatcher sender, DeviceInformationUpdate device) => DevicesMayHaveChanged();
 
         protected override async ValueTask<IReadOnlyCollection<string>?> ListPresentAsync(CancellationToken cancellationToken)
         {
-            _present = [.. await DeviceInformation.FindAllAsync(LampArray.GetDeviceSelector()).AsTask(cancellationToken).ConfigureAwait(false)];
-            var paths = _present.Select(d => d.Id).ToList();
+            _present = await _windows.ListAsync(cancellationToken).ConfigureAwait(false);
 
-            // One that left and came back gets another chance.
-            _skipped.IntersectWith(paths);
-            return paths;
+            // Two providers that write to one device make it flicker.
+            return [.. _present.Where(d => !_vendorIds.TryGetValue(d.Id, out var vendor) || _findOwner(vendor) == null).Select(d => d.Id)];
         }
 
         protected override async IAsyncEnumerable<DynamicLightingDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            foreach (var info in _present)
+            foreach (var (id, name) in _present)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_skipped.Contains(info.Id) || OpenDevices.Any(d => string.Equals(d.DevicePath, info.Id, StringComparison.OrdinalIgnoreCase))) continue;
+                if (OpenDevices.Any(d => string.Equals(d.DevicePath, id, StringComparison.OrdinalIgnoreCase))) continue;
+                if (_vendorIds.TryGetValue(id, out var vendor) && IsOwned(id, name, vendor)) continue;
 
-                if (await OpenAsync(info).ConfigureAwait(false) is { } device) yield return device;
-                else _skipped.Add(info.Id);
+                if (await OpenAsync(id, name).ConfigureAwait(false) is { } device) yield return device;
             }
 
-            if (OpenDevices.Count == 0 && !_hasReportedNone)
-                Core.Logger.WriteConsole(LoggerTypes.Devices,
-                    "[DynamicLighting] No Dynamic Lighting devices detected. Compatible hardware (Razer, Logitech G LIGHTSYNC, ASUS ROG, HyperX, MSI, SteelSeries, HP/Omen) shows up here when its firmware enables the Dynamic Lighting HID profile and Settings -> Personalization -> Dynamic Lighting is turned on in Windows.",
-                    forwardToSentry: false);
-            _hasReportedNone = true;
+            if (OpenDevices.Count == 0)
+                ReportMissing("No Dynamic Lighting devices detected. Compatible hardware (Razer, Logitech G LIGHTSYNC, ASUS ROG, HyperX, MSI, SteelSeries, HP/Omen) shows up here when its firmware enables the Dynamic Lighting HID profile and Settings -> Personalization -> Dynamic Lighting is turned on in Windows.");
         }
 
-        private async Task<DynamicLightingDevice?> OpenAsync(DeviceInformation info)
+        private async Task<DynamicLightingDevice?> OpenAsync(string path, string name)
         {
             try
             {
-                var lampArray = await LampArray.FromIdAsync(info.Id).AsTask().ConfigureAwait(false);
-                if (lampArray == null || lampArray.LampCount <= 0) return null;
+                if (await _windows.OpenAsync(path).ConfigureAwait(false) is not { Count: > 0 } lamps) return null;
 
-                // Two providers that write to one device make it flicker.
-                var settings = AppSettings.GetSettings();
-                if (!settings.dynamicLightingBypassConflictCheck && DynamicLightingVendorOverlap.TryGetEnabledVendorOwner(lampArray.HardwareVendorId, settings) is { } vendor)
-                {
-                    Core.Logger.WriteConsole(LoggerTypes.Devices,
-                        $"[DynamicLighting] Skipped '{info.Name}' (VID 0x{lampArray.HardwareVendorId:X4}); the {vendor} provider is enabled and owns this device. Settings -> Advanced controls this behaviour.",
-                        forwardToSentry: false);
-                    return null;
-                }
+                _vendorIds[path] = lamps.VendorId;
+                if (IsOwned(path, name, lamps.VendorId)) return null;
 
                 // Every Dynamic Lighting device on sale takes 30 frames a second.
                 // The heartbeat notices when Windows hands the lights back to us.
@@ -104,20 +77,41 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / 30.0);
                 loop.HeartbeatInterval = TimeSpan.FromSeconds(1);
 
-                var def = new DynamicLightingClientDefinition(info.Id, info.Name, lampArray);
-                var deviceInfo = new DynamicLightingDeviceInfo(def);
+                var def = new DynamicLightingClientDefinition(path, name, lamps);
+                var info = new DynamicLightingDeviceInfo(def);
 
                 // Not the Windows id, because that contains the USB port.
-                var id = MakeId($"{lampArray.HardwareVendorId:X4}-{lampArray.HardwareProductId:X4} {deviceInfo.DeviceName}");
-                var device = new DynamicLightingDevice(id, deviceInfo, new DynamicLightingUpdateQueue(loop, def, _notice), def);
+                var id = MakeId($"{lamps.VendorId:X4}-{lamps.ProductId:X4} {info.DeviceName}");
+                var device = new DynamicLightingDevice(id, info, new DynamicLightingUpdateQueue(loop, def, _notice), def);
                 PauseIfDisabled(device);
                 return device;
             }
             catch (Exception ex)
             {
-                Core.Logger.WriteConsole(LoggerTypes.Error, $"[DynamicLighting] Failed to set up '{info.Name}': {ex.Message}", forwardToSentry: false);
+                ReportFailure($"Failed to set up '{name}'", ex);
                 return null;
             }
+        }
+
+        private bool IsOwned(string path, string name, int vendorId)
+        {
+            if (_findOwner(vendorId) is not { } owner)
+            {
+                _skipped.Remove(path);
+                return false;
+            }
+
+            if (_skipped.Add(path))
+                Core.Logger.WriteConsole(LoggerTypes.Devices,
+                    $"[DynamicLighting] Skipped '{name}' (VID 0x{vendorId:X4}); the {owner} provider is enabled and owns this device. Settings -> Advanced controls this behaviour.",
+                    forwardToSentry: false);
+            return true;
+        }
+
+        private static string? FindOwner(int vendorId)
+        {
+            var settings = AppSettings.GetSettings();
+            return settings.dynamicLightingBypassConflictCheck ? null : DynamicLightingVendorOverlap.TryGetEnabledVendorOwner((uint)vendorId, settings);
         }
     }
 }

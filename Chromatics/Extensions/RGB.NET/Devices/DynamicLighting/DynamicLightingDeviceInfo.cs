@@ -10,14 +10,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             // Windows hands us bare model names through DeviceInformation.Name
             // ("G512" rather than "Logitech G512"), and two devices from the
             // same vendor can collide in the Mappings tab combo without the
-            // prefix. Re-prefix by looking up the OEM name from the LampArray
-            // HardwareVendorId and tag with "(Dynamic Lighting)" so the
+            // prefix. Re-prefix by looking up the OEM name from the vendor
+            // id of the lamps and tag with "(Dynamic Lighting)" so the
             // device is also distinguishable from the same physical board's
             // entry under its vendor SDK provider.
             string baseName = def.DisplayName ?? string.Empty;
-            string vendorPrefix = def.LampArray != null
-                ? DynamicLightingVendorOverlap.TryGetVendorDisplayName(def.LampArray.HardwareVendorId)
-                : null;
+            string vendorPrefix = DynamicLightingVendorOverlap.TryGetVendorDisplayName((uint)def.Lamps.VendorId);
 
             bool alreadyPrefixed = !string.IsNullOrEmpty(vendorPrefix)
                 && baseName.StartsWith(vendorPrefix, System.StringComparison.OrdinalIgnoreCase);
@@ -31,8 +29,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                 : $"{prefixed} (Dynamic Lighting)";
 
             Manufacturer = vendorPrefix ?? "Windows Dynamic Lighting";
-            Model = def.LampArray?.LampArrayKind.ToString() ?? "LampArray";
-            DeviceType = MapDeviceType(def.LampArray?.LampArrayKind ?? LampArrayKind.Undefined);
+            Model = def.Lamps.Kind.ToString();
+            DeviceType = MapDeviceType(def.Lamps.Kind);
         }
 
         public RGBDeviceType DeviceType { get; }
