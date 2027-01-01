@@ -65,19 +65,39 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             var devices = new List<IRGBDevice>();
             if (ClientDefinitions.Count == 0) return devices;
 
-            foreach (var def in ClientDefinitions)
+            var hidDevices = ListHidDevices();
+            var interfaces = hidDevices.ConvertAll(Describe);
+            var matches = AlienwareDeviceMatcher.Match(ClientDefinitions, interfaces);
+            var nameCounts = new Dictionary<string, int>();
+
+            for (int i = 0; i < ClientDefinitions.Count; i++)
             {
+                var def = ClientDefinitions[i];
                 try
                 {
-                    HidDevice hid = ResolveHidDevice(def);
-                    if (hid == null)
+                    string name = new AlienwareDeviceInfo(def).DeviceName;
+                    int earlierWithSameName = nameCounts.GetValueOrDefault(name);
+
+                    if (matches[i] < 0)
                     {
+                        // Older builds opened this interface and gave it an id, so
+                        // it still counts. Otherwise the real keyboard behind it
+                        // changes id and loses its layers.
+                        int other = interfaces.FindIndex(x => AlienwareDeviceMatcher.SamePath(def.DevicePath, x.Path));
+                        if (other >= 0)
+                        {
+                            if (CanOpen(hidDevices[other])) nameCounts[name] = earlierWithSameName + 1;
+                            Logger.WriteVerbose($"[Alienware] Skipped a saved {def.Product} entry that is not a lighting interface.");
+                            continue;
+                        }
+
                         Logger.WriteConsole(LoggerTypes.Devices,
                             $"[Alienware] {def.Product}: no AlienFX lighting interface found on this PC right now. Skipping it. Will retry on next enable.",
                             forwardToSentry: false);
                         continue;
                     }
 
+                    var hid = hidDevices[matches[i]];
                     if (!hid.TryOpen(out HidStream stream))
                     {
                         // Most common reason a TryOpen fails on AlienFX
@@ -104,7 +124,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
                     var trigger = (AlienwareUpdateTrigger)GetUpdateTrigger();
                     var queue = new AlienwareUpdateQueue(trigger, def, stream);
-                    var info = new AlienwareDeviceInfo(def);
+                    var info = new AlienwareDeviceInfo(def, earlierWithSameName);
                     var dev = new AlienwareDevice(info, queue, def);
 
                     Logger.WriteConsole(LoggerTypes.Devices,
@@ -113,6 +133,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
                     _openStreams[dev] = stream;
                     devices.Add(dev);
+                    nameCounts[name] = earlierWithSameName + 1;
                 }
                 catch (Exception ex)
                 {
@@ -159,32 +180,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             return null;
         }
 
-        // Find the HidDevice on the bus that matches a client definition.
-        // Match by VID+PID first; tie-break on DevicePath when the user has
-        // multiple of the same model (rare for AlienFX hardware but
-        // possible — e.g. two AW510Ks).
-        private static HidDevice ResolveHidDevice(AlienwareClientDefinition def)
+        private static List<HidDevice> ListHidDevices()
+        {
+            try { return DeviceList.Local.GetHidDevices().ToList(); }
+            catch { return []; }
+        }
+
+        private static AlienwareDeviceMatcher.HidInterface Describe(HidDevice hid)
         {
             try
             {
-                HidDevice fallback = null;
-                foreach (var hid in DeviceList.Local.GetHidDevices())
-                {
-                    int vid = 0; int pid = 0;
-                    try { vid = hid.VendorID; pid = hid.ProductID; } catch { continue; }
-                    if (vid != def.VendorId || pid != def.ProductId) continue;
-                    // Builds up to 4.5.1 saved ordinary keyboards as Alienware ones.
-                    if (!AlienwareDiscovery.IsLightingInterface(hid)) continue;
-
-                    if (!string.IsNullOrEmpty(def.DevicePath)
-                        && string.Equals(hid.DevicePath, def.DevicePath, StringComparison.OrdinalIgnoreCase))
-                        return hid;
-
-                    fallback ??= hid;
-                }
-                return fallback;
+                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(hid));
             }
-            catch { return null; }
+            catch { return default; }
+        }
+
+        private static bool CanOpen(HidDevice hid)
+        {
+            try
+            {
+                if (!hid.TryOpen(out HidStream stream)) return false;
+                stream.Dispose();
+                return true;
+            }
+            catch { return false; }
         }
 
         protected override void Dispose(bool disposing)

@@ -18,7 +18,6 @@ using Chromatics.Helpers;
 using Chromatics.Views;
 using Chromatics.Views.Dialogs;
 using Microsoft.VisualBasic.FileIO;
-using Microsoft.Win32;
 using RGB.NET.Devices.Asus;
 using RGB.NET.Devices.CoolerMaster;
 using RGB.NET.Devices.Corsair;
@@ -34,7 +33,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 
 namespace Chromatics.ViewModels
@@ -714,11 +712,15 @@ namespace Chromatics.ViewModels
                                 LightCount = c.LightCount,
                                 ReportLength = c.ReportLength,
                             });
+                        }
 
-                            Chromatics.Extensions.RGB.NET.Devices.Alienware.AlienwareRGBDeviceProvider.Instance.ClientDefinitions.Add(
-                                new Chromatics.Extensions.RGB.NET.Devices.Alienware.AlienwareClientDefinition(
-                                    c.Hid.VendorID, c.Hid.ProductID, c.Manufacturer, c.Product,
-                                    c.ApiVersion, c.LightCount, c.ReportLength, c.Hid.DevicePath));
+                        var present = HidSharp.DeviceList.Local.GetHidDevices().Select(h => h.DevicePath).ToList();
+                        adopted = AlienwareDeviceMatcher.Merge(cur.deviceAlienwareAdoptedDevices, adopted, present);
+                        foreach (var d in adopted)
+                        {
+                            Enum.TryParse<Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol.AlienwareApiVersion>(d.ApiVersion, out var api);
+                            AlienwareRGBDeviceProvider.Instance.ClientDefinitions.Add(new AlienwareClientDefinition(
+                                d.VendorId, d.ProductId, d.Manufacturer, d.Product, api, d.LightCount, d.ReportLength, d.DevicePath));
                         }
 
                         cur.deviceAlienwareAdoptedDevices = adopted;
