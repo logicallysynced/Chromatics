@@ -12,7 +12,7 @@ All notable changes to Chromatics are documented here.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB devices now stay enabled when their app isn't running.
-- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were brighter when the brightness slider was below 100%. They used to be dimmed twice.
+- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%. They used to be dimmed twice.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
