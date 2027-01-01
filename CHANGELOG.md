@@ -4,37 +4,37 @@ All notable changes to Chromatics are documented here.
 
 ## 4.5.28
 
-- Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
+- **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
+- **New:** Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
 - If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
 - The Mappings tab now shows which devices are not connected.
 - The Console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB devices now stay enabled when their app isn't running.
-- Fixed an issue for Smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were brighter when the brightness slider was below 100%. They used to be dimmed twice.
+- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were brighter when the brightness slider was below 100%. They used to be dimmed twice.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
 - Fixed every device being set up again each time you opened Chromatics from the tray.
-- Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf keys, your Windows user name or your PC name.
+- Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf device information, your Windows user name or your PC name.
 - Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - Fixed the Audio Visualizer layer staying dark.
-- Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony.
+- Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony unintentionally.
 - Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.
 - Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting.
 - Fixed a Yeelight light staying dark when you turned it back on, if it was off when Chromatics started.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
-- Added support for FFXIV patch 7.58.
-- Updated backend dependencies.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - The console and saved logs give more detail when a device or its app fails.
-- On the Mappings tab, Add Dynamic Layer is now called Add Layer, and the on/off checkbox of every layer sits in the same place.
-- **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings. It's off by default.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.
+- Added support for FFXIV patch 7.58.
+- Updated backend dependencies.
+- Minor interface layout changes.
 
 ## 4.4.5
 
