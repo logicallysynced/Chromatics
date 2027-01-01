@@ -14,7 +14,6 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 | Translations and keyboard layouts | [Chromatics/Localization](Chromatics/Localization/AGENTS.md) |
 | Windows, dialogs and view models | [Chromatics/Views](Chromatics/Views/AGENTS.md) |
 | Tests | [Chromatics.Tests](Chromatics.Tests/AGENTS.md) |
-| Effects on RGB.NET 4.0 (temporary) | [Chromatics.RgbNet4](Chromatics.RgbNet4/AGENTS.md) |
 | Decorator test app | [Chromatics.DecoratorHarnessUI](Chromatics.DecoratorHarnessUI/AGENTS.md) |
 
 ## Build and test
@@ -53,11 +52,12 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 - The app targets `net10.0-windows10.0.19041.0` and ships as x64 only.
 - `Chromatics.csproj` references the Windows Desktop framework explicitly because NAudio stopped bringing it in. `System.Drawing` comes from there. Do not add `UseWindowsForms` or the `System.Drawing.Common` package.
 - `app.manifest` stays `asInvoker`. Reading the game needs administrator rights, and `AdminElevationHelper` asks for them at startup.
-- `Build Dependencies/RGB.NET/` holds our own builds of RGB.NET and some vendor providers. `HintPath` references pull them in. `RGB.NET.Core` also keeps a package reference with its assets excluded, because other packages would bring the NuGet copy back.
+- RGB.NET packages are pinned to one exact version, because a prerelease can change anything. Update all of them together, here, in the tests and in the harness.
+- RGB.NET 4 is LGPL. Use the packages and never copy its source into Chromatics.
 
 ## RGB.NET v4 migration
 
-Chromatics 4.5 moves from RGB.NET 3.2 to 4.0. Until that lands, the code and these guides describe 3.2, and `Chromatics.RgbNet4` checks the effects on 4.0. Three things must survive the move:
+Chromatics 4.5 moved from RGB.NET 3.2 to 4.0. Until 4.5 is released, check every change against these:
 
 - Users keep their devices, layers, palettes and settings without setting anything up again.
 - Every decorator looks and behaves the same.

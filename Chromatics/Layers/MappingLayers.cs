@@ -4,7 +4,6 @@ using Chromatics.Helpers;
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.Interfaces;
 using HidSharp;
-using OpenRGB.NET;
 using RGB.NET.Core;
 using System;
 using System.Collections.Concurrent;

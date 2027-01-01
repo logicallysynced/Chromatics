@@ -1,47 +1,34 @@
-// Aliases do not cross projects, so this repeats the one in RgbNetCompat.cs.
-global using EffectLedGroup = RGB.NET.Core.ListLedGroup;
-using System.Reflection;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures.Gradients;
 
 namespace Chromatics.Tests.Effects;
 
-// RGB.NET 3.2 half of the recorder.
+/// <summary>The surface and virtual device the recorder plays on.</summary>
 internal sealed class EffectStage
 {
-    private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-    private readonly ListLedGroup _background;
+    private readonly ManualClock _clock = new();
+    private readonly EffectLedGroup _background;
     private readonly EffectVariant _variant;
-    private IDecorator? _effect;
-    private MethodInfo? _step;
 
     public EffectStage(EffectVariant variant)
     {
         _variant = variant;
-        var board = new Board(variant.DeviceType, variant.Keys());
-        Surface.Attach(board);
-        Leds = [.. board];
-        _background = new ListLedGroup(Surface, Leds) { Brush = new SolidColorBrush(Rgb.Of(10, 20, 30)) };
+        (Surface, Leds) = TestBoard.Create(variant.DeviceType, variant.Keys(), _clock);
+        _background = new EffectLedGroup(Surface, Leds) { Brush = new SolidColorBrush(Rgb.Of(10, 20, 30)) };
         Surface.Update();
-        Group = new ListLedGroup(Surface, Leds) { ZIndex = 1 };
+        Group = new EffectLedGroup(Surface, Leds) { ZIndex = 1 };
     }
-
-    public static bool CanRecord => true;
 
     public static IEnumerable<string> LibraryEffects =>
         ["MoveGradientDecorator", "MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
 
-    public RGBSurface Surface { get; } = new();
+    public RGBSurface Surface { get; }
     public IReadOnlyList<Led> Leds { get; }
-    public ListLedGroup Group { get; }
+    public EffectLedGroup Group { get; }
 
     public static bool IsEffect(Type type) =>
-        type.IsAssignableTo(typeof(ILedGroupDecorator))
-        || type.IsAssignableTo(typeof(IBrushDecorator))
-        || type.IsAssignableTo(typeof(IGradientDecorator));
+        type.IsAssignableTo(typeof(IGroupDecorator)) || type.IsAssignableTo(typeof(IBrushDecorator));
 
     // The last two were classes of ours when they were recorded.
     public IDecorator? CreateLibraryEffect(string effect) => effect switch
@@ -59,7 +46,7 @@ internal sealed class EffectStage
 
         switch (effect)
         {
-            case ILedGroupDecorator forGroup:
+            case IGroupDecorator forGroup:
                 Group.AddDecorator(forGroup);
                 // Group effects paint over what the last frame left behind.
                 _background.Detach();
@@ -81,49 +68,19 @@ internal sealed class EffectStage
                 Group.Brush = _variant.LastOptions ? GradientBrush.Conical(gradient) : GradientBrush.Linear(gradient);
                 break;
         }
-
-        // The surface would also step the effect by the real clock.
-        typeof(RGBSurface).GetField("Updating", Hidden)!.SetValue(Surface, null);
-        _effect = effect;
-        _step = effect.GetType().GetMethod("Update", Hidden, [typeof(double)])!;
     }
 
     public void Remove()
     {
         Group.RemoveAllDecorators();
         Group.Detach();
-        _effect = null;
     }
 
     public void Step(double seconds)
     {
-        if (_effect != null) _step!.Invoke(_effect, [seconds]);
+        _clock.Advance(seconds);
         Surface.Update();
     }
 
-    public byte[] ColourOf(Led led) => [led.Color.GetR(), led.Color.GetG(), led.Color.GetB()];
-
-    private sealed class Board : AbstractRGBDevice<BoardInfo>
-    {
-        public Board(RGBDeviceType type, IEnumerable<(LedId Id, int Row, int Column)> keys)
-            : base(new BoardInfo(type), new NoHardware())
-        {
-            foreach (var (id, row, column) in keys)
-                AddLed(id, new Point(column * 19, row * 19), new Size(19, 19));
-        }
-    }
-
-    private sealed class BoardInfo(RGBDeviceType type) : IRGBDeviceInfo
-    {
-        public RGBDeviceType DeviceType => type;
-        public string DeviceName => "Effect recording board";
-        public string Manufacturer => "Test";
-        public string Model => "Board";
-        public object? LayoutMetadata { get; set; }
-    }
-
-    private sealed class NoHardware() : UpdateQueue(new DeviceUpdateTrigger())
-    {
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet) => true;
-    }
+    public byte[] ColourOf(Led led) => [led.Output.R8, led.Output.G8, led.Output.B8];
 }

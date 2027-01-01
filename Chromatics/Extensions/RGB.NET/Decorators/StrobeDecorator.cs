@@ -1,4 +1,5 @@
 ﻿using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

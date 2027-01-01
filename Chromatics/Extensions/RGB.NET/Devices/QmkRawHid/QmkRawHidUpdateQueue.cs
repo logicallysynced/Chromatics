@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol;
 using HidSharp;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -11,18 +11,13 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
-    public class QmkRawHidUpdateQueue : UpdateQueue
+    public class QmkRawHidUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly QmkRawHidClientDefinition _def;
         private readonly HidStream _stream;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        private volatile bool _perDeviceDisable;
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
         private readonly Dictionary<LedId, int> _ledIndexByLedId;
 
         private byte[] _ledBytes;
@@ -61,8 +56,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         #region Constructors
 
-        public QmkRawHidUpdateQueue(IDeviceUpdateTrigger trigger, QmkRawHidClientDefinition def, HidStream stream)
-            : base(trigger)
+        public QmkRawHidUpdateQueue(DeviceUpdateLoop loop, QmkRawHidClientDefinition def, HidStream stream)
+            : base(loop)
         {
             _def = def;
             _stream = stream;
@@ -79,16 +74,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         #region Methods
 
-        public void BeginShutdown()
+        public override void BeginShutdown()
         {
             // Take _lock so this serializes with any in-flight Update() —
-            // otherwise the provider can call BeginShutdown, set _shuttingDown,
+            // otherwise the provider can call BeginShutdown,
             // dispose the stream, and an Update mid-write will throw
             // ObjectDisposedException at WritePayload's _stream.Write call.
             lock (_lock)
             {
-                if (_shuttingDown) return;
-
                 if (_def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk && _priorModeCaptured)
                 {
                     try
@@ -108,13 +101,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                             $"[QMK] {_def.Product}: restore-on-shutdown SET_MODE failed: {ex.Message}");
                     }
                 }
-                _shuttingDown = true;
+                _priorModeCaptured = false;
+                base.BeginShutdown();
             }
         }
 
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void ResetCache()
+        protected override void ResetCache()
         {
             lock (_lock)
             {
@@ -125,10 +117,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             }
         }
 
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             // For OpenRGB-QMK, dirty chunks are collected inside the lock
             // and sent outside it so that ResetCache / BeginShutdown don't
@@ -136,30 +125,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             OpenRgbPendingWrite pending = default;
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
-
-                try
+                if (IsSilent) return true;
+                if (_def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
-
-                    if (_def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk)
-                    {
-                        pending = CollectOpenRgbQmkChunks(dataSet, brightnessScale);
-                        // Fall through to send pending packets outside the lock.
-                    }
-                    else
-                    {
-                        SendViaFrame(dataSet, brightnessScale);
-                        return true;
-                    }
+                    pending = CollectOpenRgbQmkChunks(changed);
+                    // Fall through to send pending packets outside the lock.
                 }
-                catch (Exception ex)
+                else
                 {
-                    QmkRawHidRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
+                    SendViaFrame(changed);
+                    return true;
                 }
             }
 
@@ -167,7 +142,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
             for (int i = 0; i < pending.Packets.Length; i++)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
+                if (IsSilent || IsLost) return true;
                 if (i > 0) Thread.Sleep(1);
                 WritePayload(pending.Packets[i]);
             }
@@ -190,10 +165,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         // ── VIA path (Tier 1: single representative colour) ──────────
 
-        private void SendViaFrame(ReadOnlySpan<(object key, Color color)> dataSet, double brightnessScale)
+        private void SendViaFrame(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            Color picked = PickRepresentativeColor(dataSet);
-            ToHsv255(picked, brightnessScale, out byte hue, out byte sat, out byte val);
+            Color picked = PickRepresentativeColor(changed);
+            ToHsv255(picked, out byte hue, out byte sat, out byte val);
 
             ushort hash = (ushort)(((hue >> 1) & 0x7F) << 9
                                 | ((sat >> 3) & 0x1F) << 4
@@ -220,7 +195,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         // released, keeping ResetCache / BeginShutdown from blocking behind
         // the sleep loop.
         private OpenRgbPendingWrite CollectOpenRgbQmkChunks(
-            ReadOnlySpan<(object key, Color color)> dataSet, double brightnessScale)
+            ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             int total = _def.LedCount;
             if (total <= 0) return default;
@@ -243,12 +218,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             int chunkCount = (total + chunkSize - 1) / chunkSize;
             Span<bool> dirty = chunkCount <= 256 ? stackalloc bool[chunkCount] : new bool[chunkCount];
 
-            foreach (var (key, color) in dataSet)
+            foreach (var (key, color) in changed)
             {
                 int idx = TryResolveLedIndex(key);
                 if (idx < 0 || idx >= total) continue;
 
-                ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
+                ToRgb255(color, out byte r, out byte g, out byte b);
                 int off = idx * 3;
                 if (_ledBytes[off] == r && _ledBytes[off + 1] == g && _ledBytes[off + 2] == b) continue;
 
@@ -438,10 +413,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             return highest;
         }
 
-        private int TryResolveLedIndex(object key)
+        private int TryResolveLedIndex(LedId key)
         {
-            if (key is LedId id && _ledIndexByLedId.TryGetValue(id, out int idx)) return idx;
-            return -1;
+            return _ledIndexByLedId.TryGetValue(key, out int idx) ? idx : -1;
         }
 
         private void WritePayload(byte[] outBuf)
@@ -450,29 +424,29 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             try { _stream.Write(outBuf); }
             catch (System.IO.IOException ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[QMK] {_def.Product}: write failed ({ex.Message}); pausing queue.");
-                _shuttingDown = true;
+                Logger.WriteVerbose($"[QMK] {_def.Product}: write failed ({ex.Message}).");
+                LoseConnection();
             }
             catch (ObjectDisposedException)
             {
-                _shuttingDown = true;
+                LoseConnection();
             }
         }
 
-        private static Color PickRepresentativeColor(ReadOnlySpan<(object key, Color color)> dataSet)
+        private static Color PickRepresentativeColor(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            if (dataSet.Length == 1) return dataSet[0].color;
+            if (changed.Length == 1) return changed[0].Color;
             int maxIdx = 0;
             double maxL = -1;
-            for (int i = 0; i < dataSet.Length; i++)
+            for (int i = 0; i < changed.Length; i++)
             {
-                double l = dataSet[i].color.R + dataSet[i].color.G + dataSet[i].color.B;
+                double l = changed[i].Color.R + changed[i].Color.G + changed[i].Color.B;
                 if (l > maxL) { maxL = l; maxIdx = i; }
             }
-            return dataSet[maxIdx].color;
+            return changed[maxIdx].Color;
         }
 
-        private static void ToHsv255(Color rgb, double brightnessScale, out byte hue, out byte sat, out byte val)
+        private static void ToHsv255(Color rgb, out byte hue, out byte sat, out byte val)
         {
             double r = Math.Clamp(rgb.R, 0.0, 1.0);
             double g = Math.Clamp(rgb.G, 0.0, 1.0);
@@ -493,19 +467,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             }
 
             double s = max == 0 ? 0 : delta / max;
-            double v = max * Math.Clamp(brightnessScale, 0.0, 1.0);
+            double v = max;
 
             hue = (byte)Math.Round((h / 360.0) * 255);
             sat = (byte)Math.Round(s * 255);
             val = (byte)Math.Round(v * 255);
-        }
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
-        {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
         }
 
         #endregion

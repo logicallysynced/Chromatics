@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System.Drawing;
 using System.Linq;
 using Color = RGB.NET.Core.Color;

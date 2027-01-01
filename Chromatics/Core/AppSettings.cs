@@ -55,7 +55,7 @@ namespace Chromatics.Core
 
             DedupeAdoptedDeviceLists(_settings);
 
-            // GlobalBrightnessCorrection implements an RGB.NET interface, so
+            // BrightnessCorrection implements an RGB.NET interface, so
             // referencing it forces RGB.NET.Core.dll to load at JIT time. On
             // App Control machines that DLL can be blocked (CHROMATICS-19).
             // The reference must stay inside the lambda: a lambda body is a
@@ -65,7 +65,7 @@ namespace Chromatics.Core
             var brightness = _settings.globalbrightness;
             AssemblyLoadGuard.TryRun("Global brightness", () =>
             {
-                Chromatics.Extensions.RGB.NET.ColorCorrections.GlobalBrightnessCorrection.Instance.BrightnessPercent = brightness;
+                Chromatics.Extensions.RGB.NET.ColorCorrections.BrightnessCorrection.Global.BrightnessPercent = brightness;
             });
         }
 

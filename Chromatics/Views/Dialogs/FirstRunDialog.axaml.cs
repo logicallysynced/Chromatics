@@ -269,34 +269,16 @@ namespace Chromatics.Views.Dialogs
 
         private async void OnContinue(object? sender, RoutedEventArgs e)
         {
-            // Logitech probe: if the user ticked Logitech, try loading the
-            // provider now so we can catch the "G HUB not running" failure
-            // before persisting the setting and closing the wizard. The
-            // SDK only loads while G HUB is running, and surfacing that on
-            // every subsequent startup would be confusing. Other providers
-            // tolerate being enabled without their backend running (they
-            // just produce zero devices), so this probe is Logitech-only.
+            // A blocked library is explained in the console. Saving it as enabled
+            // would repeat that on every launch.
             if (TileLogitech.IsChecked == true)
             {
                 var load = await DeviceProviders.Load(DeviceProviders.Logitech);
 
-                // A blocked library has already been explained in the console.
-                // Saving it as enabled would only repeat that on every launch.
                 if (load.State == ProviderLoadState.Blocked)
                 {
                     TileLogitech.IsChecked = false;
                     UpdateContinueState();
-                }
-
-                if (DeviceProviders.IsGHubMissing(load.Error))
-                {
-                    _ = DeviceProviders.Unload(DeviceProviders.Logitech);
-                    TileLogitech.IsChecked = false;
-                    UpdateContinueState();
-                    await Views.Dialogs.DialogService.ShowAsync(
-                        LocalizationService.Instance["Logitech G HUB not detected"],
-                        LocalizationService.Instance["Chromatics couldn't load the Logitech LightSync SDK. The SDK only loads while Logitech G HUB is running. Open G HUB on this machine, then re-enable the Logitech provider. If G HUB is already open, try restarting it."]);
-                    return;
                 }
             }
 

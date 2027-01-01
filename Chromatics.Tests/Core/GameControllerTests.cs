@@ -2,6 +2,11 @@ using Chromatics.Core;
 
 namespace Chromatics.Tests.Core;
 
+// Exit closes the providers for good, so this runs after the tests that load some.
+[CollectionDefinition("Exit", DisableParallelization = true)]
+public class ExitCollection;
+
+[Collection("Exit")]
 public class GameControllerTests
 {
     [Fact]

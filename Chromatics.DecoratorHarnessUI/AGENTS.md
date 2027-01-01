@@ -40,6 +40,6 @@ A new parameter also needs a control in `MainWindow.axaml`, an `OnParam...Change
 - The harness updates the surface on its own timer, not at the app's refresh rate.
 - The WASD highlight works by subscribing to `surface.Updating` last. Call `RefreshWasdOverlay` after building an effect.
 - `/4` on the speed list means four beats per cycle. The `/4` BPM button divides the BPM.
-- `Dispose` must dispose the loaded provider too, or its trigger threads keep the process alive.
+- Providers come from the app's `ProviderSetup` and load through a `DeviceHost`. `Dispose` closes the host before the surface.
 - Nullable reference types are on in this project, unlike Chromatics.
 - UI text is plain English here. It does not use `loc:Tr`.

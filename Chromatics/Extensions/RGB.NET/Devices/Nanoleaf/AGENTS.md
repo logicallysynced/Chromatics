@@ -11,9 +11,8 @@ Drives paired Nanoleaf controllers: REST for control and UDP for colour frames. 
 - `NanoleafClientDefinition.cs`: runtime settings for one controller, including endpoint, token and panel order.
 - `NanoleafDevice.cs`: places one LED per present panel, numbered by saved slot, with the y axis flipped.
 - `NanoleafDeviceInfo.cs`: device name and type, based on panel count.
-- `NanoleafDeviceUpdateTrigger.cs`: paces the queue and wakes every 50 ms when idle.
 - `NanoleafPanelSlots.cs`: merges the saved panel order with the panels reported now.
-- `NanoleafRGBDeviceProvider.cs`: loads controllers, saves new panel orders and restores state on dispose.
+- `NanoleafRGBDeviceProvider.cs`: loads controllers, saves new panel orders and restores state when it stops.
 - `NanoleafUpdateQueue.cs`: streams frames, captures and restores state, and checks during updates that streaming is still on.
 
 ## Rules

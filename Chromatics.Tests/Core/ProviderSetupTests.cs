@@ -1,4 +1,4 @@
-using System.Collections;
+using System.Reflection;
 using Chromatics.Core.Providers;
 using Chromatics.Extensions.RGB.NET.Devices.Hue;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
@@ -7,26 +7,24 @@ using Chromatics.Extensions.RGB.NET.Devices.Yeelight;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Models;
+using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using RGB.NET.Devices.Corsair;
+using RGB.NET.Devices.OpenRGB;
+using RGB.NET.Devices.Razer;
 
 namespace Chromatics.Tests.Core;
 
 // Creates the real providers but never starts one, so nothing is contacted.
-// Each setup runs twice, because Settings repeats what launch already did.
-// Shares a collection with DeviceProvidersTests, which loads LIFX. With lights
-// set up here at the same time, that load would search the real network.
-[Collection("MappingLayers")]
 public class ProviderSetupTests
 {
     [Fact]
     public void Corsair_AsksForExclusiveControl()
     {
-        CorsairDeviceProvider.ExclusiveAccess = false;
-        ProviderSetup.Corsair();
-        ProviderSetup.Corsair();
+        var options = Options<CorsairDeviceProviderOptions>(ProviderSetup.Corsair());
 
-        Assert.True(CorsairDeviceProvider.ExclusiveAccess);
-        Assert.Single(CorsairDeviceProvider.PossibleX64NativePaths, path => Path.IsPathRooted(path) && path.EndsWith(@"x64\CUESDK.dll"));
+        Assert.True(options.ExclusiveAccess);
+        Assert.Single(options.LibrarySearchPaths, path => Path.IsPathRooted(path) && path.EndsWith(@"x64\CUESDK.dll"));
     }
 
     [Theory]
@@ -34,39 +32,23 @@ public class ProviderSetupTests
     [InlineData(false)]
     public void Razer_EmulatesDevicesOnlyWhenAsked(bool emulate)
     {
-        dynamic provider = ProviderSetup.Razer(new SettingsModel { showEmulatorDevices = emulate });
+        var options = Options<RazerDeviceProviderOptions>(ProviderSetup.Razer(new SettingsModel { showEmulatorDevices = emulate }));
 #if DEBUG
         emulate = true;
 #endif
-        Assert.Equal(emulate ? "All" : "None", (string)provider.LoadEmulatorDevices.ToString());
+        Assert.Equal(emulate ? RazerEndpointType.All : RazerEndpointType.None, options.LoadEmulatorDevices);
     }
 
     [Theory]
     [InlineData(null, "127.0.0.1")]
     [InlineData("  ", "127.0.0.1")]
     [InlineData(" 192.0.2.5 ", "192.0.2.5")]
-    public void OpenRgb_UsesTheSavedServerOnce(string? saved, string expected)
+    public void OpenRgb_UsesTheSavedServer(string? saved, string expected)
     {
-        var settings = new SettingsModel { openRgbServerIp = saved };
-        ProviderSetup.OpenRgb(settings);
-        var definitions = Definitions(ProviderSetup.OpenRgb(settings), "DeviceDefinitions");
+        var options = Options<OpenRGBDeviceProviderOptions>(ProviderSetup.OpenRgb(new SettingsModel { openRgbServerIp = saved }));
 
-        dynamic server = Assert.Single(definitions);
-        Assert.Equal(expected, (string)server.Ip);
-        Assert.Equal(6742, (int)server.Port);
-    }
-
-    [Fact]
-    public void OpenRgb_ReportsAServerThatNeverAnswered()
-    {
-        dynamic server = Assert.Single(Definitions(ProviderSetup.OpenRgb(new SettingsModel()), "DeviceDefinitions"));
-        Assert.NotNull(ProviderSetup.FindOpenRgbProblem());
-
-        server.LastError = "refused";
-        Assert.Equal("refused", ProviderSetup.FindOpenRgbProblem().Message);
-
-        server.Connected = true;
-        Assert.Null(ProviderSetup.FindOpenRgbProblem());
+        var server = Assert.Single(options.Servers);
+        Assert.Equal((expected, 6742), (server.Host, server.Port));
     }
 
     [Fact]
@@ -74,10 +56,9 @@ public class ProviderSetupTests
         Assert.Null(ProviderSetup.Hue(new SettingsModel { deviceHueBridgeIP = "" }));
 
     [Fact]
-    public void Hue_AddsTheBridgeOnce()
+    public void Hue_AddsTheBridge()
     {
         var settings = new SettingsModel { deviceHueBridgeIP = "192.0.2.9" };
-        ProviderSetup.Hue(settings);
         var provider = Assert.IsType<HueRGBDeviceProvider>(ProviderSetup.Hue(settings));
 
         Assert.Equal("192.0.2.9", Assert.Single(provider.ClientDefinitions).Ip);
@@ -94,7 +75,6 @@ public class ProviderSetupTests
                 new LifxAdoptedDevice { Mac = "bb", LastIp = "" },
             ],
         };
-        ProviderSetup.Lifx(settings);
         var lights = Assert.IsType<LifxRGBDeviceProvider>(ProviderSetup.Lifx(settings)).ClientDefinitions;
 
         Assert.Equal(["aa", "bb"], lights.Select(l => l.Mac));
@@ -115,13 +95,13 @@ public class ProviderSetupTests
                 new NanoleafAdoptedDevice { Id = "no address", AuthToken = "t" },
             ],
         };
-        ProviderSetup.Nanoleaf(settings);
-        var wall = Assert.Single(Assert.IsType<NanoleafRGBDeviceProvider>(ProviderSetup.Nanoleaf(settings)).ClientDefinitions);
+        var provider = Assert.IsType<NanoleafRGBDeviceProvider>(ProviderSetup.Nanoleaf(settings));
+        var wall = Assert.Single(provider.ClientDefinitions);
 
         Assert.Equal("paired", wall.Id);
         Assert.Equal(16021, wall.Endpoint.Port);
         Assert.Equal([3, 1], wall.PanelOrder);
-        Assert.Equal(12, NanoleafRGBDeviceProvider.UpdateRateHz);
+        Assert.Equal(12, provider.UpdateRateHz);
     }
 
     [Fact]
@@ -135,7 +115,6 @@ public class ProviderSetupTests
                 new YeelightAdoptedDevice { Id = "b", LastIp = "192.0.2.5", LastPort = 0 },
             ],
         };
-        ProviderSetup.Yeelight(settings);
         var lights = Assert.IsType<YeelightRGBDeviceProvider>(ProviderSetup.Yeelight(settings)).ClientDefinitions;
 
         Assert.Equal([1234, 55443], lights.Select(l => l.Endpoint.Port));
@@ -153,14 +132,30 @@ public class ProviderSetupTests
                 new AlienwareAdoptedDevice { VendorId = 4, ApiVersion = "from a newer version" },
             ],
         };
-        for (int i = 0; i < 2; i++)
-        {
-            Assert.Single(Assert.IsType<QmkRawHidRGBDeviceProvider>(ProviderSetup.Qmk(settings)).AdoptedDevices);
-            var chassis = Definitions(ProviderSetup.Alienware(settings), "ClientDefinitions");
-            Assert.Equal(["PerKeyV5", "Unknown"], chassis.Select(c => ((dynamic)c).ApiVersion.ToString()).Cast<string>());
-        }
+        Assert.Single(Assert.IsType<QmkRawHidRGBDeviceProvider>(ProviderSetup.Qmk(settings)).AdoptedDevices);
+        var chassis = Assert.IsType<AlienwareRGBDeviceProvider>(ProviderSetup.Alienware(settings)).ClientDefinitions;
+        Assert.Equal(["PerKeyV5", "Unknown"], chassis.Select(c => c.ApiVersion.ToString()));
     }
 
-    private static List<object> Definitions(object provider, string property) =>
-        ((IEnumerable)provider.GetType().GetProperty(property)!.GetValue(provider)!).Cast<object>().ToList();
+    // Turning a provider off and on again needs a new one, because a stopped one cannot start.
+    [Fact]
+    public void EverySetup_CreatesANewProvider() =>
+        Assert.All(DeviceProviders.All, entry =>
+        {
+            var settings = Everything();
+            var first = Assert.IsType<IRGBDeviceProvider>(entry.Prepare(settings), exactMatch: false);
+            Assert.NotSame(first, entry.Prepare(settings));
+        });
+
+    // With something adopted for each, so no setup searches for devices.
+    private static SettingsModel Everything() => new()
+    {
+        deviceHueBridgeIP = "192.0.2.9",
+        deviceYeelightAdoptedDevices = [new YeelightAdoptedDevice { Id = "a" }],
+        deviceQmkRawHidAdoptedDevices = [new QmkRawHidAdoptedDevice()],
+        deviceAlienwareAdoptedDevices = [new AlienwareAdoptedDevice()],
+    };
+
+    private static T Options<T>(object provider) where T : RGBDeviceProviderOptions =>
+        Assert.IsType<T>(provider.GetType().GetProperty("Options", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(provider));
 }

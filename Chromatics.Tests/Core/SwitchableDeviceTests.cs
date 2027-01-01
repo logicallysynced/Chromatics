@@ -1,7 +1,6 @@
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using Chromatics.Core;
 using Chromatics.Core.Providers;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Layers;
 using RGB.NET.Core;
@@ -12,62 +11,45 @@ namespace Chromatics.Tests.Core;
 [Collection("MappingLayers")]
 public class SwitchableDeviceTests
 {
-    private const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-
-    private static readonly Type[] _ourDevices = typeof(ISwitchableDevice).Assembly.GetTypes()
-        .Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(IRGBDevice)))
-        .ToArray();
-
-    public static TheoryData<string> OurDevices() => [.. _ourDevices.Select(t => t.Name)];
-
     [Fact]
     public void EveryDeviceOfOurs_CanBeSwitched()
     {
-        Assert.Equal(9, _ourDevices.Length);
-        Assert.All(_ourDevices, t => Assert.True(t.IsAssignableTo(typeof(ISwitchableDevice)), t.Name));
-    }
+        var ours = typeof(ISwitchableDevice).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(IRGBDevice)))
+            .ToArray();
 
-    // Built without their constructors, because those need hardware.
-    [Theory]
-    [MemberData(nameof(OurDevices))]
-    public void Resume_OpensTheQueueThatPauseClosed(string name)
-    {
-        var type = _ourDevices.Single(t => t.Name == name);
-        var device = (ISwitchableDevice)RuntimeHelpers.GetUninitializedObject(type);
-        var queueField = type.GetField("_updateQueue", Hidden)!;
-        var queue = RuntimeHelpers.GetUninitializedObject(queueField.FieldType);
-        queueField.SetValue(device, queue);
-        var guard = queueField.FieldType.GetField("_lock", Hidden);
-        guard?.SetValue(queue, Activator.CreateInstance(guard.FieldType));
-        var closed = queueField.FieldType.GetField("_perDeviceDisable", Hidden)!;
-
-        device.Pause();
-        Assert.True((bool)closed.GetValue(queue)!);
-
-        device.Resume();
-        Assert.False((bool)closed.GetValue(queue)!);
+        Assert.Equal(9, ours.Length);
+        Assert.All(ours, t => Assert.True(t.IsAssignableTo(typeof(IOwnDevice)), t.Name));
     }
 
     [Fact]
-    public async Task TurningADeviceOffAndOn_CallsEachStepInOrder()
+    public async Task TurningADeviceOffAndOn_RestoresItAndThenPaintsItInFull()
     {
-        var device = new SwitchedDevice("Switched Board");
-        var entry = new FakeEntry(new FakeProvider("Switched Board") { Device = device }).Entry;
+        var provider = new FakeProvider("Switched Board");
+        var entry = new FakeEntry(provider).Entry;
         await DeviceProviders.Load(entry);
+        var device = Assert.Single(provider.Open);
+        var layer = Paint(device);
         try
         {
-            Assert.Empty(device.Steps);
+            await Wait.UntilAsync(() => !device.Hardware.Frames.IsEmpty);
+            Assert.Empty(provider.Steps);
 
             RGBController.RemoveDevice(device);
-            await device.Reached("restore");
-            Assert.Equal(["pause", "restore"], device.Steps);
+            await Wait.UntilAsync(() => !provider.Steps.IsEmpty);
+            Assert.Equal(["restore Switched Board paused"], provider.Steps);
+            Assert.DoesNotContain(device, RGBController.GetLiveSurfaces().Devices);
+            device.Hardware.Frames.Clear();
 
             RGBController.AddDevice(device);
-            await device.Reached("wake");
-            Assert.Equal(["pause", "restore", "resume", "flush", "wake"], device.Steps);
+            await Wait.UntilAsync(() => provider.Steps.Count == 2 && !device.Hardware.Frames.IsEmpty);
+            Assert.Equal("wake Switched Board", provider.Steps.Last());
+            // The colours did not change meanwhile, but the light shows something else by now.
+            Assert.Equal([200, 200], device.Hardware.Frames.First());
         }
         finally
         {
+            layer.Detach();
             await DeviceProviders.Unload(entry);
         }
     }
@@ -75,18 +57,24 @@ public class SwitchableDeviceTests
     [Fact]
     public async Task ADeviceThatStartsTurnedOff_IsPausedUntilItIsTurnedOn()
     {
-        var device = new SwitchedDevice("Sleeping Board");
-        var id = DeviceHelper.GenerateDeviceGuid(DeviceHelper.IdentityName(device.DeviceInfo));
-        var entry = new FakeEntry(new FakeProvider("Sleeping Board") { Device = device }).Entry;
+        var provider = new FakeProvider("Sleeping Board");
+        var entry = new FakeEntry(provider).Entry;
+        var id = DeviceHelper.GenerateDeviceGuid("Sleeping Board");
         MappingLayers.SetDeviceDisabled(id, true);
         try
         {
             await DeviceProviders.Load(entry);
-            Assert.Equal(["pause"], device.Steps.Where(s => s != "flush"));
+            var device = Assert.Single(provider.Open);
+            Assert.True(device.IsPaused);
+            Assert.False(RGBController.GetActiveDevices()[device]);
+            Assert.DoesNotContain(device, RGBController.GetLiveSurfaces().Devices);
+            Assert.Empty(provider.Steps);
 
             RGBController.AddDevice(device);
-            await device.Reached("wake");
-            Assert.Equal(["pause", "resume", "flush", "wake"], device.Steps);
+            await Wait.UntilAsync(() => !provider.Steps.IsEmpty);
+            Assert.Equal(["wake Sleeping Board"], provider.Steps);
+            Assert.True(RGBController.GetActiveDevices()[device]);
+            Assert.False(MappingLayers.IsDeviceDisabled(id));
         }
         finally
         {
@@ -95,28 +83,41 @@ public class SwitchableDeviceTests
         }
     }
 
-    private sealed class SwitchedDevice(string name) : FakeDevice(name), ISwitchableDevice
+    // The provider pauses by name. The app numbers devices that share one.
+    [Theory]
+    [InlineData("Twin", false, true)]
+    [InlineData("Twin1", true, false)]
+    public async Task TurningOffOneOfTwoEqualDevices_LeavesTheOtherOn(string turnedOff, bool firstIsOn, bool secondIsOn)
     {
-        private readonly List<string> _steps = [];
-
-        public string[] Steps { get { lock (_steps) return [.. _steps]; } }
-
-        public void Pause() => Add("pause");
-        public void Resume() => Add("resume");
-        public Task RestoreAsync() { Add("restore"); return Task.CompletedTask; }
-        public Task WakeAsync() { Add("wake"); return Task.CompletedTask; }
-
-        public override void Update(bool flushLeds = false)
+        var provider = new FakeProvider();
+        provider.Plug("Twin", "port 1");
+        provider.Plug("Twin", "port 2");
+        var entry = new FakeEntry(provider).Entry;
+        var id = DeviceHelper.GenerateDeviceGuid(turnedOff);
+        MappingLayers.SetDeviceDisabled(id, true);
+        try
         {
-            if (flushLeds) Add("flush");
-        }
+            await DeviceProviders.Load(entry);
+            await Wait.UntilAsync(() => provider.Open.Count() == 2);
 
-        public async Task Reached(string step)
+            var on = RGBController.GetLiveSurfaces().Devices;
+            Assert.Equal([firstIsOn, secondIsOn], provider.Open.Select(d => !d.IsPaused));
+            Assert.Equal([firstIsOn, secondIsOn], provider.Open.Select(d => on.Contains(d)));
+        }
+        finally
         {
-            for (int i = 0; i < 500 && !Steps.Contains(step); i++) await Task.Delay(10);
-            Assert.Contains(step, Steps);
+            await DeviceProviders.Unload(entry);
+            MappingLayers.SetDeviceDisabled(id, false);
         }
+    }
 
-        private void Add(string step) { lock (_steps) _steps.Add(step); }
+    private static EffectLedGroup Paint(IRGBDevice device)
+    {
+        var group = new EffectLedGroup(RGBController.GetLiveSurfaces(), device.Leds)
+        {
+            Brush = new SolidColorBrush(Color.FromRgb(200, 0, 0)),
+        };
+        RGBController.GetLiveSurfaces().Update();
+        return group;
     }
 }

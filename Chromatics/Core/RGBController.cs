@@ -6,6 +6,7 @@ using Chromatics.Helpers;
 using Chromatics.Layers;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -22,12 +23,14 @@ namespace Chromatics.Core
         // subscribes to keep its device list and keycap layouts in sync.
         public static event EventHandler DeviceConnectionChanged;
 
-        private static RGBSurface surface = new RGBSurface();
+        // Layers paint only the LEDs they change and count on the others keeping
+        // their colour, and on transparent colours leaving a LED alone.
+        private static readonly RGBSurface surface = new(
+            new SurfaceOptions { ClearAfterCommit = false, CompositeOverBlack = false }, new ConsoleLoggerFactory());
+
+        internal static DeviceHost Devices { get; } = CreateDeviceHost();
 
         private static bool _loaded;
-
-        // Immutable because providers load side by side, and exit walks the list.
-        private static System.Collections.Immutable.ImmutableList<IRGBDeviceProvider> loadedDeviceProviders = [];
 
         private static readonly System.Threading.Lock _devicesLock = new();
         private static Dictionary<Guid, IRGBDevice> _devices = new Dictionary<Guid, IRGBDevice>();
@@ -35,19 +38,18 @@ namespace Chromatics.Core
         private static readonly System.Threading.Lock _activeDevicesLock = new();
         private static Dictionary<IRGBDevice, bool> _activeDevices = new Dictionary<IRGBDevice, bool>();
 
-        // Per-device brightness corrections, keyed by the device GUID stamped in
-        // by DevicesChanged. Lazily created on first device-add and reused if
-        // the same device is re-attached. Composes multiplicatively with the
-        // global GlobalBrightnessCorrection so the global value remains the
-        // master cap (e.g. global=50, perDevice=80 → 40% effective).
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, PerDeviceBrightnessCorrection> _perDeviceBrightness
-            = new System.Collections.Concurrent.ConcurrentDictionary<Guid, PerDeviceBrightnessCorrection>();
+        // Kept between connects, so a returning device has its brightness at once.
+        // The global slider applies on top: 50% of 80% is 40%.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, BrightnessCorrection> _perDeviceBrightness = new();
+
+        // Keeps the GUID of a device that comes back with others of its name around.
+        private static readonly Dictionary<DeviceId, Guid> _knownGuids = [];
 
         // Tagged-effect tracking for animations that need targeted teardown
         // (e.g. when the user toggles "Startup Animation" off mid-cycle, we
         // need to stop ONLY the rainbow groups, not every running effect).
         // Keys are short, hardcoded category names ("startup", "title");
-        // values are the ListLedGroups that belong to that animation.
+        // values are the EffectLedGroups that belong to that animation.
         private static readonly Dictionary<string, List<EffectLedGroup>> _taggedEffects = new();
         // Parallel index keyed by source device — lets the EffectLayer per-device
         // toggle attach/detach a single device's tagged group without disturbing
@@ -77,25 +79,6 @@ namespace Chromatics.Core
         private static volatile bool _closing;
         private static readonly System.Threading.ManualResetEventSlim _setupIdle = new(true);
 
-        private static RGBSurface.ExceptionEventHandler surfaceExceptionEventHandler;
-
-        private static EventHandler<ExceptionEventArgs> deviceExceptionEventHandler;
-
-        // Detects "Failed to initialize Logitech-SDK." (the exact phrase
-        // RGB.NET.Devices.Logitech surfaces when LogiLedInit returns false)
-        // and appends a follow-up console line pointing the user at G HUB.
-        // Called from every place a Logitech load failure can surface:
-        // the surface.Exception event, the provider.Exception event, and
-        // the synchronous catch inside LoadDeviceProvider. The Logitech SDK
-        // failure can route through any of those depending on whether the
-        // provider raises sync or async, so this helper covers all three.
-        private static void LogLogitechSdkHintIfNeeded(Exception ex)
-        {
-            if (!DeviceProviders.IsGHubMissing(ex)) return;
-            Logger.WriteConsole(Enums.LoggerTypes.Devices,
-                "[Logitech] The Logitech LightSync SDK didn't load. The SDK only loads while Logitech G HUB is running. Open G HUB on this machine, then re-enable the Logitech provider. If G HUB is already open, try restarting it.");
-        }
-
         private static TimerUpdateTrigger _timerUpdateTrigger;
 
         private const double IdleUpdateFrequency = 0.05; // 20 Hz
@@ -114,7 +97,7 @@ namespace Chromatics.Core
 
             var settings = AppSettings.GetSettings();
             bool idle = settings.idleRefreshWhenDisconnected && !GameController.IsGameConnected();
-            _timerUpdateTrigger.UpdateFrequency = idle ? IdleUpdateFrequency : settings.rgbRefreshRate;
+            _timerUpdateTrigger.Interval = TimeSpan.FromSeconds(idle ? IdleUpdateFrequency : settings.rgbRefreshRate);
         }
 
         // Called when the user flips the idle-refresh setting so the change
@@ -131,26 +114,8 @@ namespace Chromatics.Core
 
                 var appSettings = AppSettings.GetSettings();
 
-                //Setup Exception Events
-                // RGB.NET surfaces provider initialisation failures through
-                // either the surface.Exception event or the provider's
-                // Exception event (depends on the provider; Logitech goes
-                // through the surface). Both handlers append the same
-                // Logitech-SDK hint when the message matches, so the user
-                // sees the G HUB tip regardless of which channel fires.
-                surfaceExceptionEventHandler = args_ =>
-                {
-                    Logger.WriteConsole(Enums.LoggerTypes.Error, $"Device Error: {args_.Exception.Message}", forwardToSentry: false);
-                    LogLogitechSdkHintIfNeeded(args_.Exception);
-                };
-                deviceExceptionEventHandler = (sender, e) =>
-                {
-                    Logger.WriteConsole(Enums.LoggerTypes.Error, $"Device Error: {e.Exception.Message}", forwardToSentry: false);
-                    LogLogitechSdkHintIfNeeded(e.Exception);
-                };
-
-                surface.Exception += surfaceExceptionEventHandler;
-
+                // One after another, so devices with the same name are numbered in
+                // the same order on every launch and keep their layers.
                 foreach (var entry in DeviceProviders.All)
                 {
                     if (_closing) break;
@@ -159,35 +124,15 @@ namespace Chromatics.Core
 
                 if (appSettings.rgbRefreshRate <= 0) appSettings.rgbRefreshRate = 0.05;
 
-                // TimerUpdateTrigger lives in RGB.NET.Presets.dll, which App
-                // Control policies also block (CHROMATICS-17). Without a trigger the surface
-                // can't tick, so bail out of setup with lighting disabled
-                // rather than crash.
-                bool triggerReady = false;
-                Helpers.AssemblyLoadGuard.TryRun("RGB.NET.Presets", () =>
-                {
-                    _timerUpdateTrigger = new TimerUpdateTrigger();
-                    _timerUpdateTrigger.UpdateFrequency = appSettings.rgbRefreshRate;
-                    surface.RegisterUpdateTrigger(_timerUpdateTrigger);
-                    triggerReady = true;
-                });
-                if (!triggerReady)
-                {
-                    Logger.WriteConsole(Enums.LoggerTypes.Error, "RGB lighting is disabled for this session because the device update timer failed to load.");
-
-                    // Providers loaded above are already registered. Bailing
-                    // with _loaded still false means Unload() no-ops on exit,
-                    // so nothing would restore smart lights or release native
-                    // SDK handles - tear the providers down here instead.
-                    TeardownLoadedProviders();
-                    return;
-                }
+                _timerUpdateTrigger = new TimerUpdateTrigger(TimeSpan.FromSeconds(appSettings.rgbRefreshRate), loggerFactory: new ConsoleLoggerFactory());
+                surface.AddUpdateTrigger(_timerUpdateTrigger);
+                _timerUpdateTrigger.Start();
 
                 surface.AlignDevices();
                 surface.Updating += Surface_Updating;
 
                 #if DEBUG
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"{surface.Devices.Count} devices loaded.");
+                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"{surface.Devices.Length} devices loaded.");
                 #endif
                 
                 _loaded = true;
@@ -195,19 +140,6 @@ namespace Chromatics.Core
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"RGBController Setup Error: {ex.Message}");
-
-                // Same leak as the trigger bail-out above: any throw after
-                // the provider blocks (AlignDevices, event hookup) leaves
-                // _loaded false, so Unload() would no-op and the loaded
-                // providers would never restore devices or release SDKs.
-                if (!_loaded)
-                {
-                    try { TeardownLoadedProviders(); }
-                    catch (Exception teardownEx)
-                    {
-                        Logger.WriteConsole(Enums.LoggerTypes.Error, $"Provider teardown after Setup failure also failed: {teardownEx.Message}");
-                    }
-                }
             }
             finally
             {
@@ -217,117 +149,67 @@ namespace Chromatics.Core
 
         public static void RemoveDevice(IRGBDevice device)
         {
-            // Persist the disable so it survives restarts. Lookup runs
-            // BEFORE the detach because surface.Detach removes the device
-            // from _devices via the DevicesChanged.Removed handler in some
-            // providers, which would race the GUID lookup. Disabled state
-            // is keyed on the same GenerateDeviceGuid the rest of the
-            // codebase uses for stable per-device identity.
-            if (device != null)
+            if (device == null) return;
+
+            var deviceGuid = GetDeviceGuid(device);
+            if (deviceGuid != Guid.Empty)
+                MappingLayers.SetDeviceDisabled(deviceGuid, true);
+
+            // Taking it off the surface leaves a light on the last colour we sent.
+            if (surface.Devices.Contains(device) && device is ISwitchableDevice switchable)
             {
-                var deviceGuid = GetDeviceGuid(device);
-                if (deviceGuid != Guid.Empty)
-                    Layers.MappingLayers.SetDeviceDisabled(deviceGuid, true);
+                switchable.Pause();
+                RunOnWorker(switchable.RestoreAsync);
             }
 
-            if (surface != null && device != null && surface.Devices.Contains(device))
-            {
-                // Detaching alone leaves a light on the last colour we sent.
-                if (device is ISwitchableDevice switchable)
-                {
-                    switchable.Pause();
-                    RunOnWorker(switchable.RestoreAsync);
-                }
-
-                surface.Detach(device);
-
-                lock (_activeDevicesLock)
-                {
-                    if (_activeDevices.ContainsKey(device))
-                        _activeDevices[device] = false;
-                    else
-                        _activeDevices.Add(device, false);
-                }
-
-            }
+            Devices.SetDisabled(device, true);
+            SetActive(device, false);
         }
 
         public static void AddDevice(IRGBDevice device)
         {
-            // Clear the persisted disable bit before attaching so a
-            // subsequent restart or LoadDeviceProvider doesn't skip the
-            // attach. Capture is done by the caller-specific branch below
-            // (CaptureOriginalStateAsync for LIFX/Hue) AFTER attach.
-            if (device != null)
-            {
-                var deviceGuid = GetDeviceGuid(device);
-                if (deviceGuid != Guid.Empty)
-                    Layers.MappingLayers.SetDeviceDisabled(deviceGuid, false);
-            }
+            if (device == null) return;
 
-            if (surface != null && device != null && !surface.Devices.Contains(device))
+            var deviceGuid = GetDeviceGuid(device);
+            if (deviceGuid != Guid.Empty)
+                MappingLayers.SetDeviceDisabled(deviceGuid, false);
+
+            if (!surface.Devices.Contains(device))
             {
-                surface.Attach(device);
-                AttachGlobalBrightness(device);
+                Devices.SetDisabled(device, false);
 
                 // Before the flush below, or a queue that is still paused drops
                 // that frame and the light keeps its restored colour.
                 (device as ISwitchableDevice)?.Resume();
 
-                // Tagged effects (startup rainbow, title-screen starfield)
-                // build their per-device ListLedGroup at the moment the tag
-                // is started — devices that were disabled at the time
-                // RunStartupEffects ran have no tagged group covering their
-                // LEDs, so Render never paints them and led.Color never
-                // changes. Without this, re-enabling a device while the
-                // startup rainbow is running leaves the bulb dark and the
-                // Mapping-tab preview shows no activity. Mirrors the
-                // behaviour of DevicesChanged.Added's "running animation,
-                // join the rig" path for hot-plug.
-                var deviceGuid = GetDeviceGuid(device);
-                if (deviceGuid != Guid.Empty)
-                    SyncTaggedEffectsForDevice(deviceGuid);
-
-                // Mark all layers tied to this device for re-process so
-                // their processors rebuild fresh ListLedGroups and re-paint
-                // the LEDs from scratch on the next GameController tick.
-                // This dirties the LEDs even when the layer's colour hasn't
-                // changed since pre-disable — without it, a Static red
-                // layer on a re-enabled bulb sees "RequestedColor==Color"
-                // (Render kept painting red during the disabled period and
-                // led.Update ran every surface tick to keep _color in
-                // sync), IsDirty=false, no SetData call, no UDP / HTTP.
-                foreach (var layer in MappingLayers.GetLayers().Values)
-                {
-                    if (layer.deviceGuid == deviceGuid)
-                        layer.requestUpdate = true;
-                }
-
-                // Force a full surface render + flushed device update in a
-                // single locked pass. Render walks every attached LedGroup
-                // and writes RequestedColor for each LED it covers; the
-                // following device.Update(true) phase then returns every
-                // LED with RequestedColor.A > 0 regardless of IsDirty,
-                // so the queue receives the LED state immediately on
-                // re-enable instead of waiting for the next decorator
-                // tick to dirty something. Caches in LIFX's queue are
-                // already cleared above so the per-zone diff doesn't
-                // suppress this flush.
-                try { surface.Update(flushLeds: true); } catch { }
+                JoinRunningEffects(device, deviceGuid);
+                try { surface.Update(UpdateFlags.FlushLeds); }
+                catch (Exception ex) { Debug.WriteLine(ex); }
 
                 // After the flush, so a light wakes up already showing our colours.
                 if (device is ISwitchableDevice switchable)
                     RunOnWorker(switchable.WakeAsync);
-
-                lock (_activeDevicesLock)
-                {
-                    if (_activeDevices.ContainsKey(device))
-                        _activeDevices[device] = true;
-                    else
-                        _activeDevices.Add(device, true);
-                }
-
             }
+
+            SetActive(device, true);
+        }
+
+        private static void SetActive(IRGBDevice device, bool active)
+        {
+            lock (_activeDevicesLock) _activeDevices[device] = active;
+        }
+
+        // Effects and layers collect their LEDs when they start, so a device that
+        // comes later has to be added to them.
+        private static void JoinRunningEffects(IRGBDevice device, Guid deviceGuid)
+        {
+            if (deviceGuid == Guid.Empty) return;
+
+            if (_loaded && !GameController.IsGameConnected() && !HasActiveTaggedEffect("startup")) RunStartupEffects();
+            else SyncTaggedEffectsForDevice(deviceGuid);
+
+            foreach (var layer in MappingLayers.GetLayers().Values)
+                if (layer.deviceGuid == deviceGuid) layer.requestUpdate = true;
         }
 
         // These talk to the light over the network, so the UI does not wait.
@@ -336,14 +218,6 @@ namespace Chromatics.Core
             try { await work(); }
             catch (Exception ex) { Debug.WriteLine(ex); }
         });
-
-        private static void AttachGlobalBrightness(IRGBDevice device)
-        {
-            var corrections = device.ColorCorrections;
-            if (corrections == null) return;
-            if (!corrections.Contains(GlobalBrightnessCorrection.Instance))
-                corrections.Add(GlobalBrightnessCorrection.Instance);
-        }
 
         // Reverse lookup from IRGBDevice to the Chromatics-managed GUID. Used by
         // tagged-effect builders (RunStartupEffects, BuildTitleScreenAnimation)
@@ -365,26 +239,16 @@ namespace Chromatics.Core
             return Guid.Empty;
         }
 
-        // Per-device brightness needs the device GUID, which is only known
-        // once DevicesChanged.Added fires. Called from there after the GUID
-        // has been computed; idempotent on re-attach.
-        private static void AttachPerDeviceBrightness(IRGBDevice device, Guid deviceGuid)
+        private static void AttachBrightness(IRGBDevice device, Guid deviceGuid)
         {
-            if (device == null || deviceGuid == Guid.Empty) return;
+            var correction = _perDeviceBrightness.GetOrAdd(deviceGuid, _ => new BrightnessCorrection());
+            correction.BrightnessPercent = MappingLayers.GetDeviceBrightness(deviceGuid);
 
-            var correction = _perDeviceBrightness.GetOrAdd(deviceGuid, _ => new PerDeviceBrightnessCorrection());
-            correction.BrightnessPercent = Layers.MappingLayers.GetDeviceBrightness(deviceGuid);
-
-            var corrections = device.ColorCorrections;
-            if (corrections != null && !corrections.Contains(correction))
-                corrections.Add(correction);
-
-            // Hue applies brightness via the bridge's separate brightness
-            // channel — RGB scaling alone leaves xy chromaticity unchanged.
-            if (device is Chromatics.Extensions.RGB.NET.Devices.Hue.HueDevice hueDevice)
-                hueDevice.SetPerDeviceBrightness(correction);
+            BrightnessCorrection[] wanted = [BrightnessCorrection.Global, correction];
+            var current = device.ColorCorrections.OfType<BrightnessCorrection>().ToList();
+            foreach (var missing in wanted.Except(current)) device.ColorCorrections.Add(missing);
+            foreach (var old in current.Except(wanted)) device.ColorCorrections.Remove(old);
         }
-
 
         // Pushes a new per-device brightness value to the active correction.
         // Called by MappingLayers.SetDeviceBrightness after persisting; the
@@ -395,233 +259,122 @@ namespace Chromatics.Core
                 correction.BrightnessPercent = value;
         }
 
-        private static void DevicesChanged(object sender, DevicesChangedEventArgs e)
+        private static DeviceHost CreateDeviceHost()
         {
-            var device = e.Device;
-            var enviroment = new FileInfo(Assembly.GetExecutingAssembly().Location).DirectoryName;
-
-            //Generate GUID for Device
-            int counter = 1;
-            var guid = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
-
-            if (e.Action == DevicesChangedEventArgs.DevicesChangedAction.Added)
-            {
-                //Device Added
-
-                // Some providers hand us a device with zero LEDs (SDK silent
-                // on the geometry, or a model we have no layout for). Without
-                // at least one Led the device is invisible to every layer,
-                // so synthesise a sensible default grid from KeyLocalization
-                // — keyboards get the full QWERTY ANSI 104, headsets get a
-                // 2x2 left-ear / right-ear quartet.
-                Helpers.DefaultLayoutInference.Apply(device);
-
-                // Logitech per-key keyboards arrive from RGB.NET with every
-                // LED at Y=0 (LogitechPerKeyRGBDevice.InitializeLayout lays
-                // them out in a single horizontal row at pos*19,0). That
-                // breaks any decorator that reads Led.Location for spatial
-                // computation — most visibly conical gradients, which use
-                // atan2(dy, dx) and degenerate to a left-half / right-half
-                // fade when every dy is 0. Per-key matrix-grid effects
-                // (CircularPulse via DeviceGridHelper) are unaffected
-                // because they use the QWERTY row/col grid, not Location.
-                //
-                // Apply the matching shipped layout XML over the top so
-                // Location matches the physical keycap. Mice / headsets
-                // get the same treatment for consistency. Falls through
-                // silently when the model has no shipped layout.
-                Helpers.LogitechLayoutFixup.Apply(device, enviroment);
-
-                lock (_devicesLock)
-                {
-                    while (_devices.ContainsKey(guid))
-                    {
-                        var deviceName = Helpers.DeviceHelper.IdentityName(device.DeviceInfo) + counter;
-                        guid = Helpers.DeviceHelper.GenerateDeviceGuid(deviceName);
-                        counter++;
-                    }
-                    _devices.Add(guid, device);
-                }
-
-                // Attach to the RGBSurface here for hot-plug ONLY. Startup
-                // attachment is owned by SurfaceExtensions.Load, which calls
-                // provider.Initialize() (during which DevicesChanged fires
-                // for every initial device) and THEN surface.Attach(provider.Devices).
-                // Attaching during Initialize would cause Load's later
-                // surface.Attach pass to throw "already attached", so we
-                // gate on IRGBDeviceProvider.IsInitialized — false during
-                // Initialize, true once Load has completed and any
-                // subsequent AddDevice is from a provider's runtime
-                // hot-plug logic (e.g. PlayStation USB/BT connect).
-                //
-                // Persisted per-device disable state (schema v5+) wins over
-                // hot-plug attach: if the user disabled this device in the
-                // Mapping tab, leave it detached. They'll re-enable it via
-                // the Mapping tab toggle when they want it back, which
-                // triggers AddDevice + (for Hue/LIFX) state capture.
-                var senderProvider = sender as IRGBDeviceProvider;
-                bool isHotPlug = senderProvider?.IsInitialized == true;
-                bool isDisabled = Layers.MappingLayers.IsDeviceDisabled(guid);
-                if (isHotPlug && !isDisabled && surface != null && !surface.Devices.Contains(device))
-                    surface.Attach(device);
-
-                AttachGlobalBrightness(device);
-                AttachPerDeviceBrightness(device, guid);
-
-                #if DEBUG
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Found {device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}: {device.DeviceInfo.DeviceName} (ID: {guid}).");
-                #else
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Found {device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}: {device.DeviceInfo.DeviceName}.");
-                #endif
-
-                lock (_activeDevicesLock)
-                {
-                    if (_activeDevices.ContainsKey(device))
-                        _activeDevices[device] = !isDisabled;
-                    else
-                        _activeDevices.Add(device, !isDisabled);
-                }
-
-                // Hot-plug into a running startup animation: rebuild the
-                // "startup" tagged ledgroups so the new device participates.
-                // RunStartupEffects builds a fresh ListLedGroup per device at
-                // the moment it's called — devices added later are otherwise
-                // never included, which is what manifested as "DS5 hot-plug
-                // controller stays on firmware-default blue while the rest
-                // of the rig is in the startup rainbow".
-                //
-                // Gated on isHotPlug + an existing "startup" tag so we don't
-                // restart the animation during the initial DevicesChanged
-                // burst (Load owns that path), and so we don't accidentally
-                // re-fire startup over the user's running game effects.
-                if (isHotPlug && HasActiveTaggedEffect("startup"))
-                {
-                    RunStartupEffects();
-                }
-
-                DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
-
-            }
-            else if (e.Action == DevicesChangedEventArgs.DevicesChangedAction.Removed)
-            {
-                //Device Removed
-
-                #if DEBUG
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Lost {device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}: {device.DeviceInfo.DeviceName} (ID: {guid}).");
-                #else
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Lost {device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}: {device.DeviceInfo.DeviceName}.");
-                #endif
-
-                // Detach from the surface for hot-plug only — same reasoning
-                // as the Added branch above. During provider unload
-                // (UnloadDeviceProvider) the surface.Detach is already done
-                // before Reset() fires DevicesChanged.Removed for each device.
-                // Detaching here too would throw "not attached".
-                var senderProviderRemoved = sender as IRGBDeviceProvider;
-                bool isHotUnplug = senderProviderRemoved?.IsInitialized == true;
-                if (isHotUnplug && surface != null && surface.Devices.Contains(device))
-                {
-                    try { surface.Detach(device); } catch { }
-                }
-
-                lock (_devicesLock)
-                {
-                    if (_devices.ContainsKey(guid))
-                        _devices.Remove(guid);
-                }
-
-                lock (_activeDevicesLock)
-                {
-                    if (_activeDevices.ContainsKey(device))
-                        _activeDevices[device] = false;
-                    else
-                        _activeDevices.Add(device, false);
-                }
-
-                DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
-            }
-
-            
-            surface.AlignDevices();
-
-            /*
-            if (_loaded)
-            {
-                StopEffects();
-                ResetLayerGroups();
-                    
-                if (!GameController.IsGameConnected())
-                    RunStartupEffects();
-            }
-            */
+            var host = new DeviceHost(surface, PrepareDevice, device => MappingLayers.IsDeviceDisabled(GetDeviceGuid(device)));
+            host.Added += OnDeviceAdded;
+            host.Lost += _ => DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
+            host.Returned += OnDeviceReturned;
+            host.Removed += OnDeviceRemoved;
+            return host;
         }
 
-        // Shared provider teardown for every exit path: normal Unload, the
-        // Setup trigger bail-out, and Setup's outer catch. Detach and
-        // bookkeeping run sequentially on this thread (the surface is not
-        // thread-safe), then the stateful smart-light providers (LIFX, Hue,
-        // Nanoleaf) dispose in parallel under one 30s ceiling - each blocks
-        // in Dispose while restoring its devices, so sequential disposal
-        // makes the wait additive across brands. Native-SDK providers keep
-        // the sequential dispose; some vendor SDKs are touchy about which
-        // thread tears them down.
-        private static void TeardownLoadedProviders()
+        // Runs before the device is drawn for the first time.
+        private static void PrepareDevice(IRGBDevice device)
         {
-            var deferredRestore = new List<IRGBDeviceProvider>();
-            foreach (var deviceProvider in loadedDeviceProviders)
-            {
-                bool statefulRestore = DeviceProviders.RestoresLights(deviceProvider);
+            var guid = Identify(device);
+            AttachBrightness(device, guid);
 
-                UnloadDeviceProvider(deviceProvider, removeFromList: false, disposeProvider: !statefulRestore);
-                if (statefulRestore) deferredRestore.Add(deviceProvider);
+            // Without a LED no layer can paint the device.
+            DefaultLayoutInference.Apply(device);
+
+            // Logitech puts every key in one row, and effects that read key
+            // positions come out as stripes.
+            LogitechLayoutFixup.Apply(device);
+        }
+
+        // Saved layers belong to a hash of the name. Devices of the same name are
+        // numbered as they arrive.
+        private static Guid Identify(IRGBDevice device)
+        {
+            var name = Helpers.DeviceHelper.IdentityName(device.DeviceInfo);
+            lock (_devicesLock)
+            {
+                if (!_knownGuids.TryGetValue(device.Id, out var guid) || !IsFree(guid))
+                {
+                    guid = Helpers.DeviceHelper.GenerateDeviceGuid(name);
+                    for (int number = 1; !IsFree(guid); number++) guid = Helpers.DeviceHelper.GenerateDeviceGuid(name + number);
+                }
+
+                _knownGuids[device.Id] = guid;
+                _devices[guid] = device;
+                return guid;
             }
 
-            if (deferredRestore.Count > 0)
-            {
-                var restoreTasks = deferredRestore
-                    .Select(p => System.Threading.Tasks.Task.Run(() =>
-                    {
-                        try { p.Dispose(); }
-                        catch (Exception ex)
-                        {
-                            Logger.WriteConsole(Enums.LoggerTypes.Error, $"Provider dispose error during shutdown: {ex.Message}");
-                        }
-                    }))
-                    .ToArray();
+            // An unplugged device makes room, because some ids contain the USB
+            // port and the same device then comes back as another one.
+            bool IsFree(Guid guid) => !_devices.TryGetValue(guid, out var holder)
+                || holder.Id == device.Id || holder.ConnectionState == DeviceConnectionState.Disconnected;
+        }
 
-                if (!System.Threading.Tasks.Task.WaitAll(restoreTasks, TimeSpan.FromSeconds(30)))
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, "Smart-light restore hit the 30s shutdown ceiling; remaining restores were abandoned.");
+        private static void OnDeviceAdded(IRGBDevice device)
+        {
+            var guid = GetDeviceGuid(device);
+            var disabled = MappingLayers.IsDeviceDisabled(guid);
+            SetActive(device, !disabled);
+
+            // The provider decides by the name alone, which is wrong for the second device of a name.
+            if (device is IOwnDevice own && own.IsPaused != disabled)
+            {
+                if (disabled) own.Pause();
+                else
+                {
+                    own.Resume();
+                    RunOnWorker(own.WakeAsync);
+                }
+            }
+            else if (disabled) (device as ISwitchableDevice)?.Pause();
+
+            WarnLimitedDevice(device);
+            surface.AlignDevices();
+            if (!disabled) JoinRunningEffects(device, guid);
+            DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        private static void OnDeviceReturned(IRGBDevice device)
+        {
+            // Another device of the same name can have taken its place meanwhile.
+            // This one then goes by the settings and layers of its new id.
+            if (GetDeviceGuid(device) == Guid.Empty)
+            {
+                var guid = Identify(device);
+                AttachBrightness(device, guid);
+
+                var disabled = MappingLayers.IsDeviceDisabled(guid);
+                Devices.SetDisabled(device, disabled);
+                SetActive(device, !disabled);
+                if (!disabled) JoinRunningEffects(device, guid);
             }
 
-            loadedDeviceProviders = [];
+            DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        private static void OnDeviceRemoved(IRGBDevice device)
+        {
+            lock (_devicesLock)
+            {
+                foreach (var guid in _devices.Where(d => ReferenceEquals(d.Value, device)).Select(d => d.Key).ToList())
+                    _devices.Remove(guid);
+            }
+
+            lock (_activeDevicesLock) _activeDevices.Remove(device);
+            surface.AlignDevices();
+            DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
         }
 
         public static void Unload()
         {
-            // The window can close while launch is still loading. Without the wait
-            // nothing counts as loaded yet, and lights that are on stay that way.
+            // The window can close while launch is still loading. Closing the
+            // providers also cancels the one that is starting.
             _closing = true;
-            DeviceProviders.FinishPending(DeviceProviders.All, TimeSpan.FromSeconds(10));
+            Devices.CloseAsync(TimeSpan.FromSeconds(30)).Wait();
             _setupIdle.Wait(TimeSpan.FromSeconds(5));
-
-            if (!_loaded) return;
 
             try
             {
-                TeardownLoadedProviders();
-
-                // Stop and dispose of the update trigger. Previously this only called
-                // Stop(), which left the trigger's internal timer and its handle alive.
-                if (_timerUpdateTrigger != null)
-                {
-                    _timerUpdateTrigger.Stop();
-                    _timerUpdateTrigger.Dispose();
-                    _timerUpdateTrigger = null;
-                }
-
+                _timerUpdateTrigger?.Dispose();
+                _timerUpdateTrigger = null;
                 surface.Updating -= Surface_Updating;
-                surface.Exception -= surfaceExceptionEventHandler;
-
                 surface.Dispose();
             }
             catch (Exception ex)
@@ -634,350 +387,18 @@ namespace Chromatics.Core
             }
         }
 
-        public static bool LoadDeviceProvider(IRGBDeviceProvider provider)
-            => LoadDeviceProvider(provider, out _);
-
-        // Overload that surfaces the caught exception to the caller so toggle
-        // / first-run handlers can react to specific failure shapes (e.g.
-        // Logitech's "Failed to initialize Logitech-SDK." when G HUB isn't
-        // running) without re-parsing the console log. Returns null in
-        // loadError when the call succeeds or is a no-op (provider already
-        // loaded).
-        public static bool LoadDeviceProvider(IRGBDeviceProvider provider, out Exception loadError)
-        {
-            loadError = null;
-            try
-            {
-                if (provider == null) return false;
-
-                if (!loadedDeviceProviders.Contains(provider))
-                {
-                    //Attach device provider
-                    foreach (var device in provider.Devices)
-                    {
-                        Console.WriteLine(@"Device: " + device.DeviceInfo.DeviceName);
-
-                        // Skip surface.Attach for devices the user previously
-                        // disabled in the Mapping tab (persisted via
-                        // layers.chromatics4 schema v5+). The device still
-                        // gets registered through DevicesChanged.Added so it
-                        // appears in the Mapping tab list — re-enabling it
-                        // there calls AddDevice which performs the attach
-                        // and (for stateful providers like Hue/LIFX) captures
-                        // the bulb's pre-Chromatics state.
-                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
-                        bool disabled = Layers.MappingLayers.IsDeviceDisabled(guidProbe);
-
-                        if (!disabled)
-                            surface.Attach(device);
-                        AttachGlobalBrightness(device);
-                    }
-
-                    var showErrors = AppSettings.GetSettings().showDeviceErrors;
-
-#if DEBUG
-                    showErrors = true;
-#endif
-
-                    provider.DevicesChanged += DevicesChanged;
-
-                    var initError = LoadProviderWithDiagnostics(provider);
-
-                    // Subscribed after the load so start-up failures are
-                    // reported once, by the probe, with the provider named.
-                    // This handler covers runtime errors from here on, and
-                    // stays behind the user's preference — a load failure is
-                    // actionable and reports either way.
-                    if (showErrors)
-                        provider.Exception += deviceExceptionEventHandler;
-
-                    System.Collections.Immutable.ImmutableInterlocked.Update(ref loadedDeviceProviders, loaded => loaded.Add(provider));
-
-                    if (initError != null)
-                        loadError ??= initError;
-
-                    // Warn the user when a freshly-loaded provider gives us
-                    // devices whose hardware/SDK can't accept per-LED writes
-                    // (zone-only or single-colour fallback). Effects that
-                    // depend on per-LED spatial position — radial pulses,
-                    // ripples, audio-visualizer columns — degrade visually
-                    // on those devices, and the user can't tell whether
-                    // it's a Chromatics bug or hardware limit without this
-                    // hint. Logitech is the only provider with a known set
-                    // of zone/per-device fallback classes; the helper is
-                    // pattern-matchable and easy to extend.
-                    WarnLimitedDevices(provider);
-
-                    // surface.Load attaches every device in provider.Devices
-                    // unconditionally (the comment in DevicesChanged about
-                    // "startup attachment is owned by SurfaceExtensions.Load"
-                    // is the source of truth here). Our pre-Load skip-attach
-                    // loop above is moot for async providers (Hue/LIFX),
-                    // whose Devices collection is empty until Initialize
-                    // runs INSIDE Load. To honour the persisted disable
-                    // state we have to detach the disabled devices here,
-                    // AFTER Load has populated provider.Devices and put
-                    // them on the surface.
-                    //
-                    // Pausing drops frames that were buffered while the device
-                    // was briefly on the surface. AddDevice resumes it.
-                    foreach (var device in provider.Devices)
-                    {
-                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
-                        if (!Layers.MappingLayers.IsDeviceDisabled(guidProbe))
-                            continue;
-                        if (surface.Devices.Contains(device))
-                            surface.Detach(device);
-                        (device as ISwitchableDevice)?.Pause();
-                        lock (_activeDevicesLock)
-                        {
-                            if (_activeDevices.ContainsKey(device))
-                                _activeDevices[device] = false;
-                            else
-                                _activeDevices.Add(device, false);
-                        }
-                    }
-
-                    if (_loaded)
-                    {
-                        StopEffects();
-                        ResetLayerGroups();
-
-                        if (!GameController.IsGameConnected())
-                            RunStartupEffects();
-                    }
-
-                    return true;
-                }
-
-                return false;
-            }
-            catch (Exception ex)
-            {
-                // Asynchronous providers (Hue, LIFX, OpenRGB) fail before
-                // populating Devices, so the old `provider.Devices.FirstOrDefault().DeviceInfo.DeviceName`
-                // log line NRE'd inside the catch and masked the real error.
-                // Provider type name is always available and more useful for
-                // diagnosis anyway (which provider failed, not which device).
-                var label = provider?.GetType().Name ?? "Unknown";
-
-                // RGB.NET singletons (Corsair in particular) can throw
-                // ObjectDisposedException when Load is called after the
-                // provider's own teardown path disposed Instance. The user
-                // still sees the load failure in console, but Sentry doesn't
-                // get spammed — the root cause is upstream and a single
-                // failed load is non-fatal (Chromatics carries on with the
-                // remaining providers).
-                bool benign = ex is ObjectDisposedException;
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"[{label}] LoadDeviceProvider Error: {ex.Message}", forwardToSentry: !benign);
-
-                // Logitech-SDK init failure can route through the catch
-                // (synchronous throw) AND/OR through the surface.Exception
-                // event handler (async). Dispatch to the shared helper so
-                // every channel produces the same G HUB tip.
-                LogLogitechSdkHintIfNeeded(ex);
-
-                loadError = ex;
-                return false;
-            }
-
-        }
-
-        // Stand-in for surface.Load(provider) that reports what went wrong
-        // instead of swallowing it, without changing which failures are fatal.
-        //
-        // RGB.NET's Load calls Initialize(throwExceptions: false), and its
-        // Throw() only rethrows when that flag is set — otherwise it raises
-        // the Exception event and returns to the caller, which carries on.
-        // A provider whose native SDK is missing or refused to start ends up
-        // reporting success: the HID scan still lists the hardware, so the
-        // devices show up in the Mapping tab and never light. Nothing reaches
-        // the console tab and nothing reaches our caller.
-        //
-        // The probe below decides per exception instead: ExceptionEventArgs.Throw
-        // is the only gate Throw() checks, and a handler can set it regardless of
-        // what Initialize was passed. Non-critical exceptions keep today's
-        // behaviour (logged, provider keeps going); critical ones abort the
-        // provider and are returned to the caller. Either way the exception is
-        // caught here, so one bad provider never stops the others loading.
-        //
-        // throwExceptions stays false on purpose. Initialize assigns it to the
-        // provider's ThrowsExceptions property and never clears it, so passing
-        // true left every later Throw() call throwing for the rest of the
-        // provider's life - including from update-queue send faults, where a
-        // dropped bulb connection became an unobserved task exception and took
-        // the app down (CHROMATICS-1W/1S/1V/1R/1T).
-        private static Exception LoadProviderWithDiagnostics(IRGBDeviceProvider provider)
-        {
-            Exception captured = null;
-            var label = provider.GetType().Name;
-
-            void Probe(object sender, ExceptionEventArgs args)
-            {
-                // Only a critical exception means the provider failed. RGB.NET
-                // also raises this event per device from GetLoadedDevices, with
-                // isCritical false, when one device of many fails to add - the
-                // load carries on and the rest attach normally. Treating those
-                // as the verdict reported a working provider as failed and
-                // handed the caller a load error it should not have had.
-                if (args.IsCritical)
-                    captured ??= args.Exception;
-                else
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices,
-                        $"[{label}] a device was skipped: {args.Exception.Message}", forwardToSentry: false);
-
-                args.Throw = args.IsCritical;
-            }
-
-            provider.Exception += Probe;
-            bool initialized = true;
-            try
-            {
-                if (!provider.IsInitialized)
-                    initialized = provider.Initialize(RGBDeviceType.All, throwExceptions: false);
-            }
-            catch (Exception ex)
-            {
-                captured ??= ex;
-                initialized = false;
-            }
-            finally
-            {
-                provider.Exception -= Probe;
-            }
-
-            surface?.Attach(provider.Devices);
-
-            if (captured != null)
-            {
-                Logger.WriteConsole(Enums.LoggerTypes.Error,
-                    $"[{label}] failed to start: {captured.Message}", forwardToSentry: false);
-                LogLogitechSdkHintIfNeeded(captured);
-            }
-            else if (!initialized)
-            {
-                // Initialize swallows an RGBDeviceException thrown straight out
-                // of a provider's SDK setup, rather than routing it through
-                // Throw() where the probe would see it, so all we get back is
-                // false. Say the provider failed rather than let it look loaded.
-                Logger.WriteConsole(Enums.LoggerTypes.Error,
-                    $"[{label}] failed to start and gave no reason. Check that the vendor software is installed and running.",
-                    forwardToSentry: false);
-            }
-            else if (provider.Devices.Count == 0)
-            {
-                // Loaded without complaint and handed us nothing. Benign for
-                // the smart-light providers when the user owns no bulbs, but
-                // for an SDK provider it usually means the vendor software
-                // isn't running, so say so rather than leave a dead toggle.
-                Logger.WriteConsole(Enums.LoggerTypes.Devices,
-                    $"[{label}] loaded but reported no devices.", forwardToSentry: false);
-            }
-
-            return captured;
-        }
-
-        // Surface a one-time console warning per provider load when devices
-        // can't accept per-LED writes — zone-based or single-colour SDK
-        // fallbacks. Effects that depend on per-LED spatial position
-        // (CircularPulse, BPMRipple, AudioVisualizer) degrade visibly on
-        // those devices, and the user otherwise has no way to tell whether
-        // it's a hardware limit or a Chromatics bug. Pattern-match on the
-        // device's runtime class — RGB.NET names them <Brand><Family>RGBDevice
-        // (LogitechZoneRGBDevice, LogitechPerDeviceRGBDevice, etc.).
-        // Extend the type-name list as new providers ship limited-mode
-        // device classes.
+        // Effects that need the position of each LED look wrong on devices
+        // without per-LED control. Nobody can tell that from a bug without a hint.
         private static readonly Dictionary<string, string> _limitedDeviceTypeWarnings = new(StringComparer.Ordinal)
         {
             ["LogitechZoneRGBDevice"]      = "is using zone-based lighting (the SDK limits this model to a small number of zones); radial effects (CircularPulse, BPMRipple, AudioVisualizer) will look like horizontal stripes rather than circles",
             ["LogitechPerDeviceRGBDevice"] = "is using single-colour lighting (the SDK exposes one zone for the whole device); radial and per-key effects will paint a single uniform colour",
         };
 
-        private static void WarnLimitedDevices(IRGBDeviceProvider provider)
+        private static void WarnLimitedDevice(IRGBDevice device)
         {
-            if (provider == null) return;
-            try
-            {
-                foreach (var device in provider.Devices)
-                {
-                    string typeName = device.GetType().Name;
-                    if (!_limitedDeviceTypeWarnings.TryGetValue(typeName, out var description)) continue;
-
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices,
-                        $"[Devices] '{device.DeviceInfo.DeviceName}' {description}.",
-                        forwardToSentry: false);
-                }
-            }
-            catch { /* diagnostic — never fatal */ }
-        }
-
-        // disposeProvider false lets Unload() defer the blocking Dispose of
-        // the stateful smart-light providers so their restores can run in
-        // parallel; the surface detach and bookkeeping still run here, on
-        // this thread, because the RGB.NET surface is not thread-safe.
-        public static void UnloadDeviceProvider(IRGBDeviceProvider provider, bool removeFromList = true, bool disposeProvider = true)
-        {
-            bool anyRemoved = false;
-            try
-            {
-                if (loadedDeviceProviders.Contains(provider))
-                {
-                    foreach (var device in provider.Devices)
-                    {
-                        // Guard against double-detach. RGB.NET's surface throws
-                        // "The device 'X' is not attached to this surface." when
-                        // Detach is called on a device that's already been
-                        // removed (e.g. via a per-device disable in the Mapping
-                        // tab, or a hot-unplug DevicesChanged race during
-                        // provider teardown). The same device may also appear
-                        // in provider.Devices after we've already detached it
-                        // earlier in this loop on certain provider
-                        // implementations. Skipping the detach in that case is
-                        // safe — the rest of the cleanup (_devices /
-                        // _activeDevices removal) still runs.
-                        if (surface != null && surface.Devices.Contains(device))
-                            surface.Detach(device);
-
-                        // Remove from _devices so the GUID slot is freed. Without this,
-                        // re-enabling the same provider constructs fresh device objects with the
-                        // same names, hits the GUID-collision loop, and registers them under
-                        // counter-suffixed GUIDs — leaving stale entries that show up as
-                        // phantom duplicates in the Mapping tab.
-                        lock (_devicesLock)
-                        {
-                            var key = _devices.FirstOrDefault(kvp => ReferenceEquals(kvp.Value, device)).Key;
-                            if (key != default)
-                                _devices.Remove(key);
-                        }
-
-                        lock (_activeDevicesLock)
-                            _activeDevices.Remove(device);
-                        anyRemoved = true;
-                    }
-
-                    provider.Exception -= deviceExceptionEventHandler;
-                    provider.DevicesChanged -= DevicesChanged;
-
-                    if (removeFromList)
-                        System.Collections.Immutable.ImmutableInterlocked.Update(ref loadedDeviceProviders, loaded => loaded.Remove(provider));
-
-                    if (disposeProvider)
-                        provider.Dispose();
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"[{provider.Devices.FirstOrDefault()?.DeviceInfo.DeviceName}] UnloadDeviceProvider Error: {ex.Message}");
-            }
-
-            // Notify listeners that the device set changed. The DevicesChanged
-            // handler already fires DeviceConnectionChanged on hot-unplug, but
-            // a provider-level disable from Settings unsubscribes that handler
-            // before the manual surface.Detach loop runs above, so the event
-            // never reaches the Mapping view. Firing once here covers the
-            // settings-disable path for every provider in one place.
-            if (anyRemoved)
-                DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
+            if (_limitedDeviceTypeWarnings.TryGetValue(device.GetType().Name, out var description))
+                Logger.WriteConsole(Enums.LoggerTypes.Devices, $"[Devices] '{device.DeviceInfo.DeviceName}' {description}.", forwardToSentry: false);
         }
 
         public static bool IsLoaded()
@@ -1130,9 +551,8 @@ namespace Chromatics.Core
 
             var move = GradientMotion.PerSecond(surface, 100);
             var gradient = new RainbowGradient();
-            var ledgroup = new EffectLedGroup(surface);
+            var ledgroup = new EffectLedGroup(surface, device.Leds);
             ledgroup.ZIndex = EffectZIndex.StartupAnimation;
-            foreach (var led in device) ledgroup.AddLed(led);
             gradient.AddDecorator(move);
 
             if (device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard)
@@ -1164,7 +584,7 @@ namespace Chromatics.Core
             // disconnected) doesn't stack duplicates.
             StopTaggedEffects("startup");
 
-            var devices = surface.GetDevices(RGBDeviceType.All);
+            var devices = surface.Devices;
 
             var move = GradientMotion.PerSecond(surface, 100);
 
@@ -1180,14 +600,9 @@ namespace Chromatics.Core
                     continue;
 
                 var gradient = new RainbowGradient();
-                var ledgroup = new EffectLedGroup(surface);
+                var ledgroup = new EffectLedGroup(surface, device.Leds);
 
                 ledgroup.ZIndex = EffectZIndex.StartupAnimation;
-                foreach (var led in device)
-                {
-                    ledgroup.AddLed(led);
-                }
-
                 gradient.AddDecorator(move);
 
                 if (device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard)
@@ -1242,7 +657,7 @@ namespace Chromatics.Core
             }
         }
 
-        // Register a ListLedGroup as part of a named animation category, so
+        // Register an EffectLedGroup as part of a named animation category, so
         // a later StopTaggedEffects(tag) can detach JUST that animation's
         // groups without touching unrelated running effects (raid overlays,
         // weather, etc.). The group is also added to the global
@@ -1330,7 +745,7 @@ namespace Chromatics.Core
             }
 
             // Force a render so the black hits hardware before we detach.
-            try { surface?.Update(); } catch { }
+            try { surface.Update(); } catch { }
 
             lock (_runningEffectsLock)
             {
@@ -1356,8 +771,8 @@ namespace Chromatics.Core
         // RaidEffect, CutsceneAnimation), which run on the game-loop thread.
         // Every mutation of _runningEffects goes through _runningEffectsLock
         // here - handing out the live list let those processors race the
-        // locked Clear() in StopEffects / LoadDeviceProvider on the UI and
-        // thread-pool sides, which can corrupt List<T> internals.
+        // locked Clear() in StopEffects on the UI and thread-pool
+        // sides, which can corrupt List<T> internals.
         public static void AddRunningEffect(EffectLedGroup group)
         {
             if (group == null) return;
@@ -1390,11 +805,6 @@ namespace Chromatics.Core
         {
             lock (_activeDevicesLock)
                 return new Dictionary<IRGBDevice, bool>(_activeDevices);
-        }
-
-        public static IReadOnlyList<IRGBDeviceProvider> GetDeviceProviders()
-        {
-            return loadedDeviceProviders;
         }
 
         public static List<Led> GetLiveLayerGroupCollection()
@@ -1477,7 +887,7 @@ namespace Chromatics.Core
         public static void ClearAvaloniaPreviewCallback()
             => _avaloniaPreviewCallback = null;
 
-        private static void Surface_Updating(UpdatingEventArgs args)
+        private static void Surface_Updating(object sender, SurfaceUpdateEventArgs args)
         {
             if (!_loaded) return;
 

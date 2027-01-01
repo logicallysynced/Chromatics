@@ -18,8 +18,10 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 ## Files
 
+- `ConsoleLog.cs`: collects console and `verbose.log` lines for a test.
 - `TestConfigFolder.cs`: sends everything the tests save to a temporary folder.
 - `TestConfigFolderTests.cs`: the real settings folder is out of reach.
+- `Wait.cs`: waits for something another thread does, for at most 10 seconds.
 
 ## Rules
 
@@ -41,4 +43,4 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 ## References
 
-The project references our `RGB.NET.Core.dll` and the Sharlayan package directly, because neither flows through from the app project. Keep the Sharlayan version the same in both.
+The project references the Sharlayan package directly. Keep its version, and the version of `RGB.NET.Devices.Debug`, in step with the app project.

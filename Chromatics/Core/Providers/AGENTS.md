@@ -16,9 +16,8 @@ Parent: [Core](../AGENTS.md).
 ## Rules
 
 - No field may name an RGB.NET or vendor type. Windows App Control can block those libraries, and a field would break Settings along with the provider. Providers are passed as `object`, and a test checks it.
-- Setup runs at launch and again on every enable. Clear lists before filling them.
+- `Prepare` returns a new provider every time. A stopped one cannot start again.
 - Put a setting a provider needs in `ProviderSetup`, never in the Settings tile. Launch would miss it.
-- Changes to one provider run one at a time, in the order they were asked for. `Load` and `Unload` run on the calling thread when nothing else is running, and queue otherwise. Await the task if you need the result.
-- Use `LoadInBackground` for anything that searches the network.
+- Changes to one provider run in the background, one at a time, in the order they were asked for. Await the task if you need the result.
+- `Waiting` means the provider cannot connect, for example because the vendor app is closed. Leave it on. It keeps trying, and its devices appear later.
 - Save the setting before calling `Unload`. Launch reads it when the provider's turn comes.
-- Set `RestoresLights` when disposing puts lights back, so exit closes those side by side within 30 seconds.

@@ -1,4 +1,4 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using HidSharp;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
@@ -8,38 +8,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
     // the device with a single LedId.Mouse1 LED placed at the origin of a
     // tiny synthetic grid. The Mapping tab places it visually wherever the
     // user wants — Chromatics doesn't infer a physical mouse layout.
-    public class RedragonDevice : AbstractRGBDevice<RedragonDeviceInfo>, ISwitchableDevice
+    public class RedragonDevice(DeviceId id, RedragonDeviceInfo info, RedragonUpdateQueue updateQueue, RedragonClientDefinition def, HidStream stream)
+        : OwnDevice<RedragonDeviceInfo>(id, info, updateQueue, stream)
     {
-        private readonly RedragonUpdateQueue _updateQueue;
-        private readonly RedragonClientDefinition _def;
+        public override string DevicePath => def.DevicePath;
 
-        public RedragonDevice(RedragonDeviceInfo info, RedragonUpdateQueue updateQueue, RedragonClientDefinition def)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public RedragonClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-
-        public void Resume()
-        {
-            _updateQueue.ResetCache();
-            _updateQueue.SetPerDeviceDisabled(false);
-        }
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
-
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
             const float cell = 30f;
-            var led = AddLed(LedId.Mouse1, new Point(0, 0), new Size(cell, cell));
-            if (led != null) led.Shape = Shape.Rectangle;
+            var led = leds.Add(LedId.Mouse1, new Point(0, 0), new Size(cell, cell));
+            led.Shape = Shape.Rectangle;
         }
     }
 }

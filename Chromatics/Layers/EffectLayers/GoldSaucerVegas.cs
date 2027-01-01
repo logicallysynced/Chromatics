@@ -3,6 +3,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -198,7 +199,7 @@ namespace Chromatics.Layers
             _hookedUpdating = true;
         }
 
-        private void OnSurfaceUpdating(UpdatingEventArgs args)
+        private void OnSurfaceUpdating(object sender, SurfaceUpdateEventArgs args)
         {
             var live = RGBController.GetLiveLayerGroups();
             lock (_suppressLock)

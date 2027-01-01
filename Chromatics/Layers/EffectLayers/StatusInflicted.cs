@@ -5,6 +5,7 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -186,7 +187,7 @@ namespace Chromatics.Layers
                 model.activeRipple = null;
             }
 
-            if (layergroup.Decorators.Count == 0)
+            if (layergroup.Decorators.Length == 0)
             {
                 layergroup.Attach(surface);
             }

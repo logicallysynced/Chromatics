@@ -1,73 +1,20 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
-    public class YeelightDevice : AbstractRGBDevice<YeelightDeviceInfo>, ISwitchableDevice
+    public class YeelightDevice(DeviceId id, YeelightDeviceInfo info, YeelightUpdateQueue updateQueue, YeelightClientDefinition def, YeelightConnection connection)
+        : OwnDevice<YeelightDeviceInfo>(id, info, updateQueue, connection)
     {
-        // Logical LED roles for a dual-light bulb. Single-light bulbs only
-        // use MainLight. Stored as the LED's CustomData so the UpdateQueue
-        // can dispatch a paint frame to set_rgb (main) vs bg_set_rgb (bg)
-        // without rebuilding a per-LedId mapping table.
-        public enum LightChannel { MainLight, BackgroundLight }
+        /// <summary>The LED of the second light in a bulb that has two.</summary>
+        public const LedId BackgroundLight = LedId.Custom2;
 
-        private readonly YeelightUpdateQueue _updateQueue;
-        private readonly YeelightClientDefinition _def;
-
-        public YeelightDevice(YeelightDeviceInfo info, YeelightUpdateQueue updateQueue, YeelightClientDefinition def)
-            : base(info, updateQueue)
+        // Strips get one LED as well. Yeelight cannot address their zones over
+        // the LAN, and several LEDs would promise control nobody has.
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public YeelightClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-
-        public void Resume()
-        {
-            _updateQueue.ResetCache();
-            _updateQueue.SetPerDeviceDisabled(false);
-        }
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
-
-        // Layout decisions:
-        //   - Single-light bulbs / strips / ceiling lights → 1 LED at Custom1
-        //     driving the main light element via set_rgb.
-        //   - Dual-light bulbs (Bedside Lamp 2 and any other with bg_set_rgb
-        //     in their SSDP support list) → 2 LEDs: Custom1 = main, Custom2
-        //     = background. The UpdateQueue reads each LED's CustomData to
-        //     pick which set_rgb variant to send.
-        //
-        // Strips / matrix devices intentionally still get 1 LED — Yeelight's
-        // LAN protocol can't address per-zone on those, and exposing N
-        // synthetic LEDs that all paint to the same set_rgb would just
-        // surprise users into thinking they had per-LED control they
-        // don't have. The Mapping tab still lets them position the single
-        // LED however they want.
-        private void InitializeLayout()
-        {
-            var main = AddLed(LedId.Custom1, new Point(0, 0), new Size(80));
-            if (main != null)
-            {
-                main.Shape = Shape.Circle;
-                main.LayoutMetadata = LightChannel.MainLight;
-            }
-
-            if (_def.HasBackgroundLight)
-            {
-                var bg = AddLed(LedId.Custom2, new Point(100, 0), new Size(80));
-                if (bg != null)
-                {
-                    bg.Shape = Shape.Circle;
-                    bg.LayoutMetadata = LightChannel.BackgroundLight;
-                }
-            }
+            leds.Add(LedId.Custom1, new Point(0, 0), new Size(80)).Shape = Shape.Circle;
+            if (def.HasBackgroundLight) leds.Add(BackgroundLight, new Point(100, 0), new Size(80)).Shape = Shape.Circle;
         }
     }
 }

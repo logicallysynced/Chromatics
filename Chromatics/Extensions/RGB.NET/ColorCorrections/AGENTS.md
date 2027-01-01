@@ -7,8 +7,7 @@ RGB.NET `IColorCorrection` types that dim a device without changing any effect. 
 
 ## Files
 
-- `GlobalBrightnessCorrection.cs`: the app-wide brightness percentage, a singleton added to every device.
-- `PerDeviceBrightnessCorrection.cs`: one device's percentage. `RGBController` keeps one per device GUID. It multiplies with the global one.
+- `BrightnessCorrection.cs`: a brightness percentage. `Global` is the app-wide one and goes on every device. `RGBController` keeps another per device GUID, and the two multiply.
 
 ## Rules
 

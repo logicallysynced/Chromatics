@@ -1,4 +1,5 @@
 using Chromatics.Enums;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
@@ -7,7 +8,6 @@ using Chromatics.Extensions.RGB.NET.Devices.Hue;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf;
-using Chromatics.Extensions.RGB.NET.Devices.PlayStation;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol;
 using Chromatics.Extensions.RGB.NET.Devices.Redragon;
@@ -41,29 +41,24 @@ namespace Chromatics.Core.Providers
     {
         private const int OpenRgbPort = 6742;
 
-        public static object Logitech() => LogitechDeviceProvider.Instance;
-        public static object CoolerMaster() => CoolerMasterDeviceProvider.Instance;
-        public static object Novation() => NovationDeviceProvider.Instance;
-        public static object Asus() => AsusDeviceProvider.Instance;
-        public static object Msi() => MsiDeviceProvider.Instance;
-        public static object SteelSeries() => SteelSeriesDeviceProvider.Instance;
-        public static object Wooting() => WootingDeviceProvider.Instance;
-        public static object DynamicLighting() => DynamicLightingRGBDeviceProvider.Instance;
-        public static object Redragon() => RedragonRGBDeviceProvider.Instance;
-        public static object EVision() => EVisionRGBDeviceProvider.Instance;
+        public static object Logitech() => new LogitechDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object CoolerMaster() => new CoolerMasterDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object Novation() => new NovationDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object Asus() => new AsusDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object Msi() => new MsiDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object SteelSeries() => new SteelSeriesDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object Wooting() => new WootingDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
+        public static object DynamicLighting() => new DynamicLightingRGBDeviceProvider();
+        public static object Redragon() => new RedragonRGBDeviceProvider();
+        public static object EVision() => new EVisionRGBDeviceProvider();
 
-        public static object Corsair()
+        // Without exclusive control iCUE keeps painting its own profile over ours,
+        // which shows as flicker.
+        public static object Corsair() => new CorsairDeviceProvider(new CorsairDeviceProviderOptions
         {
-            var bundled = Path.Combine(AppContext.BaseDirectory, "x64", "CUESDK.dll");
-            if (!CorsairDeviceProvider.PossibleX64NativePaths.Contains(bundled))
-                CorsairDeviceProvider.PossibleX64NativePaths.Add(bundled);
-
-            // Without exclusive control iCUE keeps painting its own profile over
-            // ours, which shows as flicker. It is read once, when the provider starts.
-            CorsairDeviceProvider.ExclusiveAccess = true;
-
-            return CorsairDeviceProvider.Instance;
-        }
+            ExclusiveAccess = true,
+            LibrarySearchPaths = { Path.Combine(AppContext.BaseDirectory, "x64", "CUESDK.dll") },
+        }, new ConsoleLoggerFactory());
 
         public static object Razer(SettingsModel settings)
         {
@@ -71,15 +66,13 @@ namespace Chromatics.Core.Providers
 #if DEBUG
             emulate = true;
 #endif
-            RazerDeviceProvider.Instance.LoadEmulatorDevices = emulate ? RazerEndpointType.All : RazerEndpointType.None;
-            return RazerDeviceProvider.Instance;
+            return new RazerDeviceProvider(new RazerDeviceProviderOptions
+            {
+                LoadEmulatorDevices = emulate ? RazerEndpointType.All : RazerEndpointType.None,
+            }, new ConsoleLoggerFactory());
         }
 
-        public static object PlayStation()
-        {
-            PlayStationProviderHooks.EnsureInstalled();
-            return PlayStationDeviceProvider.Instance;
-        }
+        public static object PlayStation() => new PlayStationDeviceProvider(loggerFactory: new ConsoleLoggerFactory());
 
         /// <summary>The server address. It has no control in the app, only the settings file.</summary>
         public static string OpenRgbAddress(SettingsModel settings) =>
@@ -88,28 +81,11 @@ namespace Chromatics.Core.Providers
         /// <summary>The same server as the console names it.</summary>
         public static string OpenRgbServer(SettingsModel settings) => $"{OpenRgbAddress(settings)}:{OpenRgbPort}";
 
-        public static object OpenRgb(SettingsModel settings)
+        public static object OpenRgb(SettingsModel settings) => new OpenRGBDeviceProvider(new OpenRGBDeviceProviderOptions
         {
-            var provider = OpenRGBDeviceProvider.Instance;
-            provider.DeviceDefinitions.Clear();
-            provider.AddDeviceDefinition(new OpenRGBServerDefinition
-            {
-                Port = OpenRgbPort,
-                Ip = OpenRgbAddress(settings),
-                ClientName = "Chromatics",
-            });
-            return provider;
-        }
-
-        // The provider reports a refused connection as a skipped device and
-        // then loads with no devices, which looks the same as an empty server.
-        public static Exception FindOpenRgbProblem()
-        {
-            var servers = OpenRGBDeviceProvider.Instance.DeviceDefinitions;
-            return servers.Any(server => server.Connected)
-                ? null
-                : new IOException(servers.FirstOrDefault()?.LastError ?? "The server did not answer.");
-        }
+            ClientName = "Chromatics",
+            Servers = { new OpenRGBServerDefinition(OpenRgbAddress(settings), OpenRgbPort) },
+        }, new ConsoleLoggerFactory());
 
         public static object Hue(SettingsModel settings)
         {
@@ -123,10 +99,7 @@ namespace Chromatics.Core.Providers
                 AdoptEveryHueLight(settings);
 
             // The client key is only for entertainment streaming, which we do not use.
-            var provider = HueRGBDeviceProvider.Instance;
-            provider.ClientDefinitions.Clear();
-            provider.ClientDefinitions.Add(new HueClientDefinition(settings.deviceHueBridgeIP, "chromatics", ""));
-            return provider;
+            return new HueRGBDeviceProvider { ClientDefinitions = { new HueClientDefinition(settings.deviceHueBridgeIP, "chromatics", "") } };
         }
 
         // Versions before 4.1.31 drove every light on the bridge and saved no
@@ -161,8 +134,7 @@ namespace Chromatics.Core.Providers
 
         public static object Lifx(SettingsModel settings)
         {
-            var provider = LifxRGBDeviceProvider.Instance;
-            provider.ClientDefinitions.Clear();
+            var provider = new LifxRGBDeviceProvider();
             foreach (var d in settings.deviceLifxAdoptedDevices ?? [])
                 provider.ClientDefinitions.Add(new LifxClientDefinition(
                     d.Mac, d.Label, Endpoint(d.LastIp, LifxDiscovery.LifxPort), d.ProductId, d.ZoneCount));
@@ -171,10 +143,7 @@ namespace Chromatics.Core.Providers
 
         public static object Nanoleaf(SettingsModel settings)
         {
-            NanoleafRGBDeviceProvider.UpdateRateHz = settings.nanoleafUpdateRateHz;
-
-            var provider = NanoleafRGBDeviceProvider.Instance;
-            provider.ClientDefinitions.Clear();
+            var provider = new NanoleafRGBDeviceProvider { UpdateRateHz = settings.nanoleafUpdateRateHz };
             foreach (var d in settings.deviceNanoleafAdoptedDevices ?? [])
             {
                 if (string.IsNullOrEmpty(d.AuthToken) || string.IsNullOrEmpty(d.LastIp)) continue;
@@ -192,8 +161,7 @@ namespace Chromatics.Core.Providers
             if (!(settings.deviceYeelightAdoptedDevices?.Count > 0))
                 AdoptEveryYeelight(settings);
 
-            var provider = YeelightRGBDeviceProvider.Instance;
-            provider.ClientDefinitions.Clear();
+            var provider = new YeelightRGBDeviceProvider();
             foreach (var d in settings.deviceYeelightAdoptedDevices ?? [])
                 provider.ClientDefinitions.Add(new YeelightClientDefinition(
                     d.Id, d.Label, Endpoint(d.LastIp, d.LastPort > 0 ? d.LastPort : 55443), d.Model, d.FirmwareVersion, d.Support));
@@ -241,8 +209,7 @@ namespace Chromatics.Core.Providers
                 if (settings.deviceQmkRawHidAdoptedDevices.Count > 0) AppSettings.SaveSettings(settings);
             }
 
-            var provider = QmkRawHidRGBDeviceProvider.Instance;
-            provider.AdoptedDevices.Clear();
+            var provider = new QmkRawHidRGBDeviceProvider();
             foreach (var d in settings.deviceQmkRawHidAdoptedDevices)
                 provider.AdoptedDevices.Add(new QmkRawHidAdoptedDeviceFilter(d.VendorId, d.ProductId, d.Manufacturer, d.Product));
             return provider;
@@ -276,8 +243,7 @@ namespace Chromatics.Core.Providers
             if (!(settings.deviceAlienwareAdoptedDevices?.Count > 0))
                 AdoptEveryAlienware(settings);
 
-            var provider = AlienwareRGBDeviceProvider.Instance;
-            provider.ClientDefinitions.Clear();
+            var provider = new AlienwareRGBDeviceProvider();
             foreach (var d in settings.deviceAlienwareAdoptedDevices ?? [])
             {
                 if (!Enum.TryParse<AlienwareApiVersion>(d.ApiVersion, out var api)) api = AlienwareApiVersion.Unknown;

@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,6 +14,7 @@ using Chromatics.Interfaces;
 using Chromatics.Enums;
 using System.Threading;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using Sharlayan.Core.Enums;
 
@@ -113,7 +115,7 @@ namespace Chromatics.Core
                     && !MappingLayers.IsDeviceEffectsEnabled(deviceGuid))
                     continue;
 
-                var ledgroup = new EffectLedGroup(surface, device);
+                var ledgroup = new EffectLedGroup(surface, device.Leds);
 
                 // numberOfLeds = ceil(count/4) with a floor of 1 — makes the
                 // animation actually pick a "star" on 1–3 LED devices (Hue,
@@ -124,11 +126,6 @@ namespace Chromatics.Core
                 int starCount = Math.Max(1, ledgroup.Count() / 4);
                 var starfield = new StarfieldDecorator(ledgroup, starCount, 10, 500, highlightColors, surface, false, baseColor);
                 ledgroup.ZIndex = EffectZIndex.TitleScreen;
-
-                foreach (var led in device)
-                {
-                    ledgroup.AddLed(led);
-                }
 
                 ledgroup.Brush = new SolidColorBrush(baseColor);
                 ledgroup.AddDecorator(starfield);
@@ -156,17 +153,12 @@ namespace Chromatics.Core
                 ColorHelper.ColorToRGBColor(palette.MenuHighlight3.Color)
             };
 
-            var ledgroup = new EffectLedGroup(surface, device);
+            var ledgroup = new EffectLedGroup(surface, device.Leds);
 
             // See BuildTitleScreenAnimation for the floor-of-1 rationale.
             int starCount = Math.Max(1, ledgroup.Count() / 4);
             var starfield = new StarfieldDecorator(ledgroup, starCount, 10, 500, highlightColors, surface, false, baseColor);
             ledgroup.ZIndex = EffectZIndex.TitleScreen;
-
-            foreach (var led in device)
-            {
-                ledgroup.AddLed(led);
-            }
 
             ledgroup.Brush = new SolidColorBrush(baseColor);
             ledgroup.AddDecorator(starfield);
@@ -697,7 +689,7 @@ namespace Chromatics.Core
                             }
                             baseProcessor.Process(layer);
                             // Raid effect overlay runs on every base layer regardless of
-                            // its subtype. The processor manages its own ListLedGroup at a
+                            // its subtype. The processor manages its own EffectLedGroup at a
                             // higher ZIndex so it visibly overrides whichever base layer
                             // the user has chosen when the conditions are met.
                             Chromatics.Layers.RaidEffectProcessor.Instance.Process(layer);

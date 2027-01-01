@@ -1,47 +1,23 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using RGB.NET.Core;
 using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 {
-    public class LifxDevice : AbstractRGBDevice<LifxDeviceInfo>, ISwitchableDevice
+    public class LifxDevice(DeviceId id, LifxDeviceInfo info, LifxUpdateQueue updateQueue, LifxClientDefinition def)
+        : OwnDevice<LifxDeviceInfo>(id, info, updateQueue)
     {
-        private readonly LifxUpdateQueue _updateQueue;
-        private readonly LifxClientDefinition _def;
+        public Task CaptureOriginalStateAsync(bool turnOnIfOff = true) => updateQueue.CaptureOriginalStateAsync(turnOnIfOff);
 
-        public LifxDevice(LifxDeviceInfo info, LifxUpdateQueue updateQueue, LifxClientDefinition def)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public LifxClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public Task CaptureOriginalStateAsync(bool turnOnIfOff = true) => _updateQueue.CaptureOriginalStateAsync(turnOnIfOff);
-
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-        public Task RestoreAsync() => _updateQueue.RestoreOriginalStateAsync();
-
-        public void Resume()
-        {
-            _updateQueue.ResetCache();
-            _updateQueue.SetPerDeviceDisabled(false);
-        }
+        public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 
         // Painting does not switch a light on. Capturing its state again would,
         // but would also save our own colours as the ones to put back.
-        public Task WakeAsync()
+        public override Task WakeAsync()
         {
-            _updateQueue.EnsurePoweredOn();
+            updateQueue.EnsurePoweredOn();
             return Task.CompletedTask;
         }
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
 
         // Layout maps device shape to RGB.NET LEDs. Three families:
         //   - multizone strips → N LEDs in a row, where N is whatever the
@@ -54,14 +30,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // reports 70 zones is treated as multizone even though the catalog
         // doesn't flag its product id, because the device itself is the
         // ground truth.
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            var product = LifxProductCatalog.GetOrDefault(_def.ProductId);
+            var product = LifxProductCatalog.GetOrDefault(def.ProductId);
 
             // Multizone if either the device reports more than one zone OR
             // the catalog hints it (covers the case where the discovery
             // GetExtendedColorZones reply was dropped on the network).
-            int zones = _def.ZoneCount > 1 ? _def.ZoneCount
+            int zones = def.ZoneCount > 1 ? def.ZoneCount
                       : product.IsMultizone && product.HintZones > 0 ? product.HintZones
                       : 0;
 
@@ -72,10 +48,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 const float cellWidth = 60f;
                 for (int i = 0; i < zones; i++)
                 {
-                    var led = AddLed((LedId)((int)LedId.Custom1 + i),
+                    var led = leds.Add((LedId)((int)LedId.Custom1 + i),
                         new Point(i * cellWidth, 0),
                         new Size(cellWidth, 14));
-                    if (led != null) led.Shape = Shape.Rectangle;
+                    led.Shape = Shape.Rectangle;
                 }
                 return;
             }
@@ -92,17 +68,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                     for (int col = 0; col < width; col++)
                     {
                         int idx = row * width + col;
-                        var led = AddLed((LedId)((int)LedId.Custom1 + idx),
+                        var led = leds.Add((LedId)((int)LedId.Custom1 + idx),
                             new Point(col * cellSize, row * cellSize),
                             new Size(cellSize, cellSize));
-                        if (led != null) led.Shape = Shape.Rectangle;
+                        led.Shape = Shape.Rectangle;
                     }
                 }
                 return;
             }
 
-            var single = AddLed(LedId.Custom1, new Point(0, 0), new Size(80));
-            if (single != null) single.Shape = Shape.Circle;
+            var single = leds.Add(LedId.Custom1, new Point(0, 0), new Size(80));
+            single.Shape = Shape.Circle;
         }
     }
 }

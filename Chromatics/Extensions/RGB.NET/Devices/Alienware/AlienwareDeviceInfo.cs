@@ -13,6 +13,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             Manufacturer = string.IsNullOrEmpty(def.Manufacturer) ? "Alienware" : def.Manufacturer;
             Model = string.IsNullOrEmpty(def.Product) ? $"AlienFX {def.ApiVersion}" : def.Product;
             DeviceName = string.IsNullOrEmpty(def.Product) ? $"Alienware AlienFX ({def.ApiVersion})" : def.Product;
+            EarlierWithSameName = earlierWithSameName;
             IdentityName = earlierWithSameName > 0 ? DeviceName + earlierWithSameName : DeviceName;
 
             // Per-key keyboards (V5 notebook, V8 external) → Keyboard.
@@ -30,8 +31,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         public RGBDeviceType DeviceType { get; }
         public string DeviceName { get; }
         public string IdentityName { get; }
+        public int EarlierWithSameName { get; }
         public string Manufacturer { get; }
         public string Model { get; }
-        public object LayoutMetadata { get; set; }
     }
 }

@@ -1,6 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Localization;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

@@ -1,4 +1,3 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol;
 using RGB.NET.Core;
 using System.Collections.Generic;
@@ -6,42 +5,18 @@ using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 {
-    public class NanoleafDevice : AbstractRGBDevice<NanoleafDeviceInfo>, ISwitchableDevice
+    public class NanoleafDevice(DeviceId id, NanoleafDeviceInfo info, NanoleafUpdateQueue updateQueue, IReadOnlyList<NanoleafPanelPosition> panels, IReadOnlyList<int> slotTable)
+        : OwnDevice<NanoleafDeviceInfo>(id, info, updateQueue)
     {
-        private readonly NanoleafUpdateQueue _updateQueue;
-        private readonly NanoleafClientDefinition _def;
-        private readonly IReadOnlyList<NanoleafPanelPosition> _panels;
-        private readonly IReadOnlyList<int> _slotTable;
+        public Task CaptureAndStartAsync(bool turnOnIfOff = true) => updateQueue.CaptureAndStartAsync(turnOnIfOff);
 
-        public NanoleafDevice(NanoleafDeviceInfo info, NanoleafUpdateQueue updateQueue, NanoleafClientDefinition def, IReadOnlyList<NanoleafPanelPosition> panels, IReadOnlyList<int> slotTable)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            _panels = panels;
-            _slotTable = slotTable;
-            InitializeLayout();
-        }
+        public override void Close() => updateQueue.CloseStream();
 
-        public NanoleafClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public Task CaptureAndStartAsync(bool turnOnIfOff = true) => _updateQueue.CaptureAndStartAsync(turnOnIfOff);
-
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-        public Task RestoreAsync() => _updateQueue.RestoreOriginalStateAsync();
-
-        public void Resume()
-        {
-            _updateQueue.ResetCache();
-            _updateQueue.SetPerDeviceDisabled(false);
-        }
+        public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 
         // The restore left streaming mode, and panels that started out turned
         // off never entered it. Until then they ignore our frames.
-        public Task WakeAsync() => _updateQueue.EnsureStreamingAsync();
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction) => _updateQueue.SetPerDeviceBrightness(correction);
+        public override Task WakeAsync() => updateQueue.EnsureStreamingAsync();
 
         // One LED per live panel at its real layout centroid, with the LedId
         // taken from the panel's SLOT in the persisted slot table - not its
@@ -51,17 +26,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         // return. Nanoleaf coordinates are y-up; we flip to y-down to match
         // RGB.NET / screen space, and normalise so the minimum corner sits
         // at the origin.
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            if (_panels == null || _panels.Count == 0)
+            if (panels == null || panels.Count == 0)
             {
-                var single = AddLed(LedId.Custom1, new Point(0, 0), new Size(60));
-                if (single != null) single.Shape = Shape.Circle;
+                var single = leds.Add(LedId.Custom1, new Point(0, 0), new Size(60));
+                single.Shape = Shape.Circle;
                 return;
             }
 
             int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
-            foreach (var p in _panels)
+            foreach (var p in panels)
             {
                 if (p.X < minX) minX = p.X;
                 if (p.Y < minY) minY = p.Y;
@@ -77,15 +52,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             float spanY = (maxY - minY);
 
             var byId = new Dictionary<int, NanoleafPanelPosition>();
-            foreach (var p in _panels) byId[p.PanelId] = p;
+            foreach (var p in panels) byId[p.PanelId] = p;
 
-            for (int slot = 0; slot < _slotTable.Count; slot++)
+            for (int slot = 0; slot < slotTable.Count; slot++)
             {
-                if (!byId.TryGetValue(_slotTable[slot], out var p)) continue;
+                if (!byId.TryGetValue(slotTable[slot], out var p)) continue;
                 float x = (p.X - minX) * scale;
                 float y = (spanY - (p.Y - minY)) * scale; // flip y-up to y-down
-                var led = AddLed((LedId)((int)LedId.Custom1 + slot), new Point(x, y), new Size(60));
-                if (led != null) led.Shape = Shape.Rectangle;
+                var led = leds.Add((LedId)((int)LedId.Custom1 + slot), new Point(x, y), new Size(60));
+                led.Shape = Shape.Rectangle;
             }
         }
     }

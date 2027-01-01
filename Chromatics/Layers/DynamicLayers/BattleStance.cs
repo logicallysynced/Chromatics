@@ -3,6 +3,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +45,7 @@ namespace Chromatics.Layers
             // Loop through all LEDs and assign to device layer (Order of LEDs is not important for a highlight layer)
             var ledArray = GetLedArray(layer);
 
-            // Add new ListLedGroup to _layergroups with updated LEDs and create a new instance of it
+            // Add new EffectLedGroup to _layergroups with updated LEDs and create a new instance of it
             EffectLedGroup updatedLayerGroup;
 
             if (_layergroups.ContainsKey(layer.layerID))
@@ -54,8 +55,7 @@ namespace Chromatics.Layers
                 if (layer.requestUpdate)
                 {
                     // Replace the existing LEDs
-                    updatedLayerGroup?.RemoveLeds(updatedLayerGroup);
-                    updatedLayerGroup?.AddLeds(ledArray);
+                    updatedLayerGroup?.SetLeds(ledArray);
                 }
             }
             else

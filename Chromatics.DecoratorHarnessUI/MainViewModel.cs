@@ -1,43 +1,31 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Timers;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Chromatics.Core.Providers;
 using Chromatics.Extensions.RGB.NET.Decorators;
-using Chromatics.Extensions.RGB.NET.Devices;
-using Chromatics.Extensions.RGB.NET.Devices.LIFX;
-using RGB.NET.Devices.PlayStation;
 using RGB.NET.Core;
 using Chromatics.Extensions.RGB.NET;
-using RGB.NET.Presets.Textures.Gradients;
-using RGB.NET.Devices.Asus;
-using RGB.NET.Devices.CoolerMaster;
-using RGB.NET.Devices.Corsair;
-using RGB.NET.Devices.Logitech;
-using RGB.NET.Devices.Msi;
-using RGB.NET.Devices.Novation;
-using RGB.NET.Devices.OpenRGB;
-using RGB.NET.Devices.Razer;
-using RGB.NET.Devices.SteelSeries;
-using RGB.NET.Devices.Wooting;
+using Chromatics.Helpers;
+using Chromatics.Models;
 using RGBColor = RGB.NET.Core.Color;
-using SolidColorBrush = RGB.NET.Core.SolidColorBrush;
-using GradientStop = RGB.NET.Presets.Textures.Gradients.GradientStop;
-using Timer = System.Timers.Timer;
+using SolidColorBrush = RGB.NET.Rendering.SolidColorBrush;
+using GradientStop = RGB.NET.Rendering.GradientStop;
 
 namespace Chromatics.DecoratorHarnessUI;
 
 public partial class MainViewModel : ObservableObject, IDisposable
 {
-    private const int SurfaceTickMs = 50;
+    private const double UpdatesPerSecond = 20;
 
     private const int MaxColorSlots = 16;
 
-    private readonly RGBSurface _surface = new();
-    private Timer? _surfaceTimer;
-    private IRGBDeviceProvider? _loadedProvider;
-    private ListLedGroup? _activeGroup;
+    // The same options as the app, or the effects look different here.
+    private readonly RGBSurface _surface = new(
+        new SurfaceOptions { ClearAfterCommit = false, CompositeOverBlack = false }, new ConsoleLoggerFactory());
+    private readonly DeviceHost _host;
+    private EffectLedGroup? _activeGroup;
     private Action? _detachAction;
 
     // Optional always-on highlight that paints a static colour on the WASD
@@ -46,7 +34,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // output (harness-only diagnostic chrome).
     //
     // Implemented via a Surface.Updating subscription rather than a
-    // ListLedGroup at higher ZIndex because many decorators
+    // EffectLedGroup at higher ZIndex because many decorators
     // (StarfieldDecorator, BPMRipple, BPM* family) write LEDs directly via
     // their own surface.Updating handlers and ignore brush/group renders.
     // Subscribing late (after Start runs and decorators have subscribed)
@@ -57,27 +45,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel()
     {
         ColorSlots.CollectionChanged += OnColorSlotsChanged;
+
+        _host = new DeviceHost(_surface, LogitechLayoutFixup.Apply, _ => false);
+        _host.Added += _ => Avalonia.Threading.Dispatcher.UIThread.Post(ListDevices);
+        _host.Removed += _ => Avalonia.Threading.Dispatcher.UIThread.Post(ListDevices);
     }
 
     // ── Provider ─────────────────────────────────────────────────────────
 
-    public record ProviderItem(string Name, Func<IRGBDeviceProvider> Factory);
+    public record ProviderItem(string Name, Func<SettingsModel, object> Create);
 
     public static ProviderItem[] AvailableProviders { get; } =
     [
-        new("Razer",        () => RazerDeviceProvider.Instance),
-        new("Logitech",     () => LogitechDeviceProvider.Instance),
-        new("Corsair",      () => CorsairDeviceProvider.Instance),
-        new("CoolerMaster", () => CoolerMasterDeviceProvider.Instance),
-        new("Asus",         () => AsusDeviceProvider.Instance),
-        new("MSI",          () => MsiDeviceProvider.Instance),
-        new("SteelSeries",  () => SteelSeriesDeviceProvider.Instance),
-        new("Wooting",      () => WootingDeviceProvider.Instance),
-        new("Novation",     () => NovationDeviceProvider.Instance),
-        new("OpenRGB",      () => OpenRGBDeviceProvider.Instance),
-        new("PlayStation",  () => PlayStationDeviceProvider.Instance),
-        new("LIFX",         () => LifxRGBDeviceProvider.Instance),
+        new("Razer",        ProviderSetup.Razer),
+        new("Logitech",     _ => ProviderSetup.Logitech()),
+        new("Corsair",      _ => ProviderSetup.Corsair()),
+        new("CoolerMaster", _ => ProviderSetup.CoolerMaster()),
+        new("Asus",         _ => ProviderSetup.Asus()),
+        new("MSI",          _ => ProviderSetup.Msi()),
+        new("SteelSeries",  _ => ProviderSetup.SteelSeries()),
+        new("Wooting",      _ => ProviderSetup.Wooting()),
+        new("Novation",     _ => ProviderSetup.Novation()),
+        new("OpenRGB",      ProviderSetup.OpenRgb),
+        new("PlayStation",  _ => ProviderSetup.PlayStation()),
+        new(LifxName,       ProviderSetup.Lifx),
     ];
+
+    private const string LifxName = "LIFX";
 
     [ObservableProperty] private ProviderItem? _selectedProvider;
     [ObservableProperty] private bool _providerLoaded;
@@ -93,134 +87,73 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task LoadProvider()
     {
-        if (SelectedProvider is null) return;
+        if (SelectedProvider is not { } selected) return;
 
         ProviderStatus = "Loading...";
         try
         {
-            var provider = SelectedProvider.Factory();
-
-            // Native-DLL providers (Logitech, Corsair, etc.) resolve their
-            // PossibleX64NativePaths entries against the current working
-            // directory, which is the workspace root when the harness
-            // launches from VS or `dotnet run` — not the harness's own bin
-            // folder where the DLLs actually sit. Pre-pend an absolute path
-            // computed from the harness assembly location so the SDK loader
-            // finds the wrapper without the user juggling cwd. Mirrors what
-            // the main app does for Corsair in RGBController.Setup.
-            string asmDir = System.IO.Path.GetDirectoryName(
-                System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
-            if (!string.IsNullOrEmpty(asmDir))
+            // Not the user's settings, so the harness never changes those.
+            var settings = new SettingsModel();
+            if (selected.Name == LifxName && !await PickLifxLights(settings))
             {
-                if (provider is LogitechDeviceProvider)
-                {
-                    LogitechDeviceProvider.PossibleX64NativePaths.Insert(
-                        0, System.IO.Path.Combine(asmDir, "x64", "LogitechLedEnginesWrapper.dll"));
-                    LogitechDeviceProvider.PossibleX86NativePaths.Insert(
-                        0, System.IO.Path.Combine(asmDir, "x86", "LogitechLedEnginesWrapper.dll"));
-                }
-                else if (provider is CorsairDeviceProvider)
-                {
-                    CorsairDeviceProvider.PossibleX64NativePaths.Insert(
-                        0, System.IO.Path.Combine(asmDir, "x64", "CUESDK.dll"));
-                }
+                ProviderStatus = "Cancelled";
+                return;
             }
 
-            // LIFX is the only provider in the harness that needs an
-            // adoption gate — the LAN protocol has no concept of "all
-            // devices on the segment", so the user has to pick which
-            // bulbs Chromatics drives. Reuses the main app's adoption
-            // dialog (we have a project reference to Chromatics) and
-            // persists picks to a harness-local file so the user
-            // doesn't have to re-discover every launch.
-            if (provider is LifxRGBDeviceProvider lifxProvider)
+            var result = await _host.AddAsync(selected.Name, () => selected.Create(settings));
+            if (result is null)
             {
-                var saved = LoadHarnessLifxAdoptions();
-                var alreadyAdopted = saved.ToDictionary(d => d.Mac, d => d, StringComparer.OrdinalIgnoreCase);
-
-                var owner = GetMainWindow();
-                var dlg = new Chromatics.Views.LifxAdoptionDialog(alreadyAdopted);
-                if (owner is not null) await dlg.ShowDialog(owner);
-                else dlg.Show();
-
-                if (!dlg.Saved)
-                {
-                    ProviderStatus = "Cancelled";
-                    return;
-                }
-
-                SaveHarnessLifxAdoptions(dlg.SelectedDevices);
-
-                lifxProvider.ClientDefinitions.Clear();
-                foreach (var d in dlg.SelectedDevices)
-                {
-                    System.Net.IPEndPoint? ep = null;
-                    if (!string.IsNullOrEmpty(d.LastIp) && System.Net.IPAddress.TryParse(d.LastIp, out var ip))
-                        ep = new System.Net.IPEndPoint(ip, Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol.LifxDiscovery.LifxPort);
-                    lifxProvider.ClientDefinitions.Add(
-                        new LifxClientDefinition(d.Mac, d.Label, ep, d.ProductId, d.ZoneCount));
-                }
+                ProviderStatus = "Blocked: Windows did not load a library this provider needs.";
+                return;
             }
 
-            // Capture provider-side exceptions before we try to Initialize so
-            // the harness surfaces them in the status panel rather than
-            // silently coming up with zero devices. RGB.NET reports SDK
-            // failures (missing native DLL, vendor service not running,
-            // exclusive-mode conflict) through this event and would
-            // otherwise drop them on the floor when throwExceptions:false.
-            var providerErrors = new System.Text.StringBuilder();
-            void OnProviderException(object? s, ExceptionEventArgs e)
-                => providerErrors.AppendLine(e.Exception?.Message ?? e.Exception?.GetType().Name ?? "(null)");
-            provider.Exception += OnProviderException;
+            _surface.StartUpdating(UpdatesPerSecond);
+            ProviderLoaded = true;
+            ListDevices();
 
-            try
+            // The provider keeps trying, and ListDevices replaces this once a device appears.
+            if (Devices.Count == 0)
             {
-                provider.Initialize(throwExceptions: false);
-                _surface.Load(provider);
-                _loadedProvider = provider;
-
-                // Same Logitech-layout fixup the main app applies in
-                // RGBController.DevicesChanged.Added — rebinds Led.Location
-                // for Logitech keyboards/mice so position-aware decorators
-                // (conical gradients in particular) render correctly. RGB.NET's
-                // LogitechPerKeyRGBDevice ships every LED at Y=0 by default.
-                string asmDirForLayout = System.IO.Path.GetDirectoryName(
-                    System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
-                foreach (var d in _surface.Devices)
-                    Chromatics.Helpers.LogitechLayoutFixup.Apply(d, asmDirForLayout);
-
-                Devices.Clear();
-                foreach (var d in _surface.Devices)
-                    Devices.Add(new DeviceItem(d.DeviceInfo.DeviceName, d.DeviceInfo.DeviceType.ToString(), d));
-
-                StartSurfaceTick();
-                ProviderLoaded = true;
-
-                if (Devices.Count > 0)
-                {
-                    ProviderStatus = $"{Devices.Count} device(s) loaded";
-                }
-                else if (providerErrors.Length > 0)
-                {
-                    ProviderStatus = $"0 devices. SDK said: {providerErrors.ToString().Trim()}";
-                }
-                else
-                {
-                    ProviderStatus = "0 devices. SDK initialized but enumerated nothing — vendor service may not be running, or no supported hardware connected.";
-                }
-                // Now that the surface has devices, evaluate the WASD highlight
-                // hook so the toggle works even before the user starts an effect.
-                RefreshWasdOverlay();
+                var problems = string.Join(" ", result.Problems.Select(p => p.Message).Distinct());
+                ProviderStatus = problems.Length > 0
+                    ? $"0 devices, still trying. SDK said: {problems}"
+                    : "0 devices. Check that the vendor app is running and the hardware is connected.";
             }
-            finally
-            {
-                provider.Exception -= OnProviderException;
-            }
+
+            // Lets the toggle work before the first effect starts.
+            RefreshWasdOverlay();
         }
         catch (Exception ex)
         {
             ProviderStatus = $"Error: {ex.Message}";
         }
+    }
+
+    private void ListDevices()
+    {
+        var unselected = Devices.Where(d => !d.IsSelected).Select(d => d.Device).ToHashSet();
+
+        Devices.Clear();
+        foreach (var d in _surface.Devices)
+            Devices.Add(new DeviceItem(d.DeviceInfo.DeviceName, d.DeviceInfo.DeviceType.ToString(), d) { IsSelected = !unselected.Contains(d) });
+
+        ProviderStatus = $"{Devices.Count} device(s) loaded";
+    }
+
+    // LIFX has no "every light on the network", so the user picks them. The
+    // picks are kept in a file of the harness, not in the app's settings.
+    private static async Task<bool> PickLifxLights(SettingsModel settings)
+    {
+        var saved = LoadHarnessLifxAdoptions().ToDictionary(d => d.Mac, d => d, StringComparer.OrdinalIgnoreCase);
+
+        var dialog = new Chromatics.Views.LifxAdoptionDialog(saved);
+        if (GetMainWindow() is { } owner) await dialog.ShowDialog(owner);
+        else dialog.Show();
+        if (!dialog.Saved) return false;
+
+        SaveHarnessLifxAdoptions(dialog.SelectedDevices);
+        settings.deviceLifxAdoptedDevices = [.. dialog.SelectedDevices];
+        return true;
     }
 
     private static Avalonia.Controls.Window? GetMainWindow()
@@ -539,7 +472,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private RGBColor SlotRgb(int i)
     {
-        if (ColorSlots.Count == 0) return new RGBColor(0, 0, 0);
+        if (ColorSlots.Count == 0) return RGBColor.FromRgb(0, 0, 0);
         var idx = Math.Min(i, ColorSlots.Count - 1);
         return ToRgb(ColorSlots[idx].Color);
     }
@@ -547,7 +480,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string SlotCode(int i)
     {
         if (i < ColorSlots.Count) return Rgb(ColorSlots[i].Color);
-        return ColorSlots.Count > 0 ? Rgb(ColorSlots[^1].Color) : "new Color(255, 255, 255)";
+        return ColorSlots.Count > 0 ? Rgb(ColorSlots[^1].Color) : "Rgb.Of(255, 255, 255)";
     }
 
     private string SlotsArrayCode() => "new Color[] { " + string.Join(", ", ColorSlots.Select(s => Rgb(s.Color))) + " }";
@@ -1254,8 +1187,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var targetDevices = Devices.Where(d => d.IsSelected).Select(d => d.Device).ToList();
         if (targetDevices.Count == 0) return;
 
-        var leds = targetDevices.SelectMany(d => d).ToArray();
-        _activeGroup = new ListLedGroup(_surface, leds) { ZIndex = 100 };
+        var leds = targetDevices.SelectMany(d => d.Leds).ToArray();
+        _activeGroup = new EffectLedGroup(_surface, leds) { ZIndex = 100 };
         _activeGroup.Brush = new SolidColorBrush(ToRgb(ColorBase));
 
         try
@@ -1317,11 +1250,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             // the LEDs on the next tick, which is also fine.)
             if (wasSubscribed && ProviderLoaded)
             {
-                var black = new Color((byte)0, (byte)0, (byte)0);
+                var black = RGBColor.FromRgb(0, 0, 0);
                 foreach (var dev in _surface.Devices)
                 {
                     if (dev.DeviceInfo.DeviceType != RGBDeviceType.Keyboard) continue;
-                    foreach (var led in dev)
+                    foreach (var led in dev.Leds)
                     {
                         if (Array.IndexOf(WasdLedIds, led.Id) >= 0)
                             led.Color = black;
@@ -1343,7 +1276,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         LedId.Keyboard_W, LedId.Keyboard_A, LedId.Keyboard_S, LedId.Keyboard_D,
     ];
 
-    private void OnSurfaceUpdating_WriteWasd(UpdatingEventArgs args)
+    private void OnSurfaceUpdating_WriteWasd(object? sender, SurfaceUpdateEventArgs args)
     {
         if (!ParamAsdwHighlight) return;
 
@@ -1351,7 +1284,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         foreach (var dev in _surface.Devices)
         {
             if (dev.DeviceInfo.DeviceType != RGBDeviceType.Keyboard) continue;
-            foreach (var led in dev)
+            foreach (var led in dev.Leds)
             {
                 if (Array.IndexOf(WasdLedIds, led.Id) >= 0)
                     led.Color = col;
@@ -1475,7 +1408,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await CopyToClipboard(GeneratedCode);
     }
 
-    private static string Rgb(AvColor c) => $"new Color({c.R}, {c.G}, {c.B})";
+    private static string Rgb(AvColor c) => $"Rgb.Of({c.R}, {c.G}, {c.B})";
 
     private string BuildCodeSnippet(EffectEntry effect)
     {
@@ -1907,9 +1840,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     // True when the effect installs its decorator on a LinearGradient object
-    // rather than on the overlay ListLedGroup. These effects can't use the
-    // usual `layer.Decorators.Count == 0` rebuild gate (their decorator never
-    // touches `layer`, so Decorators.Count is permanently 0 and the effect
+    // rather than on the overlay EffectLedGroup. These effects can't use the
+    // usual `layer.Decorators.Length == 0` rebuild gate (their decorator never
+    // touches `layer`, so Decorators.Length is permanently 0 and the effect
     // rebuilds every tick → flicker + runaway speed). Rebuild guard on the
     // overlay's TextureBrush presence instead.
     private static bool IsGradientEffect(string name) => name is
@@ -1936,15 +1869,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // attaches to the overlay, so a rebuild is needed when Decorators.Count
         // is 0 OR the global state says no raid is running. For gradient-based
         // effects, the decorator lives on the LinearGradient (not on the
-        // overlay), so Decorators.Count is permanently 0 — gate on the
+        // overlay), so Decorators.Length is permanently 0 — gate on the
         // TextureBrush presence instead to avoid rebuilding every tick.
         string gate = isGradient
             ? "layer.Brush is not TextureBrush || !RaidEffectState.raidEffectsRunning"
-            : "layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning";
+            : "layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning";
 
         string phaseGate = isGradient
             ? "layer.Brush is not TextureBrush || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId"
-            : "layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId";
+            : "layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId";
 
         if (mode == "Raid Effect")
         {
@@ -2006,7 +1939,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     // ── Effect factory ───────────────────────────────────────────────────
 
-    private Action BuildEffect(EffectEntry effect, ListLedGroup group)
+    private Action BuildEffect(EffectEntry effect, EffectLedGroup group)
     {
         var baseCol = ToRgb(ColorBase);
         var colors = SlotsRgb();
@@ -2549,22 +2482,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // ── Helpers ──────────────────────────────────────────────────────────
 
     private static AvColor ToAv(byte r, byte g, byte b) => AvColor.FromRgb(r, g, b);
-    private static RGBColor ToRgb(AvColor c) => new(c.R, c.G, c.B);
-
-    private void StartSurfaceTick()
-    {
-        _surfaceTimer = new Timer(SurfaceTickMs) { AutoReset = true };
-        _surfaceTimer.Elapsed += (_, _) => { try { _surface.Update(); } catch { } };
-        _surfaceTimer.Start();
-    }
+    private static RGBColor ToRgb(AvColor c) => RGBColor.FromRgb(c.R, c.G, c.B);
 
     private void BlackoutSurface()
     {
         try
         {
-            var all = _surface.Devices.SelectMany(d => d).ToArray();
+            var all = _surface.Devices.SelectMany(d => d.Leds).ToArray();
             if (all.Length == 0) return;
-            var g = new ListLedGroup(_surface, all) { Brush = new SolidColorBrush(new RGBColor(0, 0, 0)) };
+            var g = new EffectLedGroup(_surface, all) { Brush = new SolidColorBrush(RGBColor.FromRgb(0, 0, 0)) };
             _surface.Update();
             g.Detach();
         }
@@ -2574,16 +2500,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         Stop();
-        _surfaceTimer?.Stop();
-        _surfaceTimer?.Dispose();
-        try { _surface.Dispose(); } catch { }
 
-        // Provider disposal stops the per-provider UpdateTrigger threads.
-        // Each provider's trigger is a Task.Factory.StartNew(... LongRunning ...)
-        // which spawns a foreground thread, and surface.Dispose only kills
-        // triggers explicitly registered via RegisterUpdateTrigger — not the
-        // providers' internal ones. Without this, the harness window closes
-        // but the process hangs around forever.
-        try { _loadedProvider?.Dispose(); } catch { }
+        // Before the surface, so smart lights are put back and no thread of a
+        // provider keeps the process alive.
+        try { _host.CloseAsync(TimeSpan.FromSeconds(10)).Wait(); } catch { }
+        try { _surface.Dispose(); } catch { }
     }
 }

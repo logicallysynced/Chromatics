@@ -1,32 +1,30 @@
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using RGB.NET.Core;
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Hue;
 
-public class HueDevice : AbstractRGBDevice<HueDeviceInfo>, ISwitchableDevice
+public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQueue)
+    : OwnDevice<HueDeviceInfo>(id, info, updateQueue)
 {
-    private readonly HueUpdateQueue _updateQueue;
-
-    public HueDevice(HueDeviceInfo deviceInfo, HueUpdateQueue updateQueue) : base(deviceInfo, updateQueue)
+    public Task CaptureOriginalStateAsync()
     {
-        _updateQueue = updateQueue;
-        InitializeLayout();
+        updateQueue.SliderBrightness = SliderBrightness;
+        return updateQueue.CaptureOriginalStateAsync();
     }
 
-    public void BeginShutdown() => _updateQueue.BeginShutdown();
-    public Task TurnOffAsync() => _updateQueue.TurnOffAsync();
-    public Task CaptureOriginalStateAsync() => _updateQueue.CaptureOriginalStateAsync();
+    public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 
-    public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-    public Task RestoreAsync() => _updateQueue.RestoreOriginalStateAsync();
-    public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
-
-    // Forwarded into the update queue so SetBrightness on the bridge picks
-    // up the per-device multiplier — uniform RGB scaling doesn't affect xy.
-    public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-        => _updateQueue.SetPerDeviceBrightness(correction);
+    // The sliders also dim the colour, but the bridge only takes its hue from
+    // that, so the brightness has to reach it as a number.
+    private double SliderBrightness()
+    {
+        var brightness = 100.0;
+        foreach (var correction in ColorCorrections.OfType<BrightnessCorrection>()) brightness *= correction.BrightnessPercent / 100.0;
+        return brightness;
+    }
 
     // Hue model id → RGB.NET layout (LedId + size). Specific models match
     // first; family prefixes catch newer/related SKUs that aren't in the
@@ -45,7 +43,7 @@ public class HueDevice : AbstractRGBDevice<HueDeviceInfo>, ISwitchableDevice
     //   LTP/LTC/LTF/LTT/LDT/LFF/LDD/LDF/LTD — Pendant/Ceiling/Floor/Table luminaires
     //   HBL/HEL/HIL/HML — Multi-source luminaires (Beyond, Entity, Impulse, Phoenix)
     //   MWM      — Wall/inline dimmer
-    private void InitializeLayout()
+    protected override void InitializeLeds(LedCollection.Builder leds)
     {
         string model = DeviceInfo.Model ?? "";
 
@@ -69,42 +67,42 @@ public class HueDevice : AbstractRGBDevice<HueDeviceInfo>, ISwitchableDevice
             "LST001" or "LST002" or "LCL001"
             or "LCX001" or "LCX002" or "LCX003"
             or "LCX004" or "LCX005" or "LCX006"
-                => AddLed(LedId.LedStripe1, new Point(0, 0), new Size(2000, 14)),
+                => leds.Add(LedId.LedStripe1, new Point(0, 0), new Size(2000, 14)),
 
             // ── BR30 reflectors: large round ────────────────────────────────
             "LCT002" or "LCT011" or "LTW011"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(80)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(80)),
 
             // ── GU10 spots: small round ─────────────────────────────────────
             "LCT003" or "LTW013" or "LTW014"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(50)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(50)),
 
             // ── Candles: slimmer round ──────────────────────────────────────
             "LCT012" or "LTW012"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(39)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(39)),
 
             // ── Hue Go: portable, larger ────────────────────────────────────
             "LLC020"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(150)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(150)),
 
             // ── A19 color bulbs (gen1+gen2 Extended Color, gen3 LCA) ────────
             "LCT001" or "LCT007" or "LCT010" or "LCT014" or "LCT015" or "LCT016"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(62)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(62)),
 
             // ── 1-10V wall dimmer ───────────────────────────────────────────
             "MWM001"
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(80)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(80)),
 
             // ── Color Light Module (LLM001) and CT modules (LLM010-012) ─────
             _ when model.StartsWith("LLM", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(50)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(50)),
 
             // ── Multi-source luminaires (Beyond/Entity/Impulse/Phoenix) ─────
             _ when model.StartsWith("HBL", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("HEL", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("HIL", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("HML", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(120)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(120)),
 
             // ── Pendant/Ceiling/Floor/Table/Downlight luminaires ────────────
             _ when model.StartsWith("LTP", StringComparison.OrdinalIgnoreCase)
@@ -116,33 +114,33 @@ public class HueDevice : AbstractRGBDevice<HueDeviceInfo>, ISwitchableDevice
                 || model.StartsWith("LDD", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LDF", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LTD", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(100)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(100)),
 
             // ── A19 color bulb families (LCA prefix catches gen3+) ──────────
             _ when model.StartsWith("LCA", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LCT", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(62)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(62)),
 
             // ── White / White Ambiance A19-style bulbs ──────────────────────
             _ when model.StartsWith("LWB", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LWA", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LTW", StringComparison.OrdinalIgnoreCase)
                 || model.StartsWith("LTA", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(62)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(62)),
 
             // ── Living Colors generic (Iris/Bloom/Aura/Disney) ──────────────
             _ when model.StartsWith("LLC", StringComparison.OrdinalIgnoreCase)
-                => AddLed(LedId.Custom1, new Point(0, 0), new Size(100)),
+                => leds.Add(LedId.Custom1, new Point(0, 0), new Size(100)),
 
             // ── Default: medium round ───────────────────────────────────────
-            _ => AddLed(LedId.Custom1, new Point(0, 0), new Size(50))
+            _ => leds.Add(LedId.Custom1, new Point(0, 0), new Size(50))
         };
 
         // Light strips render as elongated rectangles; everything else is a circle.
         bool isStrip = model is "LST001" or "LST002" or "LCL001"
                               or "LCX001" or "LCX002" or "LCX003"
                               or "LCX004" or "LCX005" or "LCX006";
-        if (led != null && !isStrip)
+        if (!isStrip)
             led.Shape = Shape.Circle;
     }
 }

@@ -7,6 +7,7 @@ using Chromatics.Interfaces;
 using Chromatics.Models;
 using NLog.Config;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using Sharlayan;
 using Sharlayan.Core;
 using Sharlayan.Models.ReadResults;
@@ -216,7 +217,7 @@ namespace Chromatics.Layers
             // _layergroups[layer.layerID] array exists but is empty
             // (FirstOrDefault → null). Either case used to throw a
             // NullReferenceException occasionally on close.
-            if (!effectApplied && layergroup != null && surface != null && layergroup.Decorators.Count <= 0)
+            if (!effectApplied && layergroup != null && surface != null && layergroup.Decorators.Length <= 0)
             {
                 layergroup.Attach(surface);
             }
@@ -236,7 +237,7 @@ namespace Chromatics.Layers
         }
 
 
-        private static void SetEffect(ILedGroupDecorator effect, EffectLedGroup layer)
+        private static void SetEffect(IGroupDecorator effect, EffectLedGroup layer)
         {
             RGBController.RemoveRunningEffect(layer);
 

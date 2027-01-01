@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="RGB.NET.Rendering" />
   </ItemGroup>
 
   <ItemGroup>
@@ -26,18 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The main Chromatics csproj suppresses the RGB.NET.Core PackageReference
-         with PrivateAssets='all' so the local DLL (with the CHROMATICS-15 fix)
-         wins over the transitive NuGet copy. <Reference> items don't flow
-         transitively through <ProjectReference>, so the test project needs
-         its own direct reference to see LedId / RGBSurface / etc. -->
-    <Reference Include="RGB.NET.Core">
-      <HintPath>..\Build Dependencies\RGB.NET\RGB.NET.Core.dll</HintPath>
-      <Private>True</Private>
-    </Reference>
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="RGB.NET.Devices.Debug" Version="[4.0.0-prerelease.6]" />
     <PackageReference Include="Sharlayan" Version="9.3.0" />
   </ItemGroup>
 

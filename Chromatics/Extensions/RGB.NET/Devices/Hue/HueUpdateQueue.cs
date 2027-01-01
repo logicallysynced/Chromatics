@@ -1,12 +1,12 @@
 ﻿using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Models;
 using HueApi;
 using HueApi.ColorConverters.Original.Extensions;
 using HueApi.Models;
 using HueApi.Models.Requests;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -17,7 +17,7 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 {
-    public class HueUpdateQueue : UpdateQueue
+    public class HueUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
@@ -29,15 +29,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // bulbs — modern wide-gamut lights (LCA series, light strips, etc.) get
         // visibly desaturated/wrong colors without their real model id.
         private readonly string _modelId;
-        private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        // Set true while the device is disabled in the Mapping tab so any
-        // buffered LED data that arrives via OnUpdate after surface.Detach
-        // gets dropped instead of racing the restore-to-original UpdateAsync.
-        // Cleared on re-enable in RGBController.AddDevice.
-        private volatile bool _perDeviceDisable;
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
         // Rate-limit error logs GLOBALLY across every HueUpdateQueue
         // instance. The bridge replies with HTML (e.g. an error page) when
         // we exceed its ~10 req/s budget; that breaks JSON parsing and
@@ -46,7 +37,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // throttle static means the user sees at most one line per window
         // total, regardless of how many bulbs are connected.
         private static DateTime _lastJsonErrorLog = DateTime.MinValue;
-        private static DateTime _lastGenericErrorLog = DateTime.MinValue;
         private static readonly System.Threading.Lock _errorLogLock = new();
         private static readonly TimeSpan ErrorLogInterval = TimeSpan.FromSeconds(15);
 
@@ -59,7 +49,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // E27 colour) need the bridge to do the interpolation for them.
         //
         // 150ms is 1.5x the per-bulb update interval (100ms — see
-        // CreateUpdateTrigger) so successive frames overlap and the
+        // the provider) so successive frames overlap and the
         // bridge retargets mid-fade, producing a continuous gradient
         // rather than a fade-then-hold staircase. Going higher feels
         // laggy on dynamic effects; going lower stops smoothing rapid
@@ -70,8 +60,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
         #region Constructors
 
-        public HueUpdateQueue(IDeviceUpdateTrigger updateTrigger, Light light, string modelId, LocalHueApi client)
-            : base(updateTrigger)
+        public HueUpdateQueue(DeviceUpdateLoop loop, Light light, string modelId, LocalHueApi client)
+            : base(loop)
         {
             _client = client;
             // The provider has already enumerated lights asynchronously before
@@ -86,39 +76,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
         #region Methods
 
-        // Set by the provider before sending TurnOff so any in-flight or queued
-        // Update() calls from the trigger thread become no-ops. Without this, the
-        // trigger could fire one more color update for some bulbs after we've
-        // already sent TurnOff, racing the bridge into the wrong final state.
-        public void BeginShutdown() => _shuttingDown = true;
-
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
-        // Called by HueRGBDeviceProvider.Dispose (inside Task.Run) before the
-        // trigger/client are torn down so the bridge returns to a known-off state
-        // on provider unload or app close. Callers are responsible for swallowing
-        // exceptions so a dead bridge never blocks shutdown.
-        //
-        // Kept for source-history continuity; new callers should prefer
-        // RestoreOriginalStateAsync below, which restores the full pre-
-        // Chromatics state (colour, brightness, on/off) instead of
-        // unconditionally turning the bulb off.
-        public Task TurnOffAsync()
-        {
-            if (_light == null || _client == null) return Task.CompletedTask;
-            try
-            {
-                return _client.Light.UpdateAsync(_light.Id, new UpdateLight().TurnOff());
-            }
-            catch
-            {
-                return Task.CompletedTask;
-            }
-        }
-
         // Captured state from before Chromatics first painted the bulb.
         // We store the live Light object directly because Hue's CLIP v2
         // response types (Color, Dimming, On, ColorTemperature) implement
@@ -129,7 +86,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // whatever they had pre-adoption.
         private Light _capturedLight;
 
-        // Snapshot of the bulb's current state before the trigger ramps up.
+        // Snapshot of the bulb's current state before we paint it.
         // Three GET attempts with backoff: a single failed GET at adoption
         // (bridge busy during the provider's burst of per-bulb calls) used
         // to leave _capturedLight null, which made the shutdown restore a
@@ -233,150 +190,45 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        /// <summary>The brightness sliders in percent. The bridge takes brightness apart from the colour.</summary>
+        public Func<double> SliderBrightness { get; set; } = () => 100;
+
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            // Update() is called sequentially by the trigger thread, but guard
-            // anyway in case the trigger is shared by multiple queues.
-            lock (_lock)
+            var (_, color) = changed[0];
+            try
             {
-                // Provider has begun teardown — drop the update so it can't race
-                // ahead of (or behind) the explicit TurnOff sequence. Same
-                // for per-device disable from the Mapping tab so a buffered
-                // colour frame can't race the restore-to-original send.
-                if (_shuttingDown || _perDeviceDisable) return true;
-
-                try
-                {
-                    if (_light == null)
-                    {
-                        HueRGBDeviceProvider.Instance.Throw(new Exception("Light not found."));
-                        return false;
-                    }
-
-                    // RGB.NET occasionally flushes an empty dataSet (device initialised
-                    // with no LEDs mapped yet, or a mid-reconnect tick). Indexing into
-                    // an empty span would throw IndexOutOfRange on the caller thread.
-                    if (dataSet.IsEmpty) return true;
-
-                    // Refresh per-tick: the user can adjust bridge brightness in
-                    // Settings while Chromatics is running. A snapshot at construction
-                    // time would never reflect those changes.
-                    var appSettings = AppSettings.GetSettings();
-
-                    Color color = dataSet[0].color;
-                    var rgbColorHue = new HueApi.ColorConverters.RGBColor(color.R, color.G, color.B);
-
-                    // Start brightness at the legacy hard cap (0-100) when the
-                    // user has set one, otherwise start at full and let the
-                    // slider multipliers below drive the whole value.
-                    //
-                    // Previously this path did `brightness = color.A * 100`
-                    // which looked sensible but broke the slider: several
-                    // RGB.NET brush / decorator paths leave `color.A` at 0
-                    // while still painting a visible R/G/B (Hue only sees xy
-                    // anyway, so brush code doesn't bother setting alpha).
-                    // A=0 → brightness=0 → the `brightness <= 0` guard below
-                    // hits TurnOff() every tick, and the sliders have nothing
-                    // to modulate. Starting at 100 makes the slider the
-                    // authoritative source of bulb luminance.
-                    double brightness;
-                    if (appSettings.deviceHueBridgeBrightness == -1)
-                    {
-                        brightness = 100.0;
-                    }
-                    else
-                    {
-                        brightness = Math.Clamp(appSettings.deviceHueBridgeBrightness, 0, 100);
-                    }
-
-                    // Hue maps RGB to xy chromaticity + a separate brightness value,
-                    // so the IColorCorrection chain (which scales R/G/B uniformly)
-                    // doesn't change the bulb's perceived brightness on its own —
-                    // xy is invariant to uniform RGB scaling. Apply both the
-                    // global multiplier and the per-device multiplier to the
-                    // bridge brightness here so the slider drives bulb luminance.
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    brightness *= globalPct / 100.0;
-                    brightness *= perDevicePct / 100.0;
-
-                    bool isBlack = color.R == 0 && color.G == 0 && color.B == 0;
-
-                    // Bridge firmware rejects on:true with brightness 0 — minimum
-                    // brightness in CLIP v2 is ~1%. Send an explicit off instead so
-                    // black LEDs actually turn the bulb off rather than snapping to
-                    // minimum brightness or returning an error. Clamp to [1, 100]
-                    // otherwise: the bridge silently rejects fractional values
-                    // below 1%, which at very-low slider values would manifest as
-                    // "bulb stays at last-seen brightness" (the slider looks dead).
-                    UpdateLight req;
-                    if (isBlack || brightness <= 0)
-                    {
-                        // Fade to off rather than snapping. A black frame mid-effect
-                        // (e.g. between two Vegas pulses) used to read as a hard cut;
-                        // with Duration the bulb dims smoothly into the off state.
-                        req = new UpdateLight
-                        {
-                            On = new On { IsOn = false },
-                            Dynamics = new Dynamics { Duration = FadeDurationMs },
-                        };
-                    }
-                    else
-                    {
-                        double finalBrightness = Math.Clamp(brightness, 1.0, 100.0);
-
-                        // Set the request fields DIRECTLY instead of via
-                        // SetBrightness/SetColor extension methods so we can
-                        // see the exact payload being assembled. The extension
-                        // methods each do `req.Dimming = new Dimming{...}` or
-                        // `req.Color = new ColorInfo{...}` and return the req;
-                        // inlining removes any chance of extension-method
-                        // ordering or return-value discarding hiding a bug.
-                        req = new UpdateLight
-                        {
-                            On = new On { IsOn = true },
-                            Dynamics = new Dynamics { Duration = FadeDurationMs },
-                            Dimming = new Dimming { Brightness = finalBrightness },
-                        };
-
-                        if (!string.IsNullOrEmpty(_modelId))
-                            req.SetColor(rgbColorHue, _modelId);
-                        else
-                            req.SetColor(rgbColorHue);
-                    }
-
-                    try
-                    {
-                        _client.Light.UpdateAsync(_light.Id, req).GetAwaiter().GetResult();
-                    }
-                    catch (JsonException jsonEx)
-                    {
-                        LogJsonError(jsonEx.Message);
-                    }
-                    catch (AggregateException aggEx)
-                    {
-                        foreach (var innerEx in aggEx.InnerExceptions)
-                        {
-                            if (innerEx is JsonException)
-                            {
-                                LogJsonError(innerEx.Message);
-                            }
-                            else
-                            {
-                                LogGenericError(innerEx.Message);
-                                HueRGBDeviceProvider.Instance.Throw(innerEx);
-                            }
-                        }
-                    }
-
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    HueRGBDeviceProvider.Instance.Throw(ex);
-                    return false;
-                }
+                _client.Light.UpdateAsync(_light.Id, CreateUpdate(color)).GetAwaiter().GetResult();
+                return true;
             }
+            catch (JsonException ex)
+            {
+                LogJsonError(ex.Message);
+                return false;
+            }
+        }
+
+        private UpdateLight CreateUpdate(Color color)
+        {
+            // -1 means no cap. Read every time, because the user can change it while we run.
+            double cap = AppSettings.GetSettings().deviceHueBridgeBrightness;
+            double brightness = (cap == -1 ? 100 : Math.Clamp(cap, 0, 100)) * SliderBrightness() / 100.0;
+            var fade = new Dynamics { Duration = FadeDurationMs };
+
+            // The bridge refuses a light that is on with no brightness.
+            if (brightness <= 0 || (color.R == 0 && color.G == 0 && color.B == 0))
+                return new UpdateLight { On = new On { IsOn = false }, Dynamics = fade };
+
+            var update = new UpdateLight
+            {
+                On = new On { IsOn = true },
+                Dynamics = fade,
+                // It ignores anything below 1, and the light would keep its last brightness.
+                Dimming = new Dimming { Brightness = Math.Clamp(brightness, 1.0, 100.0) },
+            };
+
+            var hueColor = new HueApi.ColorConverters.RGBColor(color.R, color.G, color.B);
+            return string.IsNullOrEmpty(_modelId) ? update.SetColor(hueColor) : update.SetColor(hueColor, _modelId);
         }
 
         // Rate-limited error logging. The bridge can return HTML error
@@ -399,18 +251,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 Logger.WriteConsole(LoggerTypes.Error,
                     $"[Hue] JSON Exception (suppressed for {ErrorLogInterval.TotalSeconds:F0}s): {message}",
                     forwardToSentry: false);
-            }
-        }
-
-        private static void LogGenericError(string message)
-        {
-            lock (_errorLogLock)
-            {
-                var now = DateTime.UtcNow;
-                if (now - _lastGenericErrorLog < ErrorLogInterval) return;
-                _lastGenericErrorLog = now;
-                Logger.WriteConsole(LoggerTypes.Error,
-                    $"[Hue] Exception (suppressed for {ErrorLogInterval.TotalSeconds:F0}s): {message}");
             }
         }
 

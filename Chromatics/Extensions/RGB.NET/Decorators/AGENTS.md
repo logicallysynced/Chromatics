@@ -57,7 +57,7 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 
 - Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. [Recordings](../../../../Chromatics.Tests/Effects/AGENTS.md) check this.
 - Get random numbers from `EffectRandom.Create()`, never `new Random()` or the clock. Recordings depend on it.
-- Group effects use `EffectLedGroup`, `SurfaceDecorator`, `IGroupDecorator`, `Rgb.Of` and `led.Paint`, so they also build on [RGB.NET 4.0](../../../../Chromatics.RgbNet4/AGENTS.md).
+- Group effects use `EffectLedGroup`, `SurfaceDecorator`, `IGroupDecorator`, `Rgb.Of` and `led.Paint` from the [parent folder](../AGENTS.md).
 - Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It tries the keyboard layout, then Mappings tab positions, then a made-up rectangle.
 - Paint LEDs missing from the grid with the base colour. Check a strip and a single LED.
 - Animate from elapsed time, never a frame count. The update rate changes when idle.

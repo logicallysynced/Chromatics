@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol;
 using HidSharp;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Threading;
 using Color = RGB.NET.Core.Color;
@@ -24,23 +24,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
     // without dropping. Going faster than that has been seen to cause the
     // firmware to fall back to a stored mode after a few seconds in
     // OpenRGB's own testing.
-    public class RedragonUpdateQueue : UpdateQueue
+    public class RedragonUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly RedragonClientDefinition _def;
         private readonly HidStream _stream;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        private volatile bool _perDeviceDisable;
         private bool _initialized;
 
         // Pre-allocated staging buffer for HID feature reports. HidSharp's
         // SetFeature requires a byte[]; we copy the stackalloc span into this
         // buffer instead of allocating a new array on every write.
         private readonly byte[] _featureReportBuffer = new byte[RedragonMouseProtocol.ReportLength];
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
 
         // Last frame's RGB triplet. Used to skip the two-report HID write
         // when nothing changed since the previous tick.
@@ -53,8 +49,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
 
         #region Constructors
 
-        public RedragonUpdateQueue(IDeviceUpdateTrigger trigger, RedragonClientDefinition def, HidStream stream)
-            : base(trigger)
+        public RedragonUpdateQueue(DeviceUpdateLoop loop, RedragonClientDefinition def, HidStream stream)
+            : base(loop)
         {
             _def = def;
             _stream = stream;
@@ -64,10 +60,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
 
         #region Lifecycle
 
-        public void BeginShutdown() => _shuttingDown = true;
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void ResetCache()
+        protected override void ResetCache()
         {
             lock (_lock)
             {
@@ -76,64 +69,47 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
             }
         }
 
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
         #endregion
 
         #region Update
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
-
-                try
+                if (IsSilent) return true;
+                // Pick the first matching LED's colour. Single-zone
+                // hardware — Chromatics paints LedId.Mouse1 (or whatever
+                // the device exposes), the firmware shows that one
+                // colour everywhere.
+                Color? source = null;
+                foreach (var (_, color) in changed)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
+                    source = color;
+                    break;
+                }
+                if (source == null) return true;
 
-                    // Pick the first matching LED's colour. Single-zone
-                    // hardware — Chromatics paints LedId.Mouse1 (or whatever
-                    // the device exposes), the firmware shows that one
-                    // colour everywhere.
-                    Color? source = null;
-                    foreach (var (_, color) in dataSet)
-                    {
-                        source = color;
-                        break;
-                    }
-                    if (source == null) return true;
+                ToRgb255(source.Value, out byte r, out byte g, out byte b);
 
-                    ToRgb255(source.Value, brightnessScale, out byte r, out byte g, out byte b);
+                if (!_initialized)
+                {
+                    EnsureInitialized();
+                    // Force a write through after init even if the
+                    // colour matches what we'd diff against, so the
+                    // first frame paints reliably.
+                    _haveLastColor = false;
+                }
 
-                    if (!_initialized)
-                    {
-                        EnsureInitialized();
-                        // Force a write through after init even if the
-                        // colour matches what we'd diff against, so the
-                        // first frame paints reliably.
-                        _haveLastColor = false;
-                    }
-
-                    if (_haveLastColor && r == _lastR && g == _lastG && b == _lastB)
-                        return true;
-
-                    if (!SendColorFrame(r, g, b))
-                        return false;
-
-                    _lastR = r; _lastG = g; _lastB = b;
-                    _haveLastColor = true;
+                if (_haveLastColor && r == _lastR && g == _lastG && b == _lastB)
                     return true;
-                }
-                catch (Exception ex)
-                {
-                    RedragonRGBDeviceProvider.Instance?.Throw(ex);
+
+                if (!SendColorFrame(r, g, b))
                     return false;
-                }
+
+                _lastR = r; _lastG = g; _lastB = b;
+                _haveLastColor = true;
+                return true;
             }
         }
 
@@ -185,31 +161,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
             }
             catch (System.IO.IOException ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices,
-                    $"[Redragon] {_def.Product}: HID write failed ({ex.Message}); pausing queue.",
-                    forwardToSentry: false);
-                _shuttingDown = true;
+                Logger.WriteVerbose($"[Redragon] {_def.Product}: HID write failed ({ex.Message}).");
+                LoseConnection();
                 return false;
             }
             catch (ObjectDisposedException)
             {
-                _shuttingDown = true;
+                LoseConnection();
                 return false;
             }
         }
 
         #endregion
 
-        #region Helpers
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
-        {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
-        }
-
-        #endregion
     }
 }

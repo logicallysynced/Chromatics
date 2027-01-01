@@ -28,7 +28,7 @@ namespace Chromatics.ViewModels
         public IEnumerable<DeviceToggleItem> Build() =>
         [
             Toggle(DeviceProviders.Razer, "Razer", "Enable/disable Razer device library. Default: Enabled"),
-            Toggle(DeviceProviders.Logitech, "Logitech", "Enable/disable Logitech device library. Requires Logitech G HUB to be running. Default: Enabled", () => TurnOnLogitech(DeviceProviders.Logitech)),
+            Toggle(DeviceProviders.Logitech, "Logitech", "Enable/disable Logitech device library. Requires Logitech G HUB to be running. Default: Enabled"),
             Toggle(DeviceProviders.Corsair, "Corsair", "Enable/disable Corsair device library. Default: Enabled"),
             Toggle(DeviceProviders.CoolerMaster, "CoolerMaster", "Enable/disable Coolermaster device library. Default: Enabled"),
             Toggle(DeviceProviders.SteelSeries, "SteelSeries", "Enable/disable SteelSeries device library. Default: Enabled"),
@@ -36,7 +36,7 @@ namespace Chromatics.ViewModels
             Toggle(DeviceProviders.Msi, "MSI", "Enable/disable MSI device library. Default: Enabled"),
             Toggle(DeviceProviders.Wooting, "Wooting", "Enable/disable Wooting device library. Default: Enabled"),
             Toggle(DeviceProviders.Novation, "Novation", "Enable/disable Novation device library. Default: Enabled"),
-            Toggle(DeviceProviders.OpenRgb, "OpenRGB", "Enable/disable OpenRGB device library. Requires the OpenRGB SDK server to be running (OpenRGB -> Settings -> SDK Server -> Start at Application Start). Default: Disabled", () => TurnOnOpenRgb(DeviceProviders.OpenRgb)),
+            Toggle(DeviceProviders.OpenRgb, "OpenRGB", "Enable/disable OpenRGB device library. Requires the OpenRGB SDK server to be running (OpenRGB -> Settings -> SDK Server -> Start at Application Start). Default: Disabled"),
             Toggle(DeviceProviders.PlayStation, "PlayStation", "Enable/disable PlayStation controller lighting (DualShock 4 / DualSense over USB or Bluetooth). Default: Disabled"),
             Toggle(DeviceProviders.Hue, "Hue", "Enable/disable Philips HUE device library. Default: Disabled", TurnOnHue),
             Toggle(DeviceProviders.Lifx, "LIFX", "Enable/disable LIFX device library (LAN protocol). Default: Disabled", TurnOnLifx),
@@ -68,8 +68,8 @@ namespace Chromatics.ViewModels
                 isAvailable);
         }
 
-        // A provider that reports an error stays on, so it loads next launch once
-        // the user has started the vendor app. A blocked library never will.
+        // A provider that cannot connect stays on, and its devices appear once the
+        // user starts the vendor app. A blocked library never works.
         private static async Task<bool> TurnOn(DeviceProviderEntry provider)
         {
             if ((await DeviceProviders.Load(provider)).State == ProviderLoadState.Blocked) return false;
@@ -83,54 +83,6 @@ namespace Chromatics.ViewModels
             DeviceProviders.SaveEnabled(provider, false);
             _ = DeviceProviders.Unload(provider);
             return false;
-        }
-
-        public async Task<bool> TurnOnLogitech(DeviceProviderEntry provider)
-        {
-            var load = await DeviceProviders.Load(provider);
-            if (load.State == ProviderLoadState.Blocked) return false;
-
-            if (DeviceProviders.IsGHubMissing(load.Error))
-            {
-                TurnBackOff(provider);
-                await ShowAsync("Logitech G HUB not detected",
-                    "Chromatics couldn't load the Logitech LightSync SDK. The SDK only loads while Logitech G HUB is running. Open G HUB on this machine, then re-enable the Logitech provider. If G HUB is already open, try restarting it.");
-                return false;
-            }
-
-            DeviceProviders.SaveEnabled(provider, true);
-            return true;
-        }
-
-        public async Task<bool> TurnOnOpenRgb(DeviceProviderEntry provider)
-        {
-            var server = ProviderSetup.OpenRgbServer(AppSettings.GetSettings());
-            Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connecting to SDK server at {server}...");
-
-            var load = await DeviceProviders.Load(provider);
-            if (load.State == ProviderLoadState.Blocked) return false;
-
-            if (load.Error != null)
-            {
-                TurnBackOff(provider);
-                Logger.WriteConsole(LoggerTypes.Error, $"[OpenRGB] Connection to {server} failed: {load.Error.Message}", forwardToSentry: false);
-                await ShowAsync("OpenRGB SDK server unreachable",
-                    "Chromatics couldn't reach the OpenRGB SDK server. Open OpenRGB on the host machine, go to Settings -> SDK Server, and enable 'Start at Application Start'. To target a remote server, set openRgbServerIp in settings.chromatics4 (Chromatics %AppData% folder).");
-                return false;
-            }
-
-            if (load.Devices == 0)
-            {
-                TurnBackOff(provider);
-                Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connected to {server} but no devices are configured in OpenRGB. Add devices in OpenRGB before enabling this provider.");
-                await ShowAsync("No OpenRGB devices found",
-                    "Chromatics connected to the OpenRGB SDK server but it reports no devices. Open OpenRGB on the host machine, confirm at least one device shows up there, then enable this provider again.");
-                return false;
-            }
-
-            Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connected to {server} - {load.Devices} device(s) adopted");
-            DeviceProviders.SaveEnabled(provider, true);
-            return true;
         }
 
         private async Task<bool> TurnOnHue()
@@ -204,7 +156,7 @@ namespace Chromatics.ViewModels
         public static bool ConnectInBackground(DeviceProviderEntry provider)
         {
             DeviceProviders.SaveEnabled(provider, true);
-            _ = DeviceProviders.LoadInBackground(provider);
+            _ = DeviceProviders.Load(provider);
             return true;
         }
 

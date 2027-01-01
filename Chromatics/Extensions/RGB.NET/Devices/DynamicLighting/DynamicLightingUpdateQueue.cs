@@ -1,7 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -11,18 +11,12 @@ using WinColor = Windows.UI.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
-    public class DynamicLightingUpdateQueue : UpdateQueue
+    public class DynamicLightingUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly DynamicLightingClientDefinition _def;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        // Per-device disable gate — parity with LIFX/Hue/QMK/Yeelight.
-        private volatile bool _perDeviceDisable;
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
         // LedId → lamp index, set by DynamicLightingDevice after layout
         // construction. Not built here because the device is the only
         // place that knows about VirtualKey-based semantic mapping.
@@ -33,8 +27,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         private byte[] _lampBytes;
         private int _lampCount;
 
+        private bool _sendAll = true;
+        private volatile bool _hasMissedFrames;
+
         // Reusable buffers for SetColorsForIndices to avoid per-frame
-        // allocations on the trigger thread.
+        // allocations on the update thread.
         private int[] _dirtyIndicesBuffer;
         private WinColor[] _dirtyColorsBuffer;
 
@@ -42,8 +39,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
         #region Constructors
 
-        public DynamicLightingUpdateQueue(IDeviceUpdateTrigger trigger, DynamicLightingClientDefinition def)
-            : base(trigger)
+        public DynamicLightingUpdateQueue(DeviceUpdateLoop loop, DynamicLightingClientDefinition def)
+            : base(loop)
         {
             _def = def;
             _lampCount = def.LampArray?.LampCount ?? 0;
@@ -55,12 +52,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         #endregion
 
         #region Lifecycle
-
-        public void BeginShutdown() => _shuttingDown = true;
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
 
         // Called by DynamicLightingDevice once layout has been built.
         // We don't construct the map here because the device is the only
@@ -78,12 +69,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
         #region Update
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
+                if (IsSilent) return true;
 
                 var lampArray = _def.LampArray;
                 if (lampArray == null) return true;
@@ -100,23 +90,29 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                 // device is physically present; IsEnabled reports
                 // whether Windows is currently letting us write to
                 // it (foreground / background priority gate).
-                if (!lampArray.IsConnected || !lampArray.IsEnabled) return true;
+                if (!lampArray.IsConnected || !lampArray.IsEnabled)
+                {
+                    _hasMissedFrames = true;
+                    return true;
+                }
+
+                if (_hasMissedFrames)
+                {
+                    RepaintAll();
+                    return true;
+                }
 
                 try
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
-
                     int dirtyCount = 0;
-                    foreach (var (key, color) in dataSet)
+                    foreach (var (key, color) in changed)
                     {
                         if (!TryResolveLampIndex(key, out int idx)) continue;
                         if (idx < 0 || idx >= _lampCount) continue;
 
-                        ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
+                        ToRgb255(color, out byte r, out byte g, out byte b);
                         int off = idx * 3;
-                        if (_lampBytes[off] == r && _lampBytes[off + 1] == g && _lampBytes[off + 2] == b) continue;
+                        if (!_sendAll && _lampBytes[off] == r && _lampBytes[off + 1] == g && _lampBytes[off + 2] == b) continue;
 
                         _lampBytes[off]     = r;
                         _lampBytes[off + 1] = g;
@@ -147,41 +143,34 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                         _dirtyColorsBuffer[i] = _dirtyColorsBuffer[0];
                     }
                     lampArray.SetColorsForIndices(_dirtyColorsBuffer, _dirtyIndicesBuffer);
+                    _sendAll = false;
                     return true;
                 }
-                catch (Exception ex)
+                catch (System.Runtime.InteropServices.COMException)
                 {
-                    // COMException with E_ACCESSDENIED happens when the
-                    // OS revokes our write permission mid-frame (another
-                    // app took foreground priority). It's expected under
-                    // the foreground/background priority model and not
-                    // worth alerting the user about each frame; we just
-                    // wait for AvailabilityChanged on the device side.
-                    if (ex is System.Runtime.InteropServices.COMException) return true;
-                    DynamicLightingRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
+                    // Windows handed the lights to another app mid-frame.
+                    _hasMissedFrames = true;
+                    return true;
                 }
             }
         }
 
-        private bool TryResolveLampIndex(object key, out int idx)
+        // Nothing else would repaint a still colour once Windows lets us back in.
+        protected override void KeepAlive()
         {
-            if (key is LedId id && _ledIndexByLedId.TryGetValue(id, out idx)) return true;
-            if (key is Led led && _ledIndexByLedId.TryGetValue(led.Id, out idx)) return true;
-            idx = -1;
-            return false;
+            if (_hasMissedFrames && _def.LampArray is { IsConnected: true, IsEnabled: true }) RepaintAll();
         }
 
-        #endregion
-
-        #region Helpers
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
+        private void RepaintAll()
         {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
+            _hasMissedFrames = false;
+            lock (_lock) _sendAll = true;
+            RequestResend();
+        }
+
+        private bool TryResolveLampIndex(LedId key, out int idx)
+        {
+            return _ledIndexByLedId.TryGetValue(key, out idx);
         }
 
         #endregion

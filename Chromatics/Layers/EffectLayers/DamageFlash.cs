@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using Sharlayan.Core.Enums;
 using System;
 using System.Collections.Generic;
@@ -161,13 +162,13 @@ namespace Chromatics.Layers
             }
 
             // Apply lighting
-            if (model.activeBrush != null && model.activeBrush.Decorators.Count == 0)
+            if (model.activeBrush != null && model.activeBrush.Decorators.Length == 0)
             {
                 layergroup.Brush = new SolidColorBrush(Color.Transparent);
                 model.activeBrush = null;
             }
 
-            if (layergroup.Decorators.Count == 0)
+            if (layergroup.Decorators.Length == 0)
             {
                 layergroup.Attach(surface);
             }

@@ -2,14 +2,26 @@
 
 What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 
-**Belongs here:** names and helpers that every add-on folder uses.
+**Belongs here:** turning providers on and off, and names and helpers that every add-on folder uses.
 **Does not belong here:** anything that fits a child folder: [Decorators](Decorators/AGENTS.md), [Devices](Devices/AGENTS.md) or [ColorCorrections](ColorCorrections/AGENTS.md).
 
 ## Files
 
+- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab and the rest to `verbose.log`.
+- `DeviceHost.cs`: turns providers on and off, prepares new devices, and reports them found, lost, returned and removed.
+- `EffectLedGroup.cs`: an LED group that takes effects and can be enumerated.
 - `GradientMotion.cs`: movers and brushes for gradients, with speeds in degrees a second or cycles per beat.
-- `RgbNetCompat.cs`: names that let effects build on RGB.NET 3.2 and 4.0 from one source, and the `Rgb` and `Paint` helpers.
+- `IGroupDecorator.cs`: marks an effect that paints its group's LEDs itself.
+- `LedPainting.cs`: draws a colour over the one an LED has.
+- `Rgb.cs`: builds colours and clamps channels.
+- `SurfaceDecorator.cs`: base class that steps an effect before any group draws.
 
 ## Rules
 
-- The 4.0 versions of these names are in the [side project](../../../Chromatics.RgbNet4/Compat/AGENTS.md). Change both together.
+- `DeviceHost` owns the providers, not the surface. Call `CloseAsync` before disposing the surface, or smart lights are not put back.
+- Add and remove providers through `DeviceHost`. RGB.NET throws on the blocking calls inside provider events.
+- A provider in the `Ready` state has not listed its devices yet, and can still fail. Do not tell the user it is connected on that alone.
+- `DeviceHost` events come from provider threads. Move to the UI thread before touching a view model.
+- The surface needs `ClearAfterCommit` and `CompositeOverBlack` set to false. The defaults turn LEDs black when an effect leaves them alone.
+- RGB.NET has no `new Color(int, int, int)`, and the version with alpha compiles, even for bytes, and always throws. Use `Rgb.Of` and `Rgb.FromArgb`.
+- RGB.NET steps a brush or gradient effect only while its brush is drawn. `SurfaceDecorator` steps on every update.

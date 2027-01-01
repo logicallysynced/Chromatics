@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol;
 using HidSharp;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Threading;
 using Color = RGB.NET.Core.Color;
@@ -23,18 +23,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
     // we have against the V1 firmware's flash-write-per-frame
     // behaviour: layers that paint a single colour stop generating any
     // wire traffic once they've settled.
-    public class EVisionUpdateQueue : UpdateQueue
+    public class EVisionUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly EVisionClientDefinition _def;
         private readonly HidStream _stream;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        private volatile bool _perDeviceDisable;
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
         // Persistent 378-byte colour buffer in protocol wire order
         // (LED 0 R, LED 0 G, LED 0 B, LED 1 R, ...). Patched per
         // dirty LED, then sent in seven 54-byte chunks.
@@ -46,15 +41,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         // Write buffer reused across all WriteAndAck calls in a single
         // frame. Avoids the per-call buf.ToArray() heap allocation.
         // Safe because WriteAndAck runs serially under _lock on the
-        // trigger thread.
+        // update thread.
         private readonly byte[] _writeBuffer = new byte[EVisionKeyboardProtocol.ReportLength];
 
         #endregion
 
         #region Constructors
 
-        public EVisionUpdateQueue(IDeviceUpdateTrigger trigger, EVisionClientDefinition def, HidStream stream)
-            : base(trigger)
+        public EVisionUpdateQueue(DeviceUpdateLoop loop, EVisionClientDefinition def, HidStream stream)
+            : base(loop)
         {
             _def = def;
             _stream = stream;
@@ -64,55 +59,35 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
 
         #region Lifecycle
 
-        public void BeginShutdown() => _shuttingDown = true;
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
         #endregion
 
         #region Update
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
-
-                try
+                if (IsSilent) return true;
+                bool anyChanged = false;
+                foreach (var (key, color) in changed)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
+                    int idx = LedIdToWireSlot(key);
+                    if (idx < 0 || idx >= EVisionKeyboardProtocol.TotalLeds) continue;
 
-                    bool anyChanged = false;
-                    foreach (var (key, color) in dataSet)
-                    {
-                        int idx = ResolveLedIndex(key);
-                        if (idx < 0 || idx >= EVisionKeyboardProtocol.TotalLeds) continue;
+                    ToRgb255(color, out byte r, out byte g, out byte b);
+                    int off = idx * 3;
+                    if (_colorBuffer[off] == r && _colorBuffer[off + 1] == g && _colorBuffer[off + 2] == b)
+                        continue;
 
-                        ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
-                        int off = idx * 3;
-                        if (_colorBuffer[off] == r && _colorBuffer[off + 1] == g && _colorBuffer[off + 2] == b)
-                            continue;
-
-                        _colorBuffer[off] = r;
-                        _colorBuffer[off + 1] = g;
-                        _colorBuffer[off + 2] = b;
-                        anyChanged = true;
-                    }
-
-                    if (!anyChanged) return true;
-
-                    return SendFrame();
+                    _colorBuffer[off] = r;
+                    _colorBuffer[off + 1] = g;
+                    _colorBuffer[off + 2] = b;
+                    anyChanged = true;
                 }
-                catch (Exception ex)
-                {
-                    EVisionRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
-                }
+
+                if (!anyChanged) return true;
+
+                return SendFrame();
             }
         }
 
@@ -120,13 +95,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         // same flat 0..125 sequence the firmware expects, so the LedId
         // → buffer mapping is identity. Custom1..Custom126 map directly
         // to wire slots 0..125.
-        private static int ResolveLedIndex(object key)
-        {
-            if (key is LedId id) return LedIdToWireSlot(id);
-            if (key is Led led) return LedIdToWireSlot(led.Id);
-            return -1;
-        }
-
         private static int LedIdToWireSlot(LedId id)
         {
             // Custom1 = 1 in the LedId enum, Custom126 is the highest
@@ -175,23 +143,20 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
             }
             catch (System.IO.IOException ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices,
-                    $"[EVision] {_def.Product}: HID write/ack failed ({ex.Message}); pausing queue.",
-                    forwardToSentry: false);
-                _shuttingDown = true;
+                Logger.WriteVerbose($"[EVision] {_def.Product}: HID write/ack failed ({ex.Message}).");
+                LoseConnection();
                 return false;
             }
             catch (TimeoutException)
             {
                 // ACK timed out — almost always means another app stole
-                // the interface mid-frame. Pause the queue and let the
-                // provider's hot-plug reconcile clean up.
-                _shuttingDown = true;
+                // the interface mid-frame. The provider opens it again.
+                LoseConnection();
                 return false;
             }
             catch (ObjectDisposedException)
             {
-                _shuttingDown = true;
+                LoseConnection();
                 return false;
             }
         }
@@ -199,14 +164,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         #endregion
 
         #region Helpers
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
-        {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
-        }
 
         #endregion
     }

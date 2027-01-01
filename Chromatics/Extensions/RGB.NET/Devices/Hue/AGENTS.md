@@ -13,13 +13,12 @@ Drives bulbs through a Hue bridge using HueApi and CLIP v2. Each bulb is one LED
 - `HueClientDefinition.cs`: bridge IP and keys handed to the provider.
 - `HueDevice.cs`: picks the LED id, size and shape from the bulb's model id.
 - `HueDeviceInfo.cs`: takes the device name and model from the bridge.
-- `HueDeviceUpdateTrigger.cs`: limits sends and wakes once a second when idle.
-- `HueRGBDeviceProvider.cs`: registers with the bridge, builds adopted bulbs, and restores them one by one on dispose.
+- `HueRGBDeviceProvider.cs`: registers with the bridge, builds adopted bulbs, and restores them one by one when it stops.
 - `HueUpdateQueue.cs`: turns the first colour into one bridge request, and captures and restores bulb state.
 
 ## Rules
 
-- The bridge allows about 10 requests a second. Keep the 100 ms trigger limit and never add per-tick requests.
+- The bridge allows about 10 requests a second. Keep the 100 ms loop limit and never add per-tick requests.
 - Restore bulbs one at a time with a pause. The bridge drops parallel writes.
 - Send brightness as `Dimming`. Scaling RGB does not change the colour point the bulb receives.
 - Send black as `On = false`, and keep brightness between 1 and 100.

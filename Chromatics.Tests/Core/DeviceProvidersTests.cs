@@ -2,15 +2,12 @@ using System.Reflection;
 using Chromatics.Core;
 using Chromatics.Core.Providers;
 using Chromatics.Models;
-using RGB.NET.Core;
 
 namespace Chromatics.Tests.Core;
 
 [Collection("MappingLayers")]
 public class DeviceProvidersTests
 {
-    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
-
     private static readonly PropertyInfo[] _enabledSettings = typeof(SettingsModel).GetProperties()
         .Where(p => p.PropertyType == typeof(bool) && p.Name.StartsWith("device") && p.Name.EndsWith("Enabled"))
         .ToArray();
@@ -63,82 +60,35 @@ public class DeviceProvidersTests
     }
 
     [Fact]
-    public async Task LightsThatArePutBack_CloseTogether() =>
-        Assert.Equal(["Hue", "LIFX", "Nanoleaf"], DeviceProviders.All.Where(e => e.RestoresLights).Select(e => e.Name));
-
-    [Fact]
     public async Task Load_RegistersTheDevicesOnce_AndUnloadReleasesThem()
     {
+        var setups = 0;
         var provider = new FakeProvider("Registry Board");
+        var entry = new FakeEntry(() => { setups++; return provider; }).Entry;
+
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded, 1), await DeviceProviders.Load(entry));
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded, 1), await DeviceProviders.Load(entry));
+        Assert.Equal(1, setups);
+        Assert.True(IsLive("Registry Board"));
+
+        await DeviceProviders.Unload(entry);
+        await DeviceProviders.Unload(entry);
+        Assert.False(IsLive("Registry Board"));
+        Assert.Equal(["silence Registry Board", "restore Registry Board", "close Registry Board"], provider.Steps);
+    }
+
+    // For example G HUB, started after Chromatics.
+    [Fact]
+    public async Task AProviderThatCannotConnect_StaysAndKeepsTrying()
+    {
+        var provider = new FakeProvider("Late Board") { StartError = new InvalidOperationException("no service") };
         var entry = new FakeEntry(provider).Entry;
 
-        var load = await DeviceProviders.Load(entry);
-        Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded, 1), load);
-        await DeviceProviders.Load(entry);
-        Assert.Equal(1, provider.Starts);
-        Assert.Contains(RGBController.GetLiveDevices().Values, d => d.DeviceInfo.DeviceName == "Registry Board");
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Waiting), await DeviceProviders.Load(entry));
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Waiting), await DeviceProviders.Load(entry));
 
-        Assert.True(DeviceProviders.Unload(entry).IsCompleted);
-        Assert.Equal(1, provider.Disposals);
-        Assert.DoesNotContain(RGBController.GetLiveDevices().Values, d => d.DeviceInfo.DeviceName == "Registry Board");
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
-
-        await DeviceProviders.Unload(entry);
-        Assert.Equal(1, provider.Disposals);
-    }
-
-    [Fact]
-    public async Task Load_ReportsAProviderThatFailsToStart()
-    {
-        var entry = new FakeEntry(new FakeProvider("Broken Board") { StartError = new InvalidOperationException("no service") }).Entry;
-
-        var load = await DeviceProviders.Load(entry);
-
-        Assert.Equal(ProviderLoadState.Failed, load.State);
-        Assert.Contains("no service", load.Error.Message);
-        Assert.Equal(0, load.Devices);
-        await DeviceProviders.Unload(entry);
-    }
-
-    [Fact]
-    public async Task Unload_ReleasesAProviderThatNeverRegistered()
-    {
-        var device = new FakeDevice("Shared Board");
-        var first = new FakeEntry(new FakeProvider("Shared Board") { Device = device }).Entry;
-        var provider = new FakeProvider("Shared Board") { Device = device };
-        var second = new FakeEntry(provider).Entry;
-        await DeviceProviders.Load(first);
-
-        Assert.Equal(ProviderLoadState.Failed, (await DeviceProviders.Load(second)).State);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
-
-        await DeviceProviders.Unload(second);
-        Assert.Equal(1, provider.Disposals);
-        await DeviceProviders.Unload(first);
-    }
-
-    // With no lights adopted, LIFX loads without touching the network.
-    [Fact]
-    public async Task RestoresLights_KnowsTheLoadedProvider()
-    {
-        Assert.Empty(AppSettings.GetSettings().deviceLifxAdoptedDevices);
-        await DeviceProviders.Load(DeviceProviders.Lifx);
-        var provider = Chromatics.Extensions.RGB.NET.Devices.LIFX.LifxRGBDeviceProvider.Instance;
-
-        Assert.True(DeviceProviders.RestoresLights(provider));
-        Assert.False(DeviceProviders.RestoresLights(new object()));
-
-        await DeviceProviders.Unload(DeviceProviders.Lifx);
-        Assert.False(DeviceProviders.RestoresLights(provider));
-    }
-
-    [Fact]
-    public async Task Load_ReportsAProblemTheProviderKeptToItself()
-    {
-        var hidden = new IOException("refused");
-        var entry = new FakeEntry(new FakeProvider("Quiet Board"), findProblem: () => hidden).Entry;
-
-        Assert.Equal(new ProviderLoad(ProviderLoadState.Failed, 1, hidden), await DeviceProviders.Load(entry));
+        provider.StartError = null;
+        await Wait.UntilAsync(() => IsLive("Late Board"));
         await DeviceProviders.Unload(entry);
     }
 
@@ -148,159 +98,73 @@ public class DeviceProvidersTests
         var entry = new FakeEntry(() => throw new FileLoadException("blocked")).Entry;
 
         Assert.Equal(ProviderLoadState.Blocked, (await DeviceProviders.Load(entry)).State);
-        Assert.True(DeviceProviders.Unload(entry).IsCompleted);
-    }
-
-    [Fact]
-    public async Task Load_SkipsAProviderThatIsNotSetUp()
-    {
-        var hinted = false;
-        var entry = new FakeEntry(() => null, afterLoad: () => hinted = true).Entry;
-
-        Assert.Equal(ProviderLoadState.NotSetUp, (await DeviceProviders.Load(entry)).State);
-        Assert.False(hinted);
-    }
-
-    [Fact]
-    public async Task AfterLoad_RunsOnceTheDevicesAreKnown()
-    {
-        var provider = new FakeProvider("Hinted Board");
-        var seen = -1;
-        var entry = new FakeEntry(() => provider, afterLoad: () => seen = provider.Devices.Count).Entry;
-
-        await DeviceProviders.Load(entry);
-
-        Assert.Equal(1, seen);
         await DeviceProviders.Unload(entry);
     }
 
     [Fact]
-    public async Task TurningOffWhileConnecting_WaitsForTheLoadAndThenReleasesIt()
-    {
-        using var connected = new ManualResetEventSlim();
-        var provider = new FakeProvider("Slow Bulb") { WaitFor = connected };
-        var entry = new FakeEntry(provider).Entry;
+    public async Task Load_SkipsAProviderThatIsNotSetUp() =>
+        Assert.Equal(ProviderLoadState.NotSetUp, (await DeviceProviders.Load(new FakeEntry(() => null).Entry)).State);
 
-        var loading = DeviceProviders.LoadInBackground(entry);
-        var unloading = DeviceProviders.Unload(entry);
-        Assert.False(unloading.IsCompleted);
-        Assert.Equal(0, provider.Disposals);
-
-        connected.Set();
-        await loading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await unloading.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, provider.Starts);
-        Assert.Equal(1, provider.Disposals);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
-    }
-
-    // Launch loads on its own thread, so a tile can be clicked meanwhile.
     [Fact]
-    public async Task TurningOffDuringALaunchLoad_LeavesNothingBehind()
+    public async Task TurningOffWhileConnecting_PutsBackWhatWasAlreadyOpen()
     {
-        using var ready = new ManualResetEventSlim();
-        var provider = new FakeProvider("Launch Board") { WaitFor = ready };
+        var provider = new FakeProvider("Slow Bulb") { HoldSearch = new TaskCompletionSource().Task };
         var entry = new FakeEntry(provider).Entry;
+        var loading = DeviceProviders.Load(entry);
+        await Wait.UntilAsync(() => provider.Open.Any());
 
-        var launching = Task.Run(() => DeviceProviders.Load(entry).Wait(_patience), TestContext.Current.CancellationToken);
-        Assert.True(provider.Started.Wait(_patience, TestContext.Current.CancellationToken));
-        var unloading = DeviceProviders.Unload(entry);
-        Assert.False(unloading.IsCompleted);
-        Assert.Equal(0, provider.Disposals);
+        await Wait.For(DeviceProviders.Unload(entry));
 
-        ready.Set();
-        await unloading.WaitAsync(_patience, TestContext.Current.CancellationToken);
-        Assert.True(await launching);
-
-        Assert.Equal(1, provider.Disposals);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
+        Assert.Equal(ProviderLoadState.Blocked, (await Wait.For(loading)).State);
+        Assert.False(IsLive("Slow Bulb"));
+        Assert.Equal(["silence Slow Bulb", "restore Slow Bulb", "close Slow Bulb"], provider.Steps);
     }
 
     [Fact]
     public async Task LoadIfEnabled_ReadsTheSettingWhenItsTurnComes()
     {
         using var ready = new ManualResetEventSlim();
-        var provider = new FakeProvider("Turned Off Board") { WaitFor = ready };
-        var fake = new FakeEntry(provider);
+        var setups = 0;
+        var fake = new FakeEntry(() => { setups++; ready.Wait(Wait.Patience); return null; });
 
-        _ = DeviceProviders.LoadInBackground(fake.Entry);
-        _ = DeviceProviders.Unload(fake.Entry);
+        var first = Task.Run(() => DeviceProviders.Load(fake.Entry), TestContext.Current.CancellationToken);
+        await Wait.UntilAsync(() => setups == 1);
         var launch = DeviceProviders.LoadIfEnabled(fake.Entry);
         fake.IsOn = false;
         ready.Set();
 
-        Assert.Equal(ProviderLoadState.NotSetUp, (await launch.WaitAsync(_patience, TestContext.Current.CancellationToken)).State);
-        Assert.Equal(1, provider.Starts);
+        await Wait.For(first);
+        Assert.Equal(ProviderLoadState.NotSetUp, (await Wait.For(launch)).State);
+        Assert.Equal(1, setups);
 
         var on = new FakeEntry(new FakeProvider("Turned On Board")).Entry;
         Assert.Equal(ProviderLoadState.Loaded, (await DeviceProviders.LoadIfEnabled(on)).State);
         await DeviceProviders.Unload(on);
     }
 
-    // Some vendor libraries expect to stay on the thread that started them.
-    [Fact]
-    public void Load_StaysOnTheCallersThread_WhenNothingIsRunning()
-    {
-        var thread = 0;
-        var entry = new FakeEntry(() => { thread = Environment.CurrentManagedThreadId; return null; }).Entry;
-
-        Assert.True(DeviceProviders.Load(entry).IsCompleted);
-
-        Assert.Equal(Environment.CurrentManagedThreadId, thread);
-    }
-
-    [Fact]
-    public async Task LoadingAgain_KeepsTheRunningSetupAndItsError()
-    {
-        var setups = 0;
-        var provider = new FakeProvider("Running Board");
-        var hidden = new IOException("refused");
-        var entry = new FakeEntry(() => { setups++; return provider; }, () => hidden).Entry;
-
-        await DeviceProviders.Load(entry);
-        var again = await DeviceProviders.Load(entry);
-
-        Assert.Equal(1, setups);
-        Assert.Equal(new ProviderLoad(ProviderLoadState.Failed, 1, hidden), again);
-        await DeviceProviders.Unload(entry);
-    }
-
-    [Fact]
-    public async Task Exit_WaitsForALightThatIsStillConnecting()
-    {
-        using var ready = new ManualResetEventSlim();
-        var provider = new FakeProvider("Late Bulb") { WaitFor = ready };
-        var entry = new FakeEntry(provider).Entry;
-        var idle = new FakeEntry(() => null).Entry;
-        var loading = DeviceProviders.LoadInBackground(entry);
-
-        Assert.False(DeviceProviders.FinishPending([idle, entry], TimeSpan.FromMilliseconds(50)));
-        var exiting = Task.Run(() => DeviceProviders.FinishPending([idle, entry], _patience), TestContext.Current.CancellationToken);
-        ready.Set();
-
-        Assert.True(await exiting);
-        Assert.True(loading.IsCompleted);
-        Assert.Contains(provider, RGBController.GetDeviceProviders());
-        await DeviceProviders.Unload(entry);
-    }
-
-    [Fact]
-    public void HiddenChecks_BelongToTheProvidersThatNeedThem()
-    {
-        Assert.Equal(ProviderSetup.FindOpenRgbProblem, DeviceProviders.OpenRgb.FindProblem);
-        Assert.Equal(["PlayStation"], DeviceProviders.All.Where(e => e.AfterLoad != null).Select(e => e.Name));
-    }
-
     [Theory]
-    [InlineData("Failed to initialize Logitech-SDK.", true)]
-    [InlineData("failed to INITIALIZE logitech-sdk", true)]
-    [InlineData("Something else", false)]
-    public void IsGHubMissing_MatchesTheSdkMessage(string message, bool expected) =>
-        Assert.Equal(expected, DeviceProviders.IsGHubMissing(new Exception(message)));
+    [InlineData("Check the cable.", "Check the cable.")]
+    [InlineData(null, "loaded but reported no devices.")]
+    public async Task AProviderThatFindsNothing_SaysWhatToCheck(string? hint, string expected)
+    {
+        var entry = new FakeEntry(() => new FakeProvider(), hint).Entry;
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        void Listen(object _, OnConsoleLoggedEventArgs e) => lines.Enqueue(e.Message);
+        Logger.OnConsoleLogged += Listen;
+        try
+        {
+            Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded), await DeviceProviders.Load(entry));
+        }
+        finally
+        {
+            Logger.OnConsoleLogged -= Listen;
+            await DeviceProviders.Unload(entry);
+        }
 
-    [Fact]
-    public void IsGHubMissing_AcceptsNoError() => Assert.False(DeviceProviders.IsGHubMissing(null));
+        Assert.EndsWith($"[{entry.Name}] {expected}", Assert.Single(lines, l => l.Contains(entry.Name)));
+    }
+
+    private static bool IsLive(string name) => RGBController.GetLiveDevices().Values.Any(d => d.DeviceInfo.DeviceName == name);
 
     private static SettingsModel AllOff()
     {

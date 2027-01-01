@@ -32,7 +32,7 @@ namespace Chromatics.Layers
             }
 
             var ledSet = new HashSet<LedId>(layer.deviceLeds.Values);
-            return device.Where(led => ledSet.Contains(led.Id)).ToArray();
+            return device.Leds.Where(led => ledSet.Contains(led.Id)).ToArray();
         }
 
         internal Led[] GetLedSortedArray(IMappingLayer layer)
@@ -44,7 +44,7 @@ namespace Chromatics.Layers
                 return Array.Empty<Led>();
             }
 
-            return (from led in device.Select((led, index) => new { Index = index, Led = led })
+            return (from led in device.Leds.Select((led, index) => new { Index = index, Led = led })
                     join id in layer.deviceLeds.Values.Select((id, index) => new { Index = index, Id = id })
                     on led.Led.Id equals id.Id
                     orderby id.Index
@@ -61,7 +61,7 @@ namespace Chromatics.Layers
             }
 
             var ledSet = new HashSet<LedId>(baseLayer.deviceLeds.Values);
-            return device.Where(led => ledSet.Contains(led.Id)).ToArray();
+            return device.Leds.Where(led => ledSet.Contains(led.Id)).ToArray();
         }
 
         internal IRGBDevice GetDevice(IMappingLayer layer)

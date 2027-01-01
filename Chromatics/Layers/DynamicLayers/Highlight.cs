@@ -3,6 +3,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -48,8 +49,7 @@ namespace Chromatics.Layers
 
                 if (layer.requestUpdate)
                 {
-                    updatedLayerGroup.RemoveLeds(updatedLayerGroup);
-                    updatedLayerGroup.AddLeds(ledArray);
+                    updatedLayerGroup.SetLeds(ledArray);
                 }
             }
             else

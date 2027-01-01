@@ -1,10 +1,9 @@
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.Devices.PlayStation;
+using Chromatics.Models;
 using Chromatics.Helpers;
 using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading.Tasks;
 
 namespace Chromatics.Core.Providers
@@ -93,7 +92,6 @@ namespace Chromatics.Core.Providers
             IsEnabled = s => s.deviceOpenRGBEnabled,
             SetEnabled = (s, on) => s.deviceOpenRGBEnabled = on,
             Prepare = ProviderSetup.OpenRgb,
-            FindProblem = ProviderSetup.FindOpenRgbProblem,
         };
 
         public static readonly DeviceProviderEntry Hue = new()
@@ -102,7 +100,6 @@ namespace Chromatics.Core.Providers
             IsEnabled = s => s.deviceHueEnabled,
             SetEnabled = (s, on) => s.deviceHueEnabled = on,
             Prepare = ProviderSetup.Hue,
-            RestoresLights = true,
         };
 
         public static readonly DeviceProviderEntry PlayStation = new()
@@ -111,7 +108,7 @@ namespace Chromatics.Core.Providers
             IsEnabled = s => s.devicePlayStationEnabled,
             SetEnabled = (s, on) => s.devicePlayStationEnabled = on,
             Prepare = _ => ProviderSetup.PlayStation(),
-            AfterLoad = () => PlayStationProviderHooks.EmitPostLoadHints(),
+            NoDevicesHint = "No PlayStation controllers detected. Connect a DualShock 4 or DualSense over USB or Bluetooth and Chromatics picks it up. If one is connected already, check that HidHide does not hide it and that DS4Windows or reWASD does not hold it in exclusive mode.",
         };
 
         public static readonly DeviceProviderEntry Lifx = new()
@@ -120,7 +117,6 @@ namespace Chromatics.Core.Providers
             IsEnabled = s => s.deviceLifxEnabled,
             SetEnabled = (s, on) => s.deviceLifxEnabled = on,
             Prepare = ProviderSetup.Lifx,
-            RestoresLights = true,
         };
 
         public static readonly DeviceProviderEntry Nanoleaf = new()
@@ -129,7 +125,6 @@ namespace Chromatics.Core.Providers
             IsEnabled = s => s.deviceNanoleafEnabled,
             SetEnabled = (s, on) => s.deviceNanoleafEnabled = on,
             Prepare = ProviderSetup.Nanoleaf,
-            RestoresLights = true,
         };
 
         public static readonly DeviceProviderEntry Yeelight = new()
@@ -188,47 +183,23 @@ namespace Chromatics.Core.Providers
         ];
 
         /// <summary>
-        /// Loads on the calling thread, or queues behind a change to the same
-        /// provider that is still running. Loading a loaded provider does nothing.
+        /// Loads in the background, after any change to the same provider that is
+        /// still running. Loading a loaded provider does nothing.
         /// </summary>
-        public static Task<ProviderLoad> Load(DeviceProviderEntry entry) =>
-            TakeTurn(entry, () => LoadGuarded(entry));
+        public static Task<ProviderLoad> Load(DeviceProviderEntry entry) => LoadGuarded(entry, _ => true);
 
         /// <summary>
         /// For launch. The setting is read when the turn comes, so a provider the
         /// user turns off while others are loading stays off.
         /// </summary>
-        public static Task<ProviderLoad> LoadIfEnabled(DeviceProviderEntry entry) =>
-            TakeTurn(entry, () => entry.IsEnabled(AppSettings.GetSettings())
-                ? LoadGuarded(entry)
-                : new ProviderLoad(ProviderLoadState.NotSetUp));
-
-        /// <summary>For providers that search the network or talk to each light in turn.</summary>
-        public static Task<ProviderLoad> LoadInBackground(DeviceProviderEntry entry) =>
-            TakeTurn(entry, () => LoadGuarded(entry), alwaysQueue: true);
+        public static Task<ProviderLoad> LoadIfEnabled(DeviceProviderEntry entry) => LoadGuarded(entry, entry.IsEnabled);
 
         /// <summary>Waits its turn, like <see cref="Load"/>. Save the setting first, or launch can load it again.</summary>
-        public static Task Unload(DeviceProviderEntry entry) =>
-            TakeTurn(entry, () => AssemblyLoadGuard.TryRun(entry.Name, () => UnloadNow(entry)));
-
-        /// <summary>
-        /// For exit. A light that connects after the others were put back would
-        /// keep the colour Chromatics gave it.
-        /// </summary>
-        public static bool FinishPending(IEnumerable<DeviceProviderEntry> entries, TimeSpan limit)
+        public static Task Unload(DeviceProviderEntry entry)
         {
-            var pending = new List<(string Name, Task Change)>();
-            foreach (var entry in entries)
-            {
-                lock (entry.Gate)
-                    if (!entry.LastChange.IsCompleted) pending.Add((entry.Name, entry.LastChange));
-            }
-
-            if (Task.WhenAll(pending.Select(p => p.Change)).Wait(limit)) return true;
-
-            var late = string.Join(", ", pending.Where(p => !p.Change.IsCompleted).Select(p => p.Name));
-            Logger.WriteConsole(LoggerTypes.Devices, $"Gave up waiting for {late} to finish connecting. Some lights may keep their last colour.");
-            return false;
+            var unload = Task.CompletedTask;
+            AssemblyLoadGuard.TryRun(entry.Name, () => unload = RGBController.Devices.RemoveAsync(entry.Name));
+            return unload;
         }
 
         public static void SaveEnabled(DeviceProviderEntry entry, bool enabled)
@@ -238,74 +209,30 @@ namespace Chromatics.Core.Providers
             AppSettings.SaveSettings(settings);
         }
 
-        public static bool RestoresLights(object provider) =>
-            All.Any(entry => entry.RestoresLights && ReferenceEquals(entry.Current, provider));
-
-        /// <summary>The Logitech SDK starts only while G HUB is running.</summary>
-        public static bool IsGHubMissing(Exception error) =>
-            error?.Message.Contains("Failed to initialize Logitech-SDK", StringComparison.OrdinalIgnoreCase) == true;
-
-        // Two changes to one provider at once can dispose it halfway through a
-        // load, and it then stays registered without working.
-        private static Task<T> TakeTurn<T>(DeviceProviderEntry entry, Func<T> change, bool alwaysQueue = false)
+        private static Task<ProviderLoad> LoadGuarded(DeviceProviderEntry entry, Func<SettingsModel, bool> isWanted)
         {
-            var turn = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (entry.Gate)
-            {
-                var previous = entry.LastChange;
-                entry.LastChange = turn.Task;
-                if (alwaysQueue || !previous.IsCompleted)
-                {
-                    previous.ContinueWith(_ => Run(), TaskScheduler.Default);
-                    return turn.Task;
-                }
-            }
-
-            Run();
-            return turn.Task;
-
-            void Run()
-            {
-                try { turn.SetResult(change()); }
-                catch (Exception ex) { turn.SetException(ex); }
-            }
-        }
-
-        private static ProviderLoad LoadGuarded(DeviceProviderEntry entry)
-        {
-            var load = new ProviderLoad(ProviderLoadState.Blocked);
-            AssemblyLoadGuard.TryRun(entry.Name, () => load = LoadNow(entry));
+            var load = Task.FromResult(new ProviderLoad(ProviderLoadState.Blocked));
+            AssemblyLoadGuard.TryRun(entry.Name, () => load = LoadAsync(entry, isWanted));
             return load;
         }
 
-        private static ProviderLoad LoadNow(DeviceProviderEntry entry)
+        private static async Task<ProviderLoad> LoadAsync(DeviceProviderEntry entry, Func<SettingsModel, bool> isWanted)
         {
-            // Setting up again would replace the connections a running provider uses.
-            if (entry.Current is IRGBDeviceProvider running && RGBController.GetDeviceProviders().Contains(running))
-                return entry.LastLoad with { Devices = running.Devices.Count() };
+            var isNotSetUp = false;
+            var result = await RGBController.Devices.AddAsync(entry.Name, () =>
+            {
+                var settings = AppSettings.GetSettings();
+                var provider = isWanted(settings) ? entry.Prepare(settings) : null;
+                isNotSetUp = provider == null;
+                return provider;
+            }).ConfigureAwait(false);
 
-            if (entry.Prepare(AppSettings.GetSettings()) is not IRGBDeviceProvider provider)
-                return new ProviderLoad(ProviderLoadState.NotSetUp);
+            if (result == null) return new ProviderLoad(isNotSetUp ? ProviderLoadState.NotSetUp : ProviderLoadState.Blocked);
+            if (result.State != ProviderState.Ready) return new ProviderLoad(ProviderLoadState.Waiting, result.Devices.Length);
 
-            entry.Current = provider;
-            RGBController.LoadDeviceProvider(provider, out var error);
-            error ??= entry.FindProblem?.Invoke();
-            entry.AfterLoad?.Invoke();
-
-            return entry.LastLoad = new ProviderLoad(error == null ? ProviderLoadState.Loaded : ProviderLoadState.Failed,
-                provider.Devices.Count(), error);
-        }
-
-        private static void UnloadNow(DeviceProviderEntry entry)
-        {
-            if (entry.Current is not IRGBDeviceProvider provider) return;
-
-            entry.Current = null;
-            RGBController.UnloadDeviceProvider(provider);
-
-            // A provider that threw while loading was never registered, so the
-            // call above skips it. Without this its broken instance is reused.
-            provider.Dispose();
+            if (result.Devices.IsEmpty && result.Problems.IsEmpty)
+                Logger.WriteConsole(LoggerTypes.Devices, $"[{entry.Name}] {entry.NoDevicesHint ?? "loaded but reported no devices."}", forwardToSentry: false);
+            return new ProviderLoad(ProviderLoadState.Loaded, result.Devices.Length);
         }
     }
 }

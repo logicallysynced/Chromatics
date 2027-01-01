@@ -3,7 +3,7 @@ namespace Chromatics.Layers
     // Fixed z-order for whole-device effects, top to bottom:
     // DamageFlash > DutyFinderBell > CastingSuccess > Cutscene >
     // StatusInflicted > TitleScreen > VegasMode > StartupAnimation.
-    // Each effect paints its own ListLedGroup and idles on a transparent
+    // Each effect paints its own EffectLedGroup and idles on a transparent
     // brush (a Color+ no-op), so simultaneous effects composite by this
     // order instead of fighting over one shared brush.
     //

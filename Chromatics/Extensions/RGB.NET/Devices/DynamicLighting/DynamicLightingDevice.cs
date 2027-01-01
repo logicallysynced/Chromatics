@@ -1,4 +1,3 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using RGB.NET.Core;
 using System.Collections.Generic;
 using Windows.Devices.Lights;
@@ -6,30 +5,15 @@ using WinColor = Windows.UI.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
-    public class DynamicLightingDevice : AbstractRGBDevice<DynamicLightingDeviceInfo>, ISwitchableDevice
+    public class DynamicLightingDevice(DeviceId id, DynamicLightingDeviceInfo info, DynamicLightingUpdateQueue updateQueue, DynamicLightingClientDefinition def)
+        : OwnDevice<DynamicLightingDeviceInfo>(id, info, updateQueue)
     {
-        private readonly DynamicLightingUpdateQueue _updateQueue;
-        private readonly DynamicLightingClientDefinition _def;
+        public override string DevicePath => def.DeviceId;
 
-        // LedId → LampArray lamp index. Built once at construction so the
-        // per-frame Update doesn't have to rebuild the map. The UpdateQueue
-        // reads this to translate Chromatics LedId paint events into
-        // LampArray.SetSingleColor / SetColorsForIndices calls.
-        private readonly Dictionary<LedId, int> _ledIndexByLedId = new();
-
-        public DynamicLightingDevice(DynamicLightingDeviceInfo info, DynamicLightingUpdateQueue updateQueue, DynamicLightingClientDefinition def)
-            : base(info, updateQueue)
+        public override void BeginShutdown()
         {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-            _updateQueue.SetLedIndexMap(_ledIndexByLedId);
-        }
+            base.BeginShutdown();
 
-        public DynamicLightingClientDefinition Definition => _def;
-
-        public void BeginShutdown()
-        {
             // Paint every lamp to black before tearing down so the device
             // doesn't keep showing whatever colors we wrote on the last
             // frame. We tried LampArray.IsEnabled = false in 4.2.24 — most
@@ -41,7 +25,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             // visibly-released state.
             try
             {
-                var la = _def.LampArray;
+                var la = def.LampArray;
                 if (la != null && la.LampCount > 0)
                 {
                     int count = la.LampCount;
@@ -55,14 +39,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     la.SetColorsForIndices(black, indices);
                 }
             }
-            catch { /* best-effort release; UpdateQueue stops sending below regardless */ }
-            _updateQueue.BeginShutdown();
+            catch { /* best-effort release */ }
         }
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
 
         // Layout pulls per-lamp metadata from the WinRT LampArray:
         //
@@ -81,9 +59,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         // rate; we don't enforce it client-side because the trigger's
         // 30Hz cadence is already inside the documented envelope for
         // every shipping LampArray device family.
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            var lampArray = _def.LampArray;
+            var lampArray = def.LampArray;
             if (lampArray == null) return;
 
             int lampCount = lampArray.LampCount;
@@ -104,6 +82,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             // each LedId.Keyboard_* and look it up.
             bool isKeyboard = lampArray.LampArrayKind == LampArrayKind.Keyboard;
             var assigned = new HashSet<int>();
+            var ledIndexByLedId = new Dictionary<LedId, int>();
 
             if (isKeyboard)
             {
@@ -118,8 +97,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     if (lampIndex < 0 || lampIndex >= lampCount) continue;
                     if (assigned.Contains(lampIndex)) continue;
 
-                    AddLedFromLampInfo(lampArray, lampIndex, ledId, MmToUnits);
-                    _ledIndexByLedId[ledId] = lampIndex;
+                    AddLedFromLampInfo(leds, lampArray, lampIndex, ledId, MmToUnits);
+                    ledIndexByLedId[ledId] = lampIndex;
                     assigned.Add(lampIndex);
                 }
             }
@@ -134,13 +113,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             {
                 if (assigned.Contains(i)) continue;
                 var ledId = (LedId)((int)LedId.Custom1 + customCounter);
-                AddLedFromLampInfo(lampArray, i, ledId, MmToUnits);
-                _ledIndexByLedId[ledId] = i;
+                AddLedFromLampInfo(leds, lampArray, i, ledId, MmToUnits);
+                ledIndexByLedId[ledId] = i;
                 customCounter++;
             }
+
+            updateQueue.SetLedIndexMap(ledIndexByLedId);
         }
 
-        private void AddLedFromLampInfo(LampArray lampArray, int lampIndex, LedId ledId, float mmToUnits)
+        private void AddLedFromLampInfo(LedCollection.Builder leds, LampArray lampArray, int lampIndex, LedId ledId, float mmToUnits)
         {
             LampInfo info;
             try { info = lampArray.GetLampInfo(lampIndex); }
@@ -167,8 +148,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                 location = new Point(col * 30f, row * 30f);
             }
 
-            var led = AddLed(ledId, location, size);
-            if (led != null) led.Shape = Shape.Rectangle;
+            leds.Add(ledId, location, size).Shape = Shape.Rectangle;
         }
     }
 }

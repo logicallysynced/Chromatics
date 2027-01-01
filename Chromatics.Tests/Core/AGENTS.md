@@ -9,13 +9,14 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 
 ## Files
 
-- `DeviceProvidersTests.cs`: the provider registry covers every setting, runs changes in order, reports load errors and survives blocked libraries.
-- `FakeProvider.cs`: a provider, device and registry entry that need no hardware.
-- `GameControllerTests.cs`: exit and getters are safe when the game loop was never set up.
+- `DeviceIdentityTests.cs`: devices keep their id, brightness and layers through replugging and changing ports.
+- `DeviceProvidersTests.cs`: the provider registry covers every setting, runs changes in order, waits for closed vendor apps and survives blocked libraries.
+- `FakeProvider.cs`: a registry entry and a provider of ours with devices a test plugs in.
+- `GameControllerTests.cs`: exit and getters are safe when the game loop was never set up. Runs last, because exit closes the providers for good.
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice.
-- `ProviderSetupTests.cs`: saved settings reach each provider, and setting one up twice changes nothing.
+- `ProviderSetupTests.cs`: saved settings reach each provider, and every setup creates a new one.
 - `ScreenCaptureProcessorLifetimeTests.cs`: the screen capture processor is rebuilt after disposal instead of reused.
-- `SwitchableDeviceTests.cs`: turning one device off and on pauses, restores, resumes and wakes it in that order.
+- `SwitchableDeviceTests.cs`: turning one device off restores it, and turning it on paints it in full.
 
 ## Rules
 

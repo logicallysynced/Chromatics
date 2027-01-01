@@ -11,8 +11,7 @@ Drives LIFX bulbs, multizone strips and matrix lights over the LAN. General prov
 - `LifxClientDefinition.cs`: runtime settings for one light: MAC, endpoint, product id and zone count.
 - `LifxDevice.cs`: lays out a strip, a matrix or a single LED. A reported zone count beats the product table.
 - `LifxDeviceInfo.cs`: device name and type from the product table.
-- `LifxDeviceUpdateTrigger.cs`: paces the queue and wakes every 50 ms when idle.
-- `LifxRGBDeviceProvider.cs`: refreshes addresses, builds adopted lights and restores them one by one on dispose.
+- `LifxRGBDeviceProvider.cs`: refreshes addresses, builds adopted lights and restores them one by one when it stops.
 - `LifxUpdateQueue.cs`: sends single, multizone or matrix frames, and captures and restores light state.
 
 ## Rules

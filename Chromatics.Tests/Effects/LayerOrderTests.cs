@@ -7,7 +7,7 @@ namespace Chromatics.Tests.Effects;
 
 /// <summary>
 /// Which of several layers shows, built and refreshed the way the game loop
-/// does it. RGB.NET 3.2 and 4.0 sort groups at different times.
+/// does it.
 /// </summary>
 [Collection("Effects")]
 public class LayerOrderTests

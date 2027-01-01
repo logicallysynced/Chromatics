@@ -53,7 +53,7 @@ namespace Chromatics.Helpers
             bool keyboardPair = source.DeviceInfo.DeviceType == RGBDeviceType.Keyboard
                              && dest.DeviceInfo.DeviceType == RGBDeviceType.Keyboard;
 
-            var destLeds = dest.OrderBy(l => (int)l.Id).ToList();
+            var destLeds = dest.Leds.OrderBy(l => (int)l.Id).ToList();
             var destIds = new HashSet<LedId>(destLeds.Select(l => l.Id));
 
             if (keyboardPair)
@@ -68,7 +68,7 @@ namespace Chromatics.Helpers
             // Non-keyboard pair (same type or cross-type): exact match
             // first; positional fallback otherwise (Nth LED in source
             // ordering → Nth LED in dest ordering).
-            var sourceLeds = source.OrderBy(l => (int)l.Id).ToList();
+            var sourceLeds = source.Leds.OrderBy(l => (int)l.Id).ToList();
             int n = Math.Min(sourceLeds.Count, destLeds.Count);
             var positionalFallback = new Dictionary<LedId, LedId>();
             for (int i = 0; i < n; i++)
@@ -102,7 +102,7 @@ namespace Chromatics.Helpers
                 usedSourceLedIds,
                 sourceType,
                 dest.DeviceInfo.DeviceType,
-                dest.OrderBy(l => (int)l.Id).Select(l => l.Id).ToList());
+                dest.Leds.OrderBy(l => (int)l.Id).Select(l => l.Id).ToList());
         }
 
         // Device-free core so the mapping rules stay unit-testable -

@@ -7,7 +7,8 @@ using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
+using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
@@ -34,163 +35,77 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
     // ClientDefinitions is hydrated from SettingsModel before LoadDevices
     // runs; an empty list short-circuits the load so users explicitly opt
     // in to which boards Chromatics drives.
-    public class QmkRawHidRGBDeviceProvider : AbstractRGBDeviceProvider
+    public class QmkRawHidRGBDeviceProvider() : UsbDeviceProvider<QmkRawHidDevice>("QMK")
     {
-        #region Singleton
+        /// <summary>The keyboards the user chose to control.</summary>
+        public List<QmkRawHidAdoptedDeviceFilter> AdoptedDevices { get; } = [];
 
-        private static QmkRawHidRGBDeviceProvider _instance;
-        public static QmkRawHidRGBDeviceProvider Instance => _instance ?? new QmkRawHidRGBDeviceProvider();
-
-        public QmkRawHidRGBDeviceProvider()
+#pragma warning disable CS1998 // the base class searches asynchronously, USB does not need to
+        protected override async IAsyncEnumerable<QmkRawHidDevice> OpenNewUsbDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+#pragma warning restore CS1998
         {
-            if (_instance != null) Throw(new Exception($"There can be only one instance of type {nameof(QmkRawHidRGBDeviceProvider)}"));
-            _instance = this;
-        }
-
-        #endregion
-
-        #region Configuration & state
-
-        // 30Hz update rate — same cadence as the PlayStation provider. QMK
-        // boards accept sustained 30Hz over Raw HID without flooding the
-        // USB EP RX queue; faster than this risks dropped packets on
-        // multi-zone bulk updates.
-        private const double UpdateFrequencySeconds = 1.0 / 30.0;
-
-        // Same debounce as PlayStation. Windows fires several PnP events
-        // for one logical USB connect; we wait long enough for the device
-        // tree to settle before re-enumerating, otherwise TryOpen wins a
-        // partially-enumerated handle and the first write fails.
-        private const int HotplugDebounceMs = 1500;
-
-        public List<QmkRawHidAdoptedDeviceFilter> AdoptedDevices { get; } = new();
-
-        private readonly Dictionary<IRGBDevice, HidStream> _openStreams = new();
-        private readonly Dictionary<IRGBDevice, string> _devicePaths = new();
-        private bool _hotplugSubscribed;
-        private int _hotplugScheduleSeq;
-
-        #endregion
-
-        protected override void InitializeSDK()
-        {
-            if (!_hotplugSubscribed)
-            {
-                DeviceList.Local.Changed += OnHidDeviceListChanged;
-                _hotplugSubscribed = true;
-            }
-        }
-
-        protected override IDeviceUpdateTrigger CreateUpdateTrigger(int id, double updateRateHardLimit)
-            => new QmkRawHidUpdateTrigger(UpdateFrequencySeconds);
-
-        protected override IEnumerable<IRGBDevice> LoadDevices()
-        {
-            return LoadDevicesAsync().GetAwaiter().GetResult();
-        }
-
-        // Async device load — runs the handshake on every candidate, fetches
-        // VIA keymaps in parallel for adopted boards (network calls run
-        // concurrently rather than serial), then materialises one
-        // QmkRawHidDevice per adopted+responsive board.
-        private async Task<IEnumerable<IRGBDevice>> LoadDevicesAsync()
-        {
-            var devices = new List<IRGBDevice>();
-            if (AdoptedDevices.Count == 0) return devices;
+            if (AdoptedDevices.Count == 0) yield break;
 
             var candidates = QmkRawHidDiscovery.Discover();
-            if (candidates.Count == 0)
-            {
-                Logger.WriteConsole(LoggerTypes.Devices,
+            if (candidates.Count == 0 && IsFirstSearch)
+                Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[QMK] No QMK Raw HID keyboards detected on the USB bus. " +
                     "Make sure your keyboard's firmware has Raw HID enabled (it's the default for most VIA-compatible builds) " +
                     "and that no other app (VIA, Vial, OpenRGB) is holding the Raw HID interface exclusively.",
                     forwardToSentry: false);
-                return devices;
-            }
 
-            // Reduce candidate list to adopted entries up-front — no point
-            // running keymap fetches for boards the user didn't pick.
-            var adoptedCandidates = new List<QmkRawHidDiscovery.Candidate>(candidates.Count);
-            foreach (var c in candidates)
-            {
-                if (!IsAdopted(c)) continue;
-                adoptedCandidates.Add(c);
-            }
-            if (adoptedCandidates.Count == 0) return devices;
+            foreach (var candidate in candidates)
+                if (IsAdopted(candidate) && !IsOpen(candidate.Hid.DevicePath) && Open(candidate) is { } device) yield return device;
+        }
 
-            // Fetch keymaps in parallel for the OpenRGB-QMK ones. VIA-only
-            // boards don't use keymaps (single LED), so skip those.
-            var keymapTasks = new Dictionary<(int vid, int pid), Task<QmkKeymapFetcher.QmkKeymap>>();
-            foreach (var c in adoptedCandidates)
+        private QmkRawHidDevice Open(QmkRawHidDiscovery.Candidate c)
+        {
+            try
             {
-                if (c.Protocol != QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk) continue;
-                var key = (c.Hid.VendorID, c.Hid.ProductID);
-                if (keymapTasks.ContainsKey(key)) continue;
-                keymapTasks[key] = QmkKeymapFetcher.TryGetKeymapAsync(c.Hid.VendorID, c.Hid.ProductID);
-            }
-            if (keymapTasks.Count > 0)
-                await Task.WhenAll(keymapTasks.Values).ConfigureAwait(false);
-
-            foreach (var c in adoptedCandidates)
-            {
-                try
+                if (!c.Hid.TryOpen(out HidStream stream))
                 {
-                    if (!c.Hid.TryOpen(out HidStream stream))
-                    {
-                        Logger.WriteConsole(LoggerTypes.Error,
+                    if (IsFirstSearch)
+                        Core.Logger.WriteConsole(LoggerTypes.Error,
                             $"[QMK] Could not open {SafeProductName(c.Hid)} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
                             "Another app may be holding the Raw HID interface exclusively (VIA, Vial, OpenRGB).",
                             forwardToSentry: false);
-                        continue;
-                    }
-                    stream.ReadTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-                    stream.WriteTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-
-                    QmkKeymapFetcher.QmkKeymap keymap = null;
-                    if (c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
-                        && keymapTasks.TryGetValue((c.Hid.VendorID, c.Hid.ProductID), out var kmTask))
-                    {
-                        keymap = kmTask.Result;
-                    }
-
-                    var layout = BuildLayoutForCandidate(stream, c, keymap);
-
-                    var def = new QmkRawHidClientDefinition(
-                        vendorId: c.Hid.VendorID,
-                        productId: c.Hid.ProductID,
-                        manufacturer: SafeManufacturer(c.Hid),
-                        product: SafeProductName(c.Hid),
-                        firmwareDeviceName: c.FirmwareDeviceName,
-                        ledCount: layout.Count == 0 ? 1 : layout.Count,
-                        protocol: c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
-                                  ? QmkRawHidProtocolMode.OpenRgbQmk
-                                  : QmkRawHidProtocolMode.ViaOnly,
-                        matrixColumns: c.MatrixColumns,
-                        matrixRows: c.MatrixRows,
-                        viaKeymapKey: string.Empty,
-                        layout: layout,
-                        inputReportByteLength: c.InputReportByteLength,
-                        outputReportByteLength: c.OutputReportByteLength);
-
-                    var trigger = (QmkRawHidUpdateTrigger)GetUpdateTrigger();
-                    var queue = new QmkRawHidUpdateQueue(trigger, def, stream);
-                    var info = new QmkRawHidDeviceInfo(def);
-                    var dev = new QmkRawHidDevice(info, queue, def);
-
-                    _openStreams[dev] = stream;
-                    _devicePaths[dev] = c.Hid.DevicePath;
-                    devices.Add(dev);
+                    return null;
                 }
-                catch (Exception ex)
-                {
-                    Logger.WriteConsole(LoggerTypes.Error,
-                        $"[QMK] Failed to set up {SafeProductName(c.Hid)}: {ex.Message}",
-                        forwardToSentry: false);
-                }
+                stream.ReadTimeout = QmkRawHidConstants.ResponseTimeoutMs;
+                stream.WriteTimeout = QmkRawHidConstants.ResponseTimeoutMs;
+
+                var layout = BuildLayoutForCandidate(stream, c);
+                var def = new QmkRawHidClientDefinition(
+                    vendorId: c.Hid.VendorID,
+                    productId: c.Hid.ProductID,
+                    manufacturer: SafeManufacturer(c.Hid),
+                    product: SafeProductName(c.Hid),
+                    firmwareDeviceName: c.FirmwareDeviceName,
+                    ledCount: layout.Count == 0 ? 1 : layout.Count,
+                    protocol: c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
+                              ? QmkRawHidProtocolMode.OpenRgbQmk
+                              : QmkRawHidProtocolMode.ViaOnly,
+                    matrixColumns: c.MatrixColumns,
+                    matrixRows: c.MatrixRows,
+                    viaKeymapKey: string.Empty,
+                    layout: layout,
+                    inputReportByteLength: c.InputReportByteLength,
+                    outputReportByteLength: c.OutputReportByteLength);
+
+                // Faster than 30 a second drops packets on keyboards with many keys.
+                var loop = GetUpdateLoop();
+                loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / 30.0);
+
+                var info = new QmkRawHidDeviceInfo(def);
+                var device = new QmkRawHidDevice(MakeId(def.VendorId, def.ProductId, info.DeviceName), info, new QmkRawHidUpdateQueue(loop, def, stream), def, stream, c.Hid.DevicePath);
+                PauseIfDisabled(device);
+                return device;
             }
-
-            return devices;
+            catch (Exception ex)
+            {
+                Core.Logger.WriteConsole(LoggerTypes.Error, $"[QMK] Failed to set up {SafeProductName(c.Hid)}: {ex.Message}", forwardToSentry: false);
+                return null;
+            }
         }
 
         // For VIA-only:
@@ -215,8 +130,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         //   produce the semantic LedId list.
         private static IReadOnlyList<QmkLedLayoutEntry> BuildLayoutForCandidate(
             HidStream stream,
-            QmkRawHidDiscovery.Candidate candidate,
-            QmkKeymapFetcher.QmkKeymap keymap)
+            QmkRawHidDiscovery.Candidate candidate)
         {
             if (candidate.Protocol == QmkRawHidDiscovery.ProtocolSupport.ViaOnly)
             {
@@ -366,7 +280,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 entries.Add(new QmkLedLayoutEntry(rec.firmwareIndex, rec.x, rec.y, finalId, location, size));
             }
 
-            Logger.WriteVerbose(diag.ToString());
+            Core.Logger.WriteVerbose(diag.ToString());
             return entries;
         }
 
@@ -451,132 +365,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             }
             return false;
         }
-
-        // ── Hot-plug ──────────────────────────────────────────────────
-
-        private void OnHidDeviceListChanged(object sender, DeviceListChangedEventArgs e)
-        {
-            int seq = System.Threading.Interlocked.Increment(ref _hotplugScheduleSeq);
-            Task.Run(async () =>
-            {
-                await Task.Delay(HotplugDebounceMs).ConfigureAwait(false);
-                if (seq != _hotplugScheduleSeq) return; // newer event superseded us
-                try { Reconcile(); } catch (Exception ex)
-                {
-                    Logger.WriteConsole(LoggerTypes.Error, $"[QMK] hot-plug reconcile failed: {ex.Message}", forwardToSentry: false);
-                }
-            });
-        }
-
-        // Re-enumerate USB and compare to our open set: remove disappeared
-        // devices, add freshly-connected adopted ones. Same shape as the
-        // PlayStation provider's reconcile.
-        private void Reconcile()
-        {
-            var currentPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                foreach (var hid in DeviceList.Local.GetHidDevices())
-                {
-                    try { currentPaths.Add(hid.DevicePath); } catch { /* ignore */ }
-                }
-            }
-            catch { return; }
-
-            // Drop devices whose path is no longer present.
-            var toRemove = new List<IRGBDevice>();
-            foreach (var kvp in _devicePaths)
-            {
-                if (!currentPaths.Contains(kvp.Value))
-                    toRemove.Add(kvp.Key);
-            }
-            foreach (var dev in toRemove)
-            {
-                RemoveDevice(dev);
-                if (_openStreams.TryGetValue(dev, out var s))
-                {
-                    try { s.Dispose(); } catch { /* ignore */ }
-                    _openStreams.Remove(dev);
-                }
-                _devicePaths.Remove(dev);
-            }
-
-            // Add newly-connected adopted devices.
-            var existingPaths = new HashSet<string>(_devicePaths.Values, StringComparer.OrdinalIgnoreCase);
-            var freshCandidates = QmkRawHidDiscovery.Discover();
-            foreach (var c in freshCandidates)
-            {
-                if (!IsAdopted(c)) continue;
-                if (existingPaths.Contains(c.Hid.DevicePath)) continue;
-
-                try
-                {
-                    if (!c.Hid.TryOpen(out HidStream stream)) continue;
-                    stream.ReadTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-                    stream.WriteTimeout = QmkRawHidConstants.ResponseTimeoutMs;
-
-                    var keymap = c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
-                        ? QmkKeymapFetcher.TryGetKeymapAsync(c.Hid.VendorID, c.Hid.ProductID).GetAwaiter().GetResult()
-                        : null;
-
-                    var layout = BuildLayoutForCandidate(stream, c, keymap);
-
-                    var def = new QmkRawHidClientDefinition(
-                        c.Hid.VendorID, c.Hid.ProductID,
-                        SafeManufacturer(c.Hid), SafeProductName(c.Hid),
-                        c.FirmwareDeviceName, layout.Count == 0 ? 1 : layout.Count,
-                        c.Protocol == QmkRawHidDiscovery.ProtocolSupport.OpenRgbQmk
-                            ? QmkRawHidProtocolMode.OpenRgbQmk : QmkRawHidProtocolMode.ViaOnly,
-                        c.MatrixColumns, c.MatrixRows, string.Empty, layout,
-                        c.InputReportByteLength, c.OutputReportByteLength);
-
-                    var trigger = (QmkRawHidUpdateTrigger)GetUpdateTrigger();
-                    var queue = new QmkRawHidUpdateQueue(trigger, def, stream);
-                    var info = new QmkRawHidDeviceInfo(def);
-                    var dev = new QmkRawHidDevice(info, queue, def);
-
-                    _openStreams[dev] = stream;
-                    _devicePaths[dev] = c.Hid.DevicePath;
-                    AddDevice(dev);
-                }
-                catch (Exception ex)
-                {
-                    Logger.WriteConsole(LoggerTypes.Error, $"[QMK] hot-plug add failed for {SafeProductName(c.Hid)}: {ex.Message}", forwardToSentry: false);
-                }
-            }
-        }
-
-        // ── Dispose ───────────────────────────────────────────────────
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                if (_hotplugSubscribed)
-                {
-                    try { DeviceList.Local.Changed -= OnHidDeviceListChanged; } catch { /* ignore */ }
-                    _hotplugSubscribed = false;
-                }
-
-                foreach (var dev in Devices.OfType<QmkRawHidDevice>())
-                {
-                    try { dev.BeginShutdown(); } catch { /* ignore */ }
-                }
-                foreach (var s in _openStreams.Values)
-                {
-                    try { s.Dispose(); } catch { /* ignore */ }
-                }
-                _openStreams.Clear();
-                _devicePaths.Clear();
-            }
-
-            base.Dispose(disposing);
-
-            if (ReferenceEquals(_instance, this))
-                _instance = null;
-        }
-
-        // ── HidSharp string accessors (Manufacturer/Product can throw on disconnected handles) ──
 
         private static string SafeManufacturer(HidDevice hid)
         {

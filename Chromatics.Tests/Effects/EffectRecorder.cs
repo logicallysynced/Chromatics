@@ -8,8 +8,6 @@ using RGB.NET.Core;
 
 namespace Chromatics.Tests.Effects;
 
-// Shared with Chromatics.RgbNet4. What differs between RGB.NET versions is in
-// each project's EffectStage.
 internal static class EffectRecorder
 {
     private const int Frames = 400;

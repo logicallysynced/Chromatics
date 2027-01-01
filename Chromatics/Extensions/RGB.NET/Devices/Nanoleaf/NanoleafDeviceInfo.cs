@@ -29,6 +29,5 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         public string DeviceName { get; }
         public string Manufacturer { get; }
         public string Model { get; }
-        public object LayoutMetadata { get; set; }
     }
 }

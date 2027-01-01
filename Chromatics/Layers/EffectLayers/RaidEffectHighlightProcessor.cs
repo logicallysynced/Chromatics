@@ -1,8 +1,10 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -94,8 +96,7 @@ namespace Chromatics.Layers
             {
                 if (!existing.SequenceEqual(ledArray))
                 {
-                    existing.RemoveLeds(existing);
-                    existing.AddLeds(ledArray);
+                    existing.SetLeds(ledArray);
                 }
                 return existing;
             }

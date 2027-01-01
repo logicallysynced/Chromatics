@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
 using HidSharp;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -12,18 +12,13 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    public class AlienwareUpdateQueue : UpdateQueue
+    public class AlienwareUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly AlienwareClientDefinition _def;
         private readonly HidStream _stream;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        private volatile bool _perDeviceDisable;
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
         // LedId → flat hardware light index. Built from the LightCount once
         // at construction so the per-frame Resolve doesn't allocate.
         private readonly Dictionary<LedId, int> _ledIndexByLedId;
@@ -40,7 +35,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         // Reused per-frame dirty-index list. Cleared at the start of each
         // Update() call. Safe to reuse because Update() runs serially
-        // under _lock on the trigger thread.
+        // under _lock on the update thread.
         private readonly List<int> _dirty = new();
 
         // Reused colour-grouping dictionary for the V4 zone send path.
@@ -52,8 +47,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         #region Constructors
 
-        public AlienwareUpdateQueue(IDeviceUpdateTrigger trigger, AlienwareClientDefinition def, HidStream stream)
-            : base(trigger)
+        public AlienwareUpdateQueue(DeviceUpdateLoop loop, AlienwareClientDefinition def, HidStream stream)
+            : base(loop)
         {
             _def = def;
             _stream = stream;
@@ -86,84 +81,62 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         #region Lifecycle
 
-        public void BeginShutdown() => _shuttingDown = true;
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
         #endregion
 
         #region Update
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
-
-                try
+                if (IsSilent) return true;
+                // Patch dirty lights into the per-light cache. Track
+                // the dirty index list so we only resend lights whose
+                // value changed. _dirty is a pre-allocated reusable
+                // field; it is safe because Update() runs serially
+                // under _lock on the update thread.
+                _dirty.Clear();
+                foreach (var (key, color) in changed)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
+                    int idx = ResolveLightIndex(key);
+                    if (idx < 0 || idx >= _def.LightCount) continue;
 
-                    // Patch dirty lights into the per-light cache. Track
-                    // the dirty index list so we only resend lights whose
-                    // value changed. _dirty is a pre-allocated reusable
-                    // field; it is safe because Update() runs serially
-                    // under _lock on the trigger thread.
-                    _dirty.Clear();
-                    foreach (var (key, color) in dataSet)
-                    {
-                        int idx = ResolveLightIndex(key);
-                        if (idx < 0 || idx >= _def.LightCount) continue;
+                    ToRgb255(color, out byte r, out byte g, out byte b);
+                    int off = idx * 3;
+                    if (_ledBytes[off] == r && _ledBytes[off + 1] == g && _ledBytes[off + 2] == b) continue;
 
-                        ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
-                        int off = idx * 3;
-                        if (_ledBytes[off] == r && _ledBytes[off + 1] == g && _ledBytes[off + 2] == b) continue;
-
-                        _ledBytes[off]     = r;
-                        _ledBytes[off + 1] = g;
-                        _ledBytes[off + 2] = b;
-                        _dirty.Add(idx);
-                    }
-
-                    if (_dirty.Count == 0) return true;
-
-                    switch (_def.ApiVersion)
-                    {
-                        case AlienwareApiVersion.PerKeyV5:
-                            SendV5Frame(_dirty);
-                            break;
-                        case AlienwareApiVersion.PerKeyV8:
-                            SendV8Frame(_dirty);
-                            break;
-                        case AlienwareApiVersion.ZoneV4:
-                            SendV4Frame(_dirty);
-                            break;
-                        default:
-                            // Unknown version — silent no-op so we don't
-                            // pelt the device with garbage.
-                            return true;
-                    }
-
-                    return true;
+                    _ledBytes[off]     = r;
+                    _ledBytes[off + 1] = g;
+                    _ledBytes[off + 2] = b;
+                    _dirty.Add(idx);
                 }
-                catch (Exception ex)
+
+                if (_dirty.Count == 0) return true;
+
+                switch (_def.ApiVersion)
                 {
-                    AlienwareRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
+                    case AlienwareApiVersion.PerKeyV5:
+                        SendV5Frame(_dirty);
+                        break;
+                    case AlienwareApiVersion.PerKeyV8:
+                        SendV8Frame(_dirty);
+                        break;
+                    case AlienwareApiVersion.ZoneV4:
+                        SendV4Frame(_dirty);
+                        break;
+                    default:
+                        // Unknown version — silent no-op so we don't
+                        // pelt the device with garbage.
+                        return true;
                 }
+
+                return true;
             }
         }
 
-        private int ResolveLightIndex(object key)
+        private int ResolveLightIndex(LedId key)
         {
-            if (key is LedId id && _ledIndexByLedId.TryGetValue(id, out int idx)) return idx;
-            if (key is Led led && _ledIndexByLedId.TryGetValue(led.Id, out int idx2)) return idx2;
-            return -1;
+            return _ledIndexByLedId.TryGetValue(key, out int idx) ? idx : -1;
         }
 
         #endregion
@@ -264,7 +237,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             // out in one HID write rather than N. Common case for static
             // overlays / single-colour layers. Reuse _v4ByColor to avoid
             // per-frame dictionary allocation. Safe because SendV4Frame
-            // runs serially under _lock on the trigger thread.
+            // runs serially under _lock on the update thread.
             _v4ByColor.Clear();
             foreach (int idx in dirty)
             {
@@ -308,39 +281,31 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         private void SendFeatureReport(byte[] buffer)
         {
+            if (IsLost) return;
             try { _stream.SetFeature(buffer); }
             catch (System.IO.IOException ex) { OnIoError(ex); }
-            catch (ObjectDisposedException) { _shuttingDown = true; }
+            catch (ObjectDisposedException) { LoseConnection(); }
         }
 
         private void WriteOutputReport(byte[] buffer)
         {
+            if (IsLost) return;
             try { _stream.Write(buffer); }
             catch (System.IO.IOException ex) { OnIoError(ex); }
-            catch (ObjectDisposedException) { _shuttingDown = true; }
+            catch (ObjectDisposedException) { LoseConnection(); }
         }
 
         private void OnIoError(System.IO.IOException ex)
         {
-            // PnP unplug between Write call and current frame. Mark
-            // shutting down so the rest of this batch becomes no-ops;
-            // the provider's hot-plug reconcile (or next session) will
-            // dispose us.
-            Logger.WriteConsole(LoggerTypes.Devices, $"[Alienware] {_def.Product}: HID write failed ({ex.Message}); pausing queue.");
-            _shuttingDown = true;
+            // The cable was pulled mid-frame. The rest of the batch is
+            // skipped and the provider opens the device again.
+            Logger.WriteVerbose($"[Alienware] {_def.Product}: write failed ({ex.Message}).");
+            LoseConnection();
         }
 
         #endregion
 
         #region Helpers
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
-        {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
-        }
 
         #endregion
     }

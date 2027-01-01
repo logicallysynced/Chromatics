@@ -1,6 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Localization;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using NAudio.Wave;
 using NAudio.Dsp;
 using System;

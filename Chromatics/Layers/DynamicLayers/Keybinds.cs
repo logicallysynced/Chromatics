@@ -5,6 +5,7 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -186,7 +187,7 @@ namespace Chromatics.Layers
             {
                 if (!_localgroups.ContainsKey(led))
                 {
-                    var ledGroup = new EffectLedGroup(surface, led)
+                    var ledGroup = new EffectLedGroup(surface, [led])
                     {
                         ZIndex = zindex,
                         Brush = empty_brush

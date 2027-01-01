@@ -197,7 +197,7 @@ namespace Chromatics.ViewModels
             if (!_connectedDevices.TryGetValue(SelectedDestination.DeviceId, out var dst)) { UpdateSummary(); return; }
 
             AvailableDestLedIds.Clear();
-            foreach (var led in dst.OrderBy(l => (int)l.Id))
+            foreach (var led in dst.Leds.OrderBy(l => (int)l.Id))
                 AvailableDestLedIds.Add(led.Id);
 
             // Only Dynamic layers are copyable. Base and Effect layers

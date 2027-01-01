@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -14,7 +14,7 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 {
-    public class LifxUpdateQueue : UpdateQueue
+    public class LifxUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
@@ -24,18 +24,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         private readonly uint _source;
         private readonly LifxProductCatalog.ProductInfo _product;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        // Set true while the device is disabled in the Mapping tab. Causes
-        // Update() to no-op so any decorator data already buffered in
-        // _currentDataSet (or arriving from a TimerUpdateTrigger tick that
-        // raced surface.Detach) gets silently dropped instead of racing the
-        // restore-to-original send. Toggled back to false on re-enable in
-        // RGBController.AddDevice, after the queue's diff cache has been
-        // reset and the device has been re-attached.
-        private volatile bool _perDeviceDisable;
         private byte _seq;
-
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
 
         // Captured at adoption / first-update time so disable / Dispose can
         // restore the bulb to whatever the user had before Chromatics took
@@ -54,8 +43,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         #region Constructors
 
-        public LifxUpdateQueue(IDeviceUpdateTrigger updateTrigger, LifxClientDefinition def, UdpClient udp, uint source)
-            : base(updateTrigger)
+        public LifxUpdateQueue(DeviceUpdateLoop loop, LifxClientDefinition def, UdpClient udp, uint source)
+            : base(loop)
         {
             _def = def;
             _udp = udp;
@@ -67,10 +56,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         #endregion
 
         #region Methods
-
-        public void BeginShutdown() => _shuttingDown = true;
-
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
 
         // Send a stand-alone SetLightPower(on=true) without touching
         // _original. Used by RGBController.AddDevice on per-device re-enable
@@ -88,7 +73,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             {
                 lock (_lock)
                 {
-                    if (_shuttingDown || _perDeviceDisable) return;
+                    if (IsSilent) return;
                     SendSetLightPower(on: true, durationMs: durationMs);
                 }
             }
@@ -102,7 +87,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // _strip's per-zone HSBK still matches the new frame's HSBK because
         // the LedGroups continued painting the same colours during the
         // disabled period, so SendMultizoneFrame would skip every chunk.
-        public void ResetCache()
+        protected override void ResetCache()
         {
             lock (_lock)
             {
@@ -112,9 +97,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 _matrixCells = null;
             }
         }
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
 
         // Captures original power + colour. Caller (provider) does this once at
         // start-up so we have something to restore to on disable / app close.
@@ -220,8 +202,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
                     // Take _lock so the colour send can't interleave with an
-                    // in-flight Update from the trigger thread. RemoveDevice
-                    // sets _perDeviceDisable=true before invoking us, so any
+                    // in-flight Update from the update thread. RemoveDevice
+                    // pauses the queue before invoking us, so any
                     // queued decorator data that races surface.Detach gets
                     // dropped (no-op Update); the lock here covers the case
                     // where Update was already inside its critical section,
@@ -262,7 +244,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             catch { /* swallow — best-effort during teardown */ }
         }
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             // Multizone extended chunks are collected inside the lock and
             // sent outside it so that ResetCache (called from the Avalonia
@@ -271,44 +253,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             List<byte[]> deferredChunks = null;
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
+                if (IsSilent) return true;
+                // Multizone if the device itself reports more than one
+                // zone OR the catalog flags the SKU. Matches the gate
+                // in LifxDevice.InitializeLayout so layout and dispatch
+                // can't disagree.
+                bool isMultizone = _def.ZoneCount > 1 || _product.IsMultizone;
 
-                try
+                if (isMultizone)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
-
-                    // Multizone if the device itself reports more than one
-                    // zone OR the catalog flags the SKU. Matches the gate
-                    // in LifxDevice.InitializeLayout so layout and dispatch
-                    // can't disagree.
-                    bool isMultizone = _def.ZoneCount > 1 || _product.IsMultizone;
-
-                    if (isMultizone)
-                    {
-                        // Collect packets inside the lock (patching _strip),
-                        // but send them below outside the lock so ResetCache
-                        // on the UI thread doesn't block behind the 30ms sleeps.
-                        deferredChunks = CollectMultizoneChunks(dataSet, brightnessScale);
-                        // Fall through to post-lock send.
-                    }
-                    else if (_product.IsMatrix)
-                    {
-                        SendMatrixFrame(dataSet, brightnessScale);
-                        return true;
-                    }
-                    else
-                    {
-                        SendSingleColorFrame(dataSet, brightnessScale);
-                        return true;
-                    }
+                    // Collect packets inside the lock (patching _strip),
+                    // but send them below outside the lock so ResetCache
+                    // on the UI thread doesn't block behind the 30ms sleeps.
+                    deferredChunks = CollectMultizoneChunks(changed);
+                    // Fall through to post-lock send.
                 }
-                catch (Exception ex)
+                else if (_product.IsMatrix)
                 {
-                    LifxRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
+                    SendMatrixFrame(changed);
+                    return true;
+                }
+                else
+                {
+                    SendSingleColorFrame(changed);
+                    return true;
                 }
             }
 
@@ -317,7 +285,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             // 1 packet, no sleep. Dense updates (gradient sweep) dirty all
             // chunks → 30ms pacing keeps them under the firmware burst-drop
             // threshold (6ms wasn't enough; 30ms × 3 = 90ms total send time
-            // leaves the trigger thread ~10ms of slack within a 100ms budget).
+            // leaves the update thread ~10ms of slack within a 100ms budget).
             if (deferredChunks == null || deferredChunks.Count == 0) return true;
 
             bool firstSent = true;
@@ -325,23 +293,23 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             {
                 if (!firstSent)
                 {
-                    if (_shuttingDown || _perDeviceDisable) return true;
+                    if (IsSilent) return true;
                     Thread.Sleep(30);
                 }
                 firstSent = false;
-                if (_shuttingDown || _perDeviceDisable) return true;
+                if (IsSilent) return true;
                 SendPacket(chunk);
             }
             return true;
         }
 
-        private void SendSingleColorFrame(ReadOnlySpan<(object key, Color color)> dataSet, double brightnessScale)
+        private void SendSingleColorFrame(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             // Use the brightest LED's color when several are mapped to a single
             // bulb (uncommon but possible with custom layouts). Falls back to
-            // dataSet[0] which matches simple 1-LED layouts.
-            var color = PickRepresentativeColor(dataSet);
-            ToHsbk(color, brightnessScale, out ushort h, out ushort s, out ushort b, out ushort k);
+            // changed[0] which matches simple 1-LED layouts.
+            var color = PickRepresentativeColor(changed);
+            ToHsbk(color, out ushort h, out ushort s, out ushort b, out ushort k);
 
             byte[] payload = BuildSetColorPayload(h, s, b, k, durationMs: 150);
             if (PayloadEqual(payload, _lastSinglePayload)) return;
@@ -353,16 +321,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         // RGB.NET's UpdateQueue.OnUpdate only fires our Update() when there's
         // dirty data, AND it passes only the LEDs that changed since last
-        // update — NOT the full strip every frame. The dataSet's `key` is
+        // update — NOT the full strip every frame. The changed's `key` is
         // the LedId (or CustomData) the device's GetUpdateData returned,
         // which for our LifxDevice layout is `LedId.Custom1 + zoneIndex`.
         //
         // This means the queue has to maintain its OWN persistent strip
         // state, indexed by zone, and only patch the entries whose LedId
-        // shows up in dataSet. Treating dataSet as "the full strip
+        // shows up in changed. Treating changed as "the full strip
         // contents" — like an early version of this code did — was sending
         // the wrong colours to the wrong zones for sparse decorators
-        // (starfield: only the moving sparks land in dataSet, getting
+        // (starfield: only the moving sparks land in changed, getting
         // packed into the first N zones rather than their actual zone
         // indices). Beyond just looking wrong it also confined every
         // sparse update to whichever chunk happened to contain the first
@@ -379,7 +347,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // Returns null when the legacy (non-extended) path is used — legacy
         // packets are sent immediately inside the lock because that path has
         // no inter-chunk sleep.
-        private List<byte[]> CollectMultizoneChunks(ReadOnlySpan<(object key, Color color)> dataSet, double brightnessScale)
+        private List<byte[]> CollectMultizoneChunks(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             int zones = _def.ZoneCount > 0 ? _def.ZoneCount : 1;
             if (_strip == null || _stripZones != zones)
@@ -391,12 +359,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             int chunkCount = (zones + ChunkSize - 1) / ChunkSize;
             Span<bool> chunkDirty = chunkCount <= 16 ? stackalloc bool[chunkCount] : new bool[chunkCount];
 
-            foreach (var (key, color) in dataSet)
+            foreach (var (key, color) in changed)
             {
                 int idx = ZoneIndexFromKey(key);
                 if (idx < 0 || idx >= zones) continue;
 
-                ToHsbk(color, brightnessScale, out ushort h, out ushort s, out ushort b, out ushort k);
+                ToHsbk(color, out ushort h, out ushort s, out ushort b, out ushort k);
                 int off = idx * 8;
                 ushort prevH = BinaryPrimitives.ReadUInt16LittleEndian(_strip.AsSpan(off + 0, 2));
                 ushort prevS = BinaryPrimitives.ReadUInt16LittleEndian(_strip.AsSpan(off + 2, 2));
@@ -439,14 +407,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             return packets;
         }
 
-        private static int ZoneIndexFromKey(object key)
+        private static int ZoneIndexFromKey(LedId key)
         {
-            return key switch
-            {
-                LedId id => (int)id - (int)LedId.Custom1,
-                int i => i - (int)LedId.Custom1,
-                _ => -1,
-            };
+            return (int)key - (int)LedId.Custom1;
         }
 
         private byte[] BuildExtendedChunkPacket(byte[] frame, int start, int count, uint durationMs)
@@ -504,12 +467,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             return true;
         }
 
-        // Persistent matrix state, same indexing as multizone: dataSet
+        // Persistent matrix state, same indexing as multizone: changed
         // contains only changed cells, and we patch them into the saved
         // grid by LedId rather than packing them into the first N cells.
         private byte[] _matrixCells; // [64 * 8] HSBK bytes
 
-        private void SendMatrixFrame(ReadOnlySpan<(object key, Color color)> dataSet, double brightnessScale)
+        private void SendMatrixFrame(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             int width = _product.HintMatrixWidth > 0 ? _product.HintMatrixWidth : 8;
             int height = _product.HintMatrixHeight > 0 ? _product.HintMatrixHeight : 8;
@@ -518,12 +481,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             if (_matrixCells == null) _matrixCells = new byte[64 * 8];
 
             bool anyChanged = false;
-            foreach (var (key, color) in dataSet)
+            foreach (var (key, color) in changed)
             {
                 int idx = ZoneIndexFromKey(key);
                 if (idx < 0 || idx >= cells) continue;
 
-                ToHsbk(color, brightnessScale, out ushort h, out ushort s, out ushort b, out ushort k);
+                ToHsbk(color, out ushort h, out ushort s, out ushort b, out ushort k);
                 int off = idx * 8;
                 ushort prevH = BinaryPrimitives.ReadUInt16LittleEndian(_matrixCells.AsSpan(off + 0, 2));
                 ushort prevS = BinaryPrimitives.ReadUInt16LittleEndian(_matrixCells.AsSpan(off + 2, 2));
@@ -555,17 +518,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             SendPacket(packet);
         }
 
-        private static Color PickRepresentativeColor(ReadOnlySpan<(object key, Color color)> dataSet)
+        private static Color PickRepresentativeColor(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            if (dataSet.Length == 1) return dataSet[0].color;
+            if (changed.Length == 1) return changed[0].Color;
             int maxIdx = 0;
             double maxL = -1;
-            for (int i = 0; i < dataSet.Length; i++)
+            for (int i = 0; i < changed.Length; i++)
             {
-                double l = dataSet[i].color.R + dataSet[i].color.G + dataSet[i].color.B;
+                double l = changed[i].Color.R + changed[i].Color.G + changed[i].Color.B;
                 if (l > maxL) { maxL = l; maxIdx = i; }
             }
-            return dataSet[maxIdx].color;
+            return changed[maxIdx].Color;
         }
 
         // RGB.NET's Color uses 0..1 floats; LIFX HSBK uses 0..65535 for HSB and
@@ -574,7 +537,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // off-state). Kelvin is fixed at 3500K — the bulb's xy chromaticity
         // comes from H/S, so K only matters when S=0; 3500K reads as a
         // pleasant neutral white in that edge case.
-        private static void ToHsbk(Color rgb, double brightnessScale, out ushort h, out ushort s, out ushort b, out ushort k)
+        private static void ToHsbk(Color rgb, out ushort h, out ushort s, out ushort b, out ushort k)
         {
             double r = Math.Clamp(rgb.R, 0.0, 1.0);
             double g = Math.Clamp(rgb.G, 0.0, 1.0);
@@ -595,7 +558,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             }
 
             double sat = max == 0 ? 0 : delta / max;
-            double bri = max * Math.Clamp(brightnessScale, 0.0, 1.0);
+            double bri = max;
 
             h = (ushort)Math.Round((hue / 360.0) * 65535);
             s = (ushort)Math.Round(sat * 65535);
@@ -684,7 +647,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                     _udp.Send(packet, packet.Length, _def.Endpoint);
             }
             catch (ObjectDisposedException) { /* shutdown race */ }
-            catch (SocketException) { /* network blip; trigger will retry */ }
+            catch (SocketException) { /* network blip */ }
         }
 
         private static bool PayloadEqual(byte[] a, byte[] b)
@@ -699,7 +662,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // No CancellationToken on the UDP I/O calls — passing one makes them
         // throw on cancellation, which the debugger breaks on first-chance
         // even when the exception is caught (every adoption-dialog open
-        // would trigger N breaks, one per device). Instead we race each
+        // would cause N breaks, one per device). Instead we race each
         // ReceiveAsync against a TaskCompletionSource that completes
         // (without throwing) when the deadline fires; the orphan receive
         // task is left to fault when its socket is disposed.

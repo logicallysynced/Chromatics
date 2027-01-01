@@ -1,8 +1,10 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -73,8 +75,7 @@ namespace Chromatics.Layers.DynamicLayers
 
                 if (layer.requestUpdate)
                 {
-                    layergroup.RemoveLeds(layergroup);
-                    layergroup.AddLeds(ledArray);
+                    layergroup.SetLeds(ledArray);
                 }
             }
             else

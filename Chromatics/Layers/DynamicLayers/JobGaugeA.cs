@@ -5,6 +5,7 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using Sharlayan.Core.Enums;
 using Sharlayan.Core.JobResources;
 using Sharlayan.Core.JobResources.Enums;
@@ -120,7 +121,7 @@ namespace Chromatics.Layers
 
                             for (int i = 0; i < countKeys; i++)
                             {
-                                var ledGroup = new EffectLedGroup(surface, ledArray[i])
+                                var ledGroup = new EffectLedGroup(surface, [ledArray[i]])
                                 {
                                     ZIndex = layer.zindex,
                                 };

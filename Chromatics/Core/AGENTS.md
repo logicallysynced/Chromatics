@@ -13,7 +13,7 @@ The long-lived services behind the app: the game connection and loop, the device
 - `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
 - `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
-- `RGBController.cs`: owns the RGB.NET surface, loaded providers and devices, plus the active palette, effect settings and running effect groups.
+- `RGBController.cs`: owns the RGB.NET surface, gives each device its saved id, layout and brightness, and holds the active palette, effect settings and running effect groups.
 - `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.
 - `SentryService.cs`: crash reporting and telemetry setup, consent filtering and heartbeat. Not started under a debugger.
 - `SparsePackageRegistrar.cs`: registers the sparse package that lets Dynamic Lighting run in the background.
@@ -22,11 +22,12 @@ The long-lived services behind the app: the game connection and loop, the device
 
 - `RGBController` and RGB.NET own every `IRGBDevice`. UI code must never dispose one.
 - Load and unload providers through [DeviceProviders](Providers/AGENTS.md). Launch, Settings and the first-run wizard all use it.
-- The RGB.NET surface is not thread-safe. `Surface_Updating` and the preview callback run off the UI thread.
+- Providers load and report devices through [DeviceHost](../Extensions/RGB.NET/AGENTS.md). Its events, `Surface_Updating` and the preview callback run off the UI thread.
+- An unplugged device keeps its object and its place. Only a removed one is gone.
 - `_devices`, `_activeDevices`, the tagged effects and the running effects each have their own lock. Take it for reads too.
 - Add and remove effect groups with `AddRunningEffect`, `RemoveRunningEffect` and `RegisterLiveLayerGroup`.
 - A device's GUID is a hash of its name, and saved layers point at it. Changing how names are built disconnects users from their layers.
-- A provider's `Exception` event also fires when one device out of many fails. Only `IsCritical` means the provider failed.
+- Devices that share a name are numbered as they arrive, so launch loads providers one after another.
 
 ## Game loop
 

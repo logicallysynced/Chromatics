@@ -274,7 +274,7 @@ namespace Chromatics.ViewModels.Mapping
 
             var baseKeys = new Dictionary<int, LedId>();
             int baseIdx = 0;
-            foreach (var led in device)
+            foreach (var led in device.Leds)
                 baseKeys[baseIdx++] = led.Id;
 
             int z = 1;
@@ -582,7 +582,7 @@ namespace Chromatics.ViewModels.Mapping
 
         private VirtualDeviceViewModel BuildVirtualDevice(Guid deviceId, IRGBDevice device)
         {
-            var available = new HashSet<LedId>(device.Select(l => l.Id));
+            var available = new HashSet<LedId>(device.Leds.Select(l => l.Id));
             var layout = AppSettings.GetSettings().keyboardLayout;
 
             bool isKeyboard = device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard;
@@ -877,7 +877,7 @@ namespace Chromatics.ViewModels.Mapping
                 .Where(k => !k.IsEditing)
                 .ToDictionary(k => k.LedType, k => k);
 
-            foreach (var led in rgbDevice)
+            foreach (var led in rgbDevice.Leds)
             {
                 if (!keycapByLed.TryGetValue(led.Id, out var keycap)) continue;
                 keycap.FillColor = System.Drawing.Color.FromArgb(

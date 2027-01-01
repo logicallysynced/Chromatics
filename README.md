@@ -62,7 +62,7 @@ Chromatics reads game memory to integrate with the game. It never writes to, cha
 <br>
 
 ### Developers ### 
-To build Chromatics yourself, clone the active branch and open it in Visual Studio 2022. Restore the NuGet packages and link any extra libraries from Build Dependencies before building. Need a hand? Find us on Discord.
+To build Chromatics yourself, clone the active branch and open it in Visual Studio 2022. Restore the NuGet packages before building. Need a hand? Find us on Discord.
 <br><br>
 
 ### Open Source Libraries ### 

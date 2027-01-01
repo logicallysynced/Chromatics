@@ -73,9 +73,6 @@ jobs:
       - name: Test (Release, no build)
         run: dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build
 
-      - name: Test effects on RGB.NET 4 (Release, no build)
-        run: dotnet test --project Chromatics.RgbNet4/Chromatics.RgbNet4.csproj --configuration Release --no-build
-
       # Validate the Dynamic Lighting sparse-package manifest by packing it
       # with makeappx (no signing, /nv = no schema validation skipping). The
       # real publish.py pipeline does this against a freshly-bumped version

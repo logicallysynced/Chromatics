@@ -1,30 +1,14 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using HidSharp;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    public class AlienwareDevice : AbstractRGBDevice<AlienwareDeviceInfo>, ISwitchableDevice
+    public class AlienwareDevice(DeviceId id, AlienwareDeviceInfo info, AlienwareUpdateQueue updateQueue, AlienwareClientDefinition def, HidStream stream, string devicePath)
+        : OwnDevice<AlienwareDeviceInfo>(id, info, updateQueue, stream)
     {
-        private readonly AlienwareUpdateQueue _updateQueue;
-        private readonly AlienwareClientDefinition _def;
-
-        public AlienwareDevice(AlienwareDeviceInfo info, AlienwareUpdateQueue updateQueue, AlienwareClientDefinition def)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public AlienwareClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
+        // Not the saved path, because the keyboard can be in another port by now.
+        public override string DevicePath => devicePath;
 
         // Layout decision is per dialect:
         //
@@ -41,18 +25,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         //   zone (Front, Rear, Left, Right, Logo, etc.) with no
         //   universal layout. Surface as Custom1..N in a synthetic
         //   grid; user positions them in the Mapping tab.
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            int count = System.Math.Max(1, _def.LightCount);
+            int count = System.Math.Max(1, def.LightCount);
 
-            if (_def.ApiVersion == AlienwareApiVersion.PerKeyV5
-                || _def.ApiVersion == AlienwareApiVersion.PerKeyV8)
+            if (def.ApiVersion == AlienwareApiVersion.PerKeyV5
+                || def.ApiVersion == AlienwareApiVersion.PerKeyV8)
             {
                 var keymap = AlienwareDefaultKeymap.BuildAnsi104(count);
                 foreach (var entry in keymap)
                 {
-                    var led = AddLed(entry.LedId, entry.Location, entry.Size);
-                    if (led != null) led.Shape = Shape.Rectangle;
+                    var led = leds.Add(entry.LedId, entry.Location, entry.Size);
+                    led.Shape = Shape.Rectangle;
                 }
                 return;
             }
@@ -64,11 +48,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             {
                 int col = i % cols;
                 int row = i / cols;
-                var led = AddLed(
+                var led = leds.Add(
                     (LedId)((int)LedId.Custom1 + i),
                     new Point(col * cell, row * cell),
                     new Size(cell, cell));
-                if (led != null) led.Shape = Shape.Rectangle;
+                led.Shape = Shape.Rectangle;
             }
         }
     }

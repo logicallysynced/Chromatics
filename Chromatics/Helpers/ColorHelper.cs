@@ -12,11 +12,10 @@ namespace Chromatics.Helpers
     {
         public static System.Drawing.Color RGBColorToColor(RGB.NET.Core.Color col)
         {
-            // RGB.NET stores channels as 0..1 floats. The old implementation cast
-            // those doubles to int, truncating every value to 0 (or 1 at full
-            // brightness), which silently destroyed interpolated colours. Use
-            // RGB.NET's byte extension methods to get proper 0..255 values.
-            return System.Drawing.Color.FromArgb(col.GetA(), col.GetR(), col.GetG(), col.GetB());
+            return System.Drawing.Color.FromArgb(ToByte(col.A), ToByte(col.R), ToByte(col.G), ToByte(col.B));
+
+            // The rounding of RGB.NET 3.2, so saved colours do not shift by one.
+            static byte ToByte(float channel) => (byte)Math.Clamp(channel * 256f, 0f, 255f);
         }
 
         public static RGB.NET.Core.Color ColorToRGBColor(System.Drawing.Color col)

@@ -1,5 +1,5 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol;
+using HidSharp;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.EVision
@@ -19,34 +19,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
     // full-size Womier K87, and the slot-to-physical-key mapping
     // differs per board. Users assign semantic mappings on the
     // Mappings tab.
-    public class EVisionDevice : AbstractRGBDevice<EVisionDeviceInfo>, ISwitchableDevice
+    public class EVisionDevice(DeviceId id, EVisionDeviceInfo info, EVisionUpdateQueue updateQueue, EVisionClientDefinition def, HidStream stream)
+        : OwnDevice<EVisionDeviceInfo>(id, info, updateQueue, stream)
     {
-        private readonly EVisionUpdateQueue _updateQueue;
-        private readonly EVisionClientDefinition _def;
-
-        public EVisionDevice(EVisionDeviceInfo info, EVisionUpdateQueue updateQueue, EVisionClientDefinition def)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public EVisionClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
+        public override string DevicePath => def.DevicePath;
 
         // Visual key sizing for the Mappings tab. Wider than tall to
         // match a standard keyboard footprint when laid out across
         // 23 columns / 6 rows.
         private const float Cell = 30f;
 
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
             for (int row = 0; row < 6; row++)
             {
@@ -56,8 +39,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
                     if (slot == EVisionKeyboardProtocol.NA) continue;
 
                     var ledId = (LedId)((int)LedId.Custom1 + slot);
-                    var led = AddLed(ledId, new Point(col * Cell, row * Cell), new Size(Cell, Cell));
-                    if (led != null) led.Shape = Shape.Rectangle;
+                    var led = leds.Add(ledId, new Point(col * Cell, row * Cell), new Size(Cell, Cell));
+                    led.Shape = Shape.Rectangle;
                 }
             }
         }

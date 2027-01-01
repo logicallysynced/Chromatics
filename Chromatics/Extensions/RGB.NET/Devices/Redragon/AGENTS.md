@@ -12,11 +12,9 @@ Drives single-zone Redragon mice over HID feature reports. It adopts every one i
 - `RedragonDeviceInfo.cs`: device name, maker and type.
 - `RedragonRGBDeviceProvider.cs`: opens all detected mice, handles hot-plug and reads the hidden update rate setting.
 - `RedragonUpdateQueue.cs`: sets profile and static mode once, then writes and commits changed colours.
-- `RedragonUpdateTrigger.cs`: paces the queue, 15 Hz by default.
 
 ## Rules
 
 - Keep the 15 Hz default. Each commit dips the LED output, and faster rates flicker.
 - Send profile 0 and static mode before colours, or a firmware animation overrides them.
-- A failed write stops the queue until the device is recreated.
-- The provider owns the `HidStream`s and disposes them on unplug and in `Dispose`.
+- A failed write stops the queue. The next search opens the mouse again.

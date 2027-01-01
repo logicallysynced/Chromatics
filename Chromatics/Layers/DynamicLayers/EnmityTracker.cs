@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -205,7 +206,7 @@ namespace Chromatics.Layers
                         var ledGroups = new List<EffectLedGroup>();
                         for (int i = 0; i < countKeys; i++)
                         {
-                            var ledGroup = new EffectLedGroup(surface, ledArray[i])
+                            var ledGroup = new EffectLedGroup(surface, [ledArray[i]])
                             {
                                 ZIndex = layer.zindex,
                             };

@@ -5,6 +5,7 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,7 +15,7 @@ namespace Chromatics.Layers
 {
     // Standalone raid-effect overlay for base layers. Runs once per active
     // BaseLayer (after the user-selected base processor) and creates a
-    // high-ZIndex ListLedGroup that overlays whatever the base layer is
+    // high-ZIndex EffectLedGroup that overlays whatever the base layer is
     // painting. When no raid effect should be active for the current zone /
     // duty / BGM, the overlay is detached and the base layer renders as
     // normal.
@@ -457,7 +458,7 @@ namespace Chromatics.Layers
             {
                 SuppressBaseLayerGroups(layer.layerID);
 
-                if (overlay.Decorators.Count > 0)
+                if (overlay.Decorators.Length > 0)
                 {
                     // Decorator effect: BPMRipple/BPMChase/etc. write LEDs directly via
                     // surface.Updating. Their OnAttached already detached the overlay so
@@ -518,7 +519,7 @@ namespace Chromatics.Layers
             _hookedUpdating = true;
         }
 
-        private void OnSurfaceUpdating(UpdatingEventArgs args)
+        private void OnSurfaceUpdating(object sender, SurfaceUpdateEventArgs args)
         {
             var liveGroups = RGBController.GetLiveLayerGroups();
             lock (_suppressLock)
@@ -540,8 +541,7 @@ namespace Chromatics.Layers
                 // LED set may have changed (device swap, key rebind). Replace.
                 if (!existing.SequenceEqual(ledArray))
                 {
-                    existing.RemoveLeds(existing);
-                    existing.AddLeds(ledArray);
+                    existing.SetLeds(ledArray);
                 }
                 return existing;
             }
@@ -573,7 +573,7 @@ namespace Chromatics.Layers
             overlay.Detach();
         }
 
-        private static void SetEffect(ILedGroupDecorator effect, EffectLedGroup layer)
+        private static void SetEffect(IGroupDecorator effect, EffectLedGroup layer)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -619,7 +619,7 @@ namespace Chromatics.Layers
         {
             // Each base layer has its own per-device overlay (`layer`), so
             // every case-body's "should I build?" check is per-overlay
-            // (Decorators.Count == 0) rather than the global
+            // (Decorators.Length == 0) rather than the global
             // raidEffectsRunning flag. That lets every device build its
             // own decorator independently — keyboards, mice, headsets,
             // Hue bulbs all get the raid effect on their own overlay.
@@ -632,7 +632,7 @@ namespace Chromatics.Layers
                 //USED FOR TESTING
                 /*
                 case "The Interdimensional Rift":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
                     {
                         if (!BgmTriggerGate.IsReadyWithCutsceneBypass(zone, currentBgmId, watchingCutscene, eventScenePlayingBgmId, CutsceneViewerTestMode))
                         {
@@ -663,7 +663,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
                 */
                 case "Summit of Everkeep":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectEverkeepBase.Color);
                         var animationCol = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectEverkeepHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectEverkeepHighlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectEverkeepHighlight3.Color) };
@@ -678,7 +678,7 @@ namespace Chromatics.Layers
 
                 case "Interphos":
                     // Gradient effects: the decorator lives on the LinearGradient,
-                    // not on the overlay `layer` — so layer.Decorators.Count is
+                    // not on the overlay `layer` — so layer.Decorators.Length is
                     // ALWAYS 0 here. Gating on that alone rebuilds the gradient +
                     // decorator every tick, which produces flicker + runaway
                     // speed. Gate on the presence of the TextureBrush instead:
@@ -709,7 +709,7 @@ namespace Chromatics.Layers
 
                 case "Scratching Ring":
                     // Gradient effect — see Interphos for rationale on
-                    // gating by brush type instead of Decorators.Count.
+                    // gating by brush type instead of Decorators.Length.
                     if (layer.Brush is not TextureBrush || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM1Base.Color);
@@ -733,7 +733,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "Lovely Lovering":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM2Base.Color);
                         var animationCol = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM2Highlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM2Highlight2.Color) };
@@ -748,7 +748,7 @@ namespace Chromatics.Layers
 
                 case "Blasting Ring":
                     // Gradient effect — see Interphos for rationale on
-                    // gating by brush type instead of Decorators.Count.
+                    // gating by brush type instead of Decorators.Length.
                     if (layer.Brush is not TextureBrush || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM3Base.Color);
@@ -772,7 +772,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "The Thundering":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM4Base.Color);
                         var animationCol = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM4Highlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM4Highlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM4Highlight3.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM4Highlight4.Color) };
@@ -786,7 +786,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "Sphere of Naught":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectCoDBase.Color);
                         var animationCol = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectCoDHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectCoDHighlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectCoDHighlight3.Color) };
@@ -801,7 +801,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "Groovy Ring":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM5Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM5Highlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM5Highlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM5Highlight3.Color) };
@@ -815,7 +815,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "Rebel Ring":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM6Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM6Highlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM6Highlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM6Highlight3.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM6Highlight4.Color) };
@@ -829,7 +829,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
 
                 case "Demolition Site":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM7Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM7Highlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM7Highlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM7Highlight3.Color) };
@@ -844,7 +844,7 @@ namespace Chromatics.Layers
 
                 case "Hunter's Ring":
                 case "Hunting Ground":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
                     {
                         // BGM-trigger scene gate — first tick of this
                         // (zone, bgm) captures scene + fade-in, computes
@@ -889,7 +889,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "Ring Noir":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM9Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM9KeyHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM9KeyHighlight2.Color) };
@@ -902,7 +902,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "The X-Ring":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM10Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM10KeyHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM10KeyHighlight2.Color) };
@@ -915,7 +915,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "The Crown":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM11Base.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM11KeyHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM11KeyHighlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM11KeyHighlight3.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectM11KeyHighlight4.Color) };
@@ -928,7 +928,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "Hell on Rails":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectHoRBase.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectHoRHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectHoRHighlight2.Color) };
@@ -942,7 +942,7 @@ namespace Chromatics.Layers
                     return RaidEffectState.raidEffectsRunning;
                 case "The Ageless Necropolis":
                 case "The Lightless Abyss":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectNecronBase.Color);
                         var colors = new Color[] { ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectNecronHighlight1.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectNecronHighlight2.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectNecronHighlight3.Color), ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectNecronHighlight4.Color) };
@@ -955,7 +955,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "Recollection":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var animationCol1 = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectRecollectionHighlight1.Color);
                         var animationCol2 = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectRecollectionHighlight2.Color);
@@ -973,7 +973,7 @@ namespace Chromatics.Layers
                     }
                     return RaidEffectState.raidEffectsRunning;
                 case "The Unmaking":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning)
                     {
                         var baseCol = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectTheUnmakingBase.Color);
                         var animationCol1 = ColorHelper.ColorToRGBColor(_colorPalette.RaidEffectTheUnmakingHighlight1.Color);
@@ -1002,7 +1002,7 @@ namespace Chromatics.Layers
                     // Suppress freshStart while this layer is mid-
                     // choreography (flashed but Effect 2 not yet built).
                     // During the flash window we RemoveAllDecorators and
-                    // hold a red brush, so Decorators.Count == 0 — without
+                    // hold a red brush, so Decorators.Length == 0 — without
                     // this guard the next tick would treat that as "needs
                     // rebuild", wipe ArcadiaState, and restart Effect 1
                     // instead of letting the per-tick branch finish the
@@ -1012,7 +1012,7 @@ namespace Chromatics.Layers
                         && !ArcadiaState.layersPostFlashApplied.Contains(lidForFresh);
 
                     bool freshStart = !midChoreography
-                        && (layer.Decorators.Count == 0
+                        && (layer.Decorators.Length == 0
                             || !RaidEffectState.raidEffectsRunning
                             || currentBgmId != RaidEffectState.currentRaidBgmId);
 
@@ -1275,7 +1275,7 @@ namespace Chromatics.Layers
                 }
                 
                 case "Akh Afah Amphitheatre":
-                    if (layer.Decorators.Count == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
+                    if (layer.Decorators.Length == 0 || !RaidEffectState.raidEffectsRunning || currentBgmId != RaidEffectState.currentRaidBgmId)
                     {
                         // BGM-trigger scene gate — first tick of this
                         // (zone, bgm) captures scene + fade-in, computes

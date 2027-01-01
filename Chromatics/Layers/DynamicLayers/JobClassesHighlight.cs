@@ -3,6 +3,7 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using Sharlayan.Core.Enums;
 using System;
 using System.Collections.Generic;
@@ -42,7 +43,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray = GetLedArray(layer);
 
-            // Add new ListLedGroup to _layergroups with updated LEDs and create a new instance of it
+            // Add new EffectLedGroup to _layergroups with updated LEDs and create a new instance of it
             EffectLedGroup updatedLayerGroup;
 
             if (_layergroups.ContainsKey(layer.layerID))
@@ -52,8 +53,7 @@ namespace Chromatics.Layers
                 if (layer.requestUpdate)
                 {
                     // Replace the existing LEDs
-                    updatedLayerGroup.RemoveLeds(updatedLayerGroup);
-                    updatedLayerGroup.AddLeds(ledArray);
+                    updatedLayerGroup.SetLeds(ledArray);
                 }
             }
             else

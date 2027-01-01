@@ -1,67 +1,37 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using HidSharp;
 using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
-    public class QmkRawHidDevice : AbstractRGBDevice<QmkRawHidDeviceInfo>, ISwitchableDevice
+    public class QmkRawHidDevice(DeviceId id, QmkRawHidDeviceInfo info, QmkRawHidUpdateQueue updateQueue, QmkRawHidClientDefinition def, HidStream stream, string devicePath)
+        : OwnDevice<QmkRawHidDeviceInfo>(id, info, updateQueue, stream)
     {
-        private readonly QmkRawHidUpdateQueue _updateQueue;
-        private readonly QmkRawHidClientDefinition _def;
-
-        public QmkRawHidDevice(QmkRawHidDeviceInfo info, QmkRawHidUpdateQueue updateQueue, QmkRawHidClientDefinition def)
-            : base(info, updateQueue)
-        {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
-        }
-
-        public QmkRawHidClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-
-        // Nothing to restore: the firmware goes back to its own lighting mode
-        // once the frames stop.
-        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
-
-        public void Resume()
-        {
-            _updateQueue.ResetCache();
-            _updateQueue.SetPerDeviceDisabled(false);
-        }
-
-        // Per-device brightness — Hue uses xy chromaticity so it needs a
-        // separate channel; QMK's RGB matrix is plain RGB so the global
-        // brightness correction is sufficient. Method kept for parity in
-        // case future firmware exposes a bridge-style brightness query.
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
+        public override string DevicePath => devicePath;
 
         // Layout: VIA-only devices show up as a single representative LED
         // (LedId.Custom1) since VIA can't drive per-key from the host.
         // OpenRGB-QMK devices iterate the Layout entries the provider built
-        // — these carry either LedId.Keyboard_* semantic IDs (when a VIA
-        // keymap was fetchable from the via-keyboards repo) or LedId.Custom1+i
-        // synthetic ids as a fallback. RGB.NET treats both identically; the
+        // — these carry LedId.Keyboard_* semantic IDs where the firmware reports
+        // the keycode, or LedId.Custom1+i synthetic ids as a fallback. RGB.NET treats both identically; the
         // semantic IDs are just what lets Chromatics' Highlight / Keybinds
         // layers light the right physical keys out of the box.
-        private void InitializeLayout()
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            if (_def.Protocol == QmkRawHidProtocolMode.ViaOnly || _def.Layout.Count == 0)
+            if (def.Protocol == QmkRawHidProtocolMode.ViaOnly || def.Layout.Count == 0)
             {
-                var single = AddLed(LedId.Custom1, new Point(0, 0), new Size(60, 60));
-                if (single != null) single.Shape = Shape.Rectangle;
+                var single = leds.Add(LedId.Custom1, new Point(0, 0), new Size(60, 60));
+                single.Shape = Shape.Rectangle;
                 return;
             }
 
             // OpenRGB-QMK: one LED per firmware index, ordered by FirmwareIndex
             // so the UpdateQueue's bulk-set path can pack rgbBytes in the
             // canonical strip order without a re-sort per frame.
-            for (int i = 0; i < _def.Layout.Count; i++)
+            for (int i = 0; i < def.Layout.Count; i++)
             {
-                var entry = _def.Layout[i];
-                var led = AddLed(entry.PreferredLedId, entry.Location, entry.Size);
-                if (led != null) led.Shape = Shape.Rectangle;
+                var entry = def.Layout[i];
+                var led = leds.Add(entry.PreferredLedId, entry.Location, entry.Size);
+                led.Shape = Shape.Rectangle;
             }
         }
     }

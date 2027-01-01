@@ -2,8 +2,15 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.19
+## 4.5.20
 
+- Devices can be unplugged and plugged back in while Chromatics runs. They keep their layers and light up again.
+- Chromatics connects by itself when you start G HUB, iCUE, the OpenRGB server or another vendor app after it.
+- Logitech and OpenRGB stay turned on when their app isn't running.
+- Smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices are brighter when a brightness slider is below 100%. They used to be dimmed twice.
+- Fixed Nanoleaf panels going dark when only some of them changed colour.
+- Fixed a Yeelight background light showing the colour of the main light.
+- Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
 - Fixed every device being set up again each time you opened Chromatics from the tray.
@@ -13,7 +20,6 @@ All notable changes to Chromatics are documented here.
 - Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony.
 - Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
-- Turning on OpenRGB now tells you when its server isn't running, instead of saying it has no devices.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.
 - Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting.
 - Fixed a Yeelight light staying dark when you turned it back on, if it was off when Chromatics started.

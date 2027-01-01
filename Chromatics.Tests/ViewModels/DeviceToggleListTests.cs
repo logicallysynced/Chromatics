@@ -57,42 +57,57 @@ public class DeviceToggleListTests : IDisposable
     }
 
     [Fact]
-    public void Tile_LoadsAndSaves_ThenUnloadsAndSaves()
+    public async Task Tile_LoadsAndSaves_ThenUnloadsAndSaves()
     {
-        var provider = new FakeProvider("Tile Board");
-        var fake = new FakeEntry(provider) { IsOn = false };
+        var fake = new FakeEntry(new FakeProvider("Tile Board")) { IsOn = false };
         var tile = _list.Toggle(fake.Entry, "Fake", "tooltip");
         Assert.False(tile.IsEnabled);
 
         tile.IsEnabled = true;
+        await Wait.UntilAsync(() => fake.IsOn);
         Assert.True(tile.IsEnabled);
-        Assert.True(fake.IsOn);
-        Assert.Contains(provider, RGBController.GetDeviceProviders());
-        Assert.True(File.Exists(Path.Combine(_folder, "settings.chromatics4")));
+        Assert.True(IsLive("Tile Board"));
+        await Wait.UntilAsync(() => File.Exists(Path.Combine(_folder, "settings.chromatics4")));
 
         tile.IsEnabled = false;
-        Assert.False(fake.IsOn);
-        Assert.Equal(1, provider.Disposals);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
+        await Wait.UntilAsync(() => !fake.IsOn);
+        await Wait.UntilAsync(() => !IsLive("Tile Board"));
         Assert.Empty(_messages);
     }
 
+    // G HUB or the OpenRGB server can start later.
     [Fact]
-    public void Tile_StaysOffWhenTheLibraryIsBlocked()
+    public async Task Tile_StaysOnWhileTheVendorAppIsClosed()
+    {
+        var provider = new FakeProvider("Patient Board") { StartError = new IOException("refused") };
+        var fake = new FakeEntry(provider) { IsOn = false };
+        var tile = _list.Toggle(fake.Entry, "Fake", "tooltip");
+
+        tile.IsEnabled = true;
+        await Wait.UntilAsync(() => fake.IsOn);
+        Assert.True(tile.IsEnabled);
+
+        provider.StartError = null;
+        await Wait.UntilAsync(() => IsLive("Patient Board"));
+        await DeviceProviders.Unload(fake.Entry);
+    }
+
+    [Fact]
+    public async Task Tile_TurnsBackOffWhenTheLibraryIsBlocked()
     {
         var fake = new FakeEntry(() => throw new FileLoadException("blocked")) { IsOn = false };
         var tile = _list.Toggle(fake.Entry, "Fake", "tooltip");
 
         tile.IsEnabled = true;
 
-        Assert.False(tile.IsEnabled);
+        await Wait.UntilAsync(() => !tile.IsEnabled);
         Assert.False(fake.IsOn);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Tile_WarnsAboutDynamicLightingBeforeItLoads(bool dynamicLighting)
+    public async Task Tile_WarnsAboutDynamicLightingBeforeItLoads(bool dynamicLighting)
     {
         AppSettings.GetSettings().deviceDynamicLightingEnabled = dynamicLighting;
         var messagesAtLoad = -1;
@@ -100,91 +115,25 @@ public class DeviceToggleListTests : IDisposable
 
         tile.IsEnabled = true;
 
+        await Wait.UntilAsync(() => messagesAtLoad >= 0);
         Assert.Equal(dynamicLighting ? 1 : 0, messagesAtLoad);
         Assert.Equal(dynamicLighting ? ["Provider conflict"] : [], _messages);
     }
 
     [Fact]
-    public async Task OpenRgb_TurnsBackOffWhenTheServerIsNotRunning()
-    {
-        var provider = new FakeProvider("OpenRGB Board");
-        var fake = new FakeEntry(provider, () => new IOException("refused"));
-
-        Assert.False(await _list.TurnOnOpenRgb(fake.Entry));
-
-        Assert.Equal(["OpenRGB SDK server unreachable"], _messages);
-        AssertOff(fake, provider);
-    }
-
-    [Fact]
-    public async Task OpenRgb_TurnsBackOffWhenTheServerHasNoDevices()
-    {
-        var provider = new FakeProvider("none") { IsEmpty = true };
-        var fake = new FakeEntry(provider);
-
-        Assert.False(await _list.TurnOnOpenRgb(fake.Entry));
-
-        Assert.Equal(["No OpenRGB devices found"], _messages);
-        AssertOff(fake, provider);
-    }
-
-    [Fact]
-    public async Task OpenRgb_StaysOnWithDevices()
-    {
-        var fake = new FakeEntry(new FakeProvider("OpenRGB Board")) { IsOn = false };
-
-        Assert.True(await _list.TurnOnOpenRgb(fake.Entry));
-
-        Assert.True(fake.IsOn);
-        Assert.Empty(_messages);
-        await DeviceProviders.Unload(fake.Entry);
-    }
-
-    [Fact]
-    public async Task Logitech_TurnsBackOffWithoutGHub()
-    {
-        var provider = new FakeProvider("Logitech Board") { StartError = new InvalidOperationException("Failed to initialize Logitech-SDK.") };
-        var fake = new FakeEntry(provider);
-
-        Assert.False(await _list.TurnOnLogitech(fake.Entry));
-
-        Assert.Equal(["Logitech G HUB not detected"], _messages);
-        AssertOff(fake, provider);
-    }
-
-    [Fact]
-    public async Task Logitech_StaysOnAfterAnyOtherError()
-    {
-        var fake = new FakeEntry(new FakeProvider("Logitech Board") { StartError = new InvalidOperationException("one mouse failed") }) { IsOn = false };
-
-        Assert.True(await _list.TurnOnLogitech(fake.Entry));
-
-        Assert.True(fake.IsOn);
-        Assert.Empty(_messages);
-        await DeviceProviders.Unload(fake.Entry);
-    }
-
-    [Fact]
     public async Task SmartLights_ConnectWithoutHoldingUpTheTile()
     {
-        using var connected = new ManualResetEventSlim();
-        var provider = new FakeProvider("Tile Bulb") { WaitFor = connected };
-        var fake = new FakeEntry(provider) { IsOn = false };
+        var found = new TaskCompletionSource();
+        var fake = new FakeEntry(new FakeProvider("Tile Bulb") { HoldSearch = found.Task }) { IsOn = false };
 
         Assert.True(DeviceToggleList.ConnectInBackground(fake.Entry));
         Assert.True(fake.IsOn);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
+        Assert.False(IsLive("Tile Bulb"));
 
-        connected.Set();
-        await DeviceProviders.Load(fake.Entry).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Assert.Contains(provider, RGBController.GetDeviceProviders());
+        found.SetResult();
+        await Wait.UntilAsync(() => IsLive("Tile Bulb"));
         await DeviceProviders.Unload(fake.Entry);
     }
 
-    private static void AssertOff(FakeEntry fake, FakeProvider provider)
-    {
-        Assert.False(fake.IsOn);
-        Assert.Equal(1, provider.Disposals);
-        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
-    }
+    private static bool IsLive(string name) => RGBController.GetLiveDevices().Values.Any(d => d.DeviceInfo.DeviceName == name);
 }
