@@ -71,7 +71,6 @@ namespace Chromatics.Core
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]> _layergroups
             = new System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]>();
 
-        private static List<Led> _layergroupledcollection = new List<Led>();
 
         private static PaletteColorModel _colorPalette = new PaletteColorModel();
 
@@ -855,11 +854,6 @@ namespace Chromatics.Core
                 return new Dictionary<IRGBDevice, bool>(_activeDevices);
         }
 
-        public static List<Led> GetLiveLayerGroupCollection()
-        {
-            return _layergroupledcollection;
-        }
-
         public static System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]> GetLiveLayerGroups()
         {
             return _layergroups;
@@ -921,7 +915,6 @@ namespace Chromatics.Core
             lock (_runningEffectsLock)
                 _runningEffects.Clear();
             _layergroups.Clear();
-            _layergroupledcollection.Clear();
         }
 
         // Avalonia MappingViewModel registers here when preview is active.

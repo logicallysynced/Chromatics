@@ -22,11 +22,7 @@ namespace Chromatics.Layers
     {
         private static int _layerAutoID = 0;
 
-        private static int _version = 0;
-
         private static System.Timers.Timer _timer;
-
-        private static int _prev = 0;
 
         private static bool _preview;
 
@@ -76,7 +72,6 @@ namespace Chromatics.Layers
             var id = _layerAutoID;
             var layer = new Layer(AppSettings.currentMappingLayerVersion, id, index, rootLayerType, deviceGuid, deviceType, layerTypeIndex, zindex, enabled, deviceLeds, allowBleed, layerModes);
             _layers.GetOrAdd(id, layer);
-            _version++;
 
 
             return id;
@@ -87,16 +82,12 @@ namespace Chromatics.Layers
             if (_layers.TryGetValue(layer.layerID, out var existingLayer))
             {
                 _layers.TryUpdate(layer.layerID, layer, existingLayer);
-                _version++;
             }
         }
 
         public static void RemoveLayer(int id)
         {
-            if (_layers.TryRemove(id, out _))
-            {
-                _version++;
-            }
+            _layers.TryRemove(id, out _);
         }
 
         public static ConcurrentDictionary<int, Layer> GetLayers()
@@ -267,7 +258,6 @@ namespace Chromatics.Layers
                 {
                     layer.deviceLeds = remapped;
                     layer.requestUpdate = true;
-                    _version++;
                 }
             }
         }
@@ -275,11 +265,6 @@ namespace Chromatics.Layers
         public static int CountLayers()
         {
             return _layers.Count;
-        }
-
-        public static int GetNextLayerID()
-        {
-            return _layerAutoID + 1;
         }
 
         // Per-device key-position overrides (non-keyboard devices). Returns a
@@ -311,18 +296,11 @@ namespace Chromatics.Layers
                     };
                     return next;
                 });
-            _version++;
         }
 
         public static void ClearDeviceLayoutOverrides(Guid deviceId)
         {
-            if (_deviceLayouts.TryRemove(deviceId, out _))
-                _version++;
-        }
-
-        internal static ConcurrentDictionary<Guid, Dictionary<LedId, DeviceKeyPosition>> GetAllDeviceLayouts()
-        {
-            return _deviceLayouts;
+            _deviceLayouts.TryRemove(deviceId, out _);
         }
 
         public static void ReplaceDeviceLayouts(IDictionary<Guid, Dictionary<LedId, DeviceKeyPosition>> fresh)
@@ -347,15 +325,9 @@ namespace Chromatics.Layers
             else if (value > 100) value = 100;
 
             _deviceBrightness[deviceId] = value;
-            _version++;
 
             RGBController.SetDeviceBrightness(deviceId, value);
             System.Threading.Tasks.Task.Run(() => SaveMappings());
-        }
-
-        internal static ConcurrentDictionary<Guid, int> GetAllDeviceBrightness()
-        {
-            return _deviceBrightness;
         }
 
         public static void ReplaceDeviceBrightness(IDictionary<Guid, int> fresh)
@@ -385,7 +357,6 @@ namespace Chromatics.Layers
                     : _disabledDevices.Remove(deviceId);
                 if (!changed) return;
             }
-            _version++;
             System.Threading.Tasks.Task.Run(() => SaveMappings());
         }
 
@@ -474,7 +445,6 @@ namespace Chromatics.Layers
                     moved = true;
                 }
                 moved |= MoveKeyPositions(deviceId, change);
-                if (moved) _version++;
                 return moved || newOrder;
             }
         }
@@ -511,7 +481,6 @@ namespace Chromatics.Layers
                 _deviceChanges.TryRemove(deviceId, out _);
                 _panelOrders.TryRemove(deviceId, out _);
                 lock (_disabledDevicesLock) _disabledDevices.Remove(deviceId);
-                _version++;
             }
         }
 
@@ -566,7 +535,6 @@ namespace Chromatics.Layers
             // existing id and silently drop the new layer via GetOrAdd.
             // Use the actual max so new ids always slot in above the loaded set.
             _layerAutoID = _layers.Keys.DefaultIfEmpty(0).Max();
-            _version++;
 
             return true;
         }
@@ -778,7 +746,6 @@ namespace Chromatics.Layers
                 }
 
                 _layerAutoID = _layers.Keys.DefaultIfEmpty(0).Max();
-                _version++;
 
                 SaveMappings();
 
@@ -824,22 +791,6 @@ namespace Chromatics.Layers
             }
             
             _preview = value;
-        }
-
-        public static bool HasChanged()
-        {
-            if (_version != _prev)
-            {
-                _prev = _version;
-                return true;
-            }
-
-            return false;
-        }
-
-        public static int ChangeVersion()
-        {
-            return _version;
         }
     }
 

@@ -132,9 +132,6 @@ namespace Chromatics.Core
         public static bool IsShiftPressed() => _keyShift;
         public static bool IsAltPressed()   => _keyAlt;
 
-        /// <summary>True once the hook has been installed.</summary>
-        public static bool IsHookInstalled => _hookId != IntPtr.Zero;
-
         /// <summary>
         /// True when Windows reports a modifier physically held that the hook
         /// never told us about, which means the hook is installed but blind.

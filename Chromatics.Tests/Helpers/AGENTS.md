@@ -23,7 +23,6 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Saved devices](SavedDevices/A
 - `MathHelperTests.cs`: clamp, percentage and linear interpolation.
 - `NetworkFailureHelperTests.cs`: which errors mean a network device is unreachable.
 - `PaletteCompatibilityTests.cs`: palettes from older and newer builds, unique status names and display name fixes.
-- `SizeHelperTests.cs`: resizing while keeping the aspect ratio.
 - `UpdateNotesTests.cs`: trimming release notes to one version's section.
 - `WindowsStartupTests.cs`: the startup entry and the one-time repair of the two swapped switches.
 

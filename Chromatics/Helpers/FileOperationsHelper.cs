@@ -14,7 +14,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -28,8 +27,6 @@ namespace Chromatics.Helpers
 {
     public static class FileOperationsHelper
     {
-        private static readonly HttpClient _httpClient = new HttpClient();
-
         // Chromatics 4 data filenames. Legacy Chromatics-3 variants are migrated
         // on startup by MigrateLegacyChromatics3Files — see that method for the
         // full migration algorithm and preservation policy.
@@ -1099,46 +1096,6 @@ namespace Chromatics.Helpers
                 return true;
 
             return false;
-        }
-
-        public static string GetCsvData(string url, string csvPath)
-        {
-            var enviroment = GetConfigDirectory();
-            var path = Path.Combine(enviroment, csvPath);
-
-            // Run the async work on a thread-pool thread so callers on the UI
-            // thread don't deadlock waiting for it to resume on a captured
-            // SynchronizationContext. This still blocks the caller (the layer
-            // pipeline is synchronous), but without the deadlock risk.
-            using var dataStoreResult = Task.Run(() => _httpClient.GetAsync(new Uri(url))).GetAwaiter().GetResult();
-
-            if (File.Exists(path))
-            {
-                var fileInfo = new FileInfo(path);
-                var lastModified = dataStoreResult.Content.Headers.LastModified;
-
-                if (fileInfo.LastWriteTimeUtc >= lastModified)
-                {
-                    return path;
-                }
-            }
-
-            var dataStore = Task.Run(() => dataStoreResult.Content.ReadAsStringAsync()).GetAwaiter().GetResult();
-            // Was `csvPath` — the relative file name — which dropped the download
-            // into the current working directory instead of next to the executable.
-            // `path` (computed above from `enviroment`) is the correct absolute target.
-            File.WriteAllText(path, dataStore);
-
-            if (File.Exists(path))
-            {
-                return path;
-            }
-
-            #if DEBUG
-            Debug.WriteLine(@"An error occurred downloading the file " + csvPath + @" from URI: " + url);
-            #endif
-
-            return string.Empty;
         }
 
     }
