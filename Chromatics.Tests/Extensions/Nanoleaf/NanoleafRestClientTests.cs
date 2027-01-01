@@ -4,6 +4,9 @@ namespace Chromatics.Tests.Extensions.Nanoleaf;
 
 // REST control-plane behaviour against the simulator: pairing window,
 // streaming enter, scene restore, and the retry path under injected faults.
+// In one collection with the provider tests, because one test here counts
+// every exception that leaves the client.
+[Collection("MappingLayers")]
 public class NanoleafRestClientTests
 {
     [Fact]

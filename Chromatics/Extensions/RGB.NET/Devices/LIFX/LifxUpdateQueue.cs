@@ -98,92 +98,34 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             }
         }
 
-        // Captures original power + colour. Caller (provider) does this once at
-        // start-up so we have something to restore to on disable / app close.
-        // Three query attempts with escalating timeouts: the query and its
-        // reply are single UDP datagrams, so one lost packet on a busy WLAN
-        // used to leave _original null and the shutdown restore silently
-        // no-opped - the largest contributor to bulbs "forgetting" their
-        // pre-Chromatics state on close.
-        public async Task CaptureOriginalStateAsync(bool turnOnIfOff = true, CancellationToken ct = default)
+        // Reads what the bulb shows, so it can be put back later. False if the
+        // bulb does not answer. Three attempts, because a single lost datagram
+        // used to cost the whole restore.
+        public async Task<bool> CaptureOriginalStateAsync(bool turnOnIfOff = true, CancellationToken ct = default)
         {
-            try
+            int[] timeoutsMs = [500, 750, 1000];
+            foreach (var timeoutMs in timeoutsMs)
             {
-                OriginalState state = null;
-                int[] timeoutsMs = [500, 750, 1000];
-                for (int attempt = 0; attempt < timeoutsMs.Length && state == null; attempt++)
-                {
-                    state = await QueryOriginalStateAsync(TimeSpan.FromMilliseconds(timeoutsMs[attempt]), ct).ConfigureAwait(false);
-                }
-                if (state != null)
-                {
-                    _original = state;
+                var state = await QueryOriginalStateAsync(TimeSpan.FromMilliseconds(timeoutMs), ct).ConfigureAwait(false);
+                if (state == null) continue;
 
-                    // If the bulb was off when we adopted it AND the caller
-                    // wants us to make layers visible, turn it on. SetColor
-                    // on a powered-off LIFX bulb queues the colour but
-                    // doesn't switch it on — we have to send SetLightPower
-                    // explicitly. The original power state stays in
-                    // _original.Powered for restoration on disable / app
-                    // close.
-                    //
-                    // turnOnIfOff is set false by the provider for devices
-                    // that are persisted-disabled in the Mapping tab: we
-                    // still need to capture state (so a later re-enable
-                    // can restore correctly), but the bulb must remain in
-                    // whatever state the user left it. Without this gate,
-                    // a restart with a disabled device would silently
-                    // wake the bulb up — and worse, the next capture
-                    // cycle would observe Powered=true and poison
-                    // _original so subsequent disables stop turning the
-                    // bulb back off.
-                    if (turnOnIfOff && !state.Powered)
-                    {
-                        SendSetLightPower(on: true, durationMs: 300);
-                    }
-                }
+                _original = state;
+                if (state.Zones != null || _def.ZoneCount <= 1) break;
             }
-            catch (Exception ex)
-            {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[LIFX] {_def.Label}: failed to capture original state ({ex.Message})");
-            }
+            if (_original == null) return false;
+
+            // A bulb that is off takes a colour without switching on. One the
+            // user disabled in the Mappings tab has to stay off.
+            if (turnOnIfOff && !_original.Powered) SendSetLightPower(on: true, durationMs: 300);
+            return true;
         }
 
-        // Best-effort GetExtendedColorZones probe to refresh ZoneCount
-        // post-discovery. Discovery's StateExtendedColorZones reply can be
-        // dropped on noisy LANs; this gives the provider a second shot
-        // before the device's layout gets locked in. Static so the provider
-        // can call it BEFORE constructing the queue/device — the answer
-        // determines layout, so the device has to be built with the right
-        // count. Returns the zone count observed, or 0 if no reply.
+        // Discovery can lose the zone count, and it has to be known before the
+        // device is laid out. 0 if there is no reply, as from a bulb with one zone.
         public static async Task<ushort> ProbeZoneCountAsync(System.Net.IPEndPoint endpoint, string mac, TimeSpan timeout, CancellationToken ct = default)
         {
-            if (endpoint == null || string.IsNullOrEmpty(mac)) return 0;
-            byte[] target = LifxHeader.TargetFromMac(mac);
-
-            using var qudp = new UdpClient(0);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(timeout);
-            var deadlineTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var reg = cts.Token.Register(() => deadlineTcs.TrySetResult());
-
-            uint qSource = (uint)Random.Shared.Next(2, int.MaxValue);
-            byte[] req = LifxPacket.Build(LifxMessageTypes.GetExtendedColorZones, target, qSource, 1, ReadOnlySpan<byte>.Empty);
-            try { await qudp.SendAsync(req, endpoint).ConfigureAwait(false); }
-            catch { return 0; }
-
-            while (!cts.IsCancellationRequested)
-            {
-                var rcv = await ReceiveOrCancelAsync(qudp, deadlineTcs.Task).ConfigureAwait(false);
-                if (rcv == null) return 0;
-                if (!LifxPacket.TryReadHeader(rcv.Value.Buffer, out var hdr)) continue;
-                if (hdr.Source != qSource) continue;
-                if (hdr.MessageType != LifxMessageTypes.StateExtendedColorZones) continue;
-                var p = LifxPacket.Payload(rcv.Value.Buffer);
-                if (p.Length < 2) return 0;
-                return BinaryPrimitives.ReadUInt16LittleEndian(p[..2]);
-            }
-            return 0;
+            var reply = await AskAsync(endpoint, LifxHeader.TargetFromMac(mac), LifxMessageTypes.GetExtendedColorZones, LifxMessageTypes.StateExtendedColorZones, timeout, ct).ConfigureAwait(false);
+            return reply is { Length: >= 2 } ? BinaryPrimitives.ReadUInt16LittleEndian(reply) : (ushort)0;
         }
 
         public async Task RestoreOriginalStateAsync(CancellationToken ct = default)
@@ -214,8 +156,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                     // last decorator colour" on chained Beam setups.
                     lock (_lock)
                     {
-                        bool isMultizone = _def.ZoneCount > 1 || _product.IsMultizone;
-                        if (isMultizone && _original.Zones != null && _original.Zones.Length > 0)
+                        if (IsMultizone && _original.Zones != null && _original.Zones.Length > 0)
                         {
                             SendExtendedColorZones(_original.Zones, _original.Zones.Length, durationMs: 200);
                         }
@@ -244,6 +185,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             catch { /* swallow — best-effort during teardown */ }
         }
 
+        // A bulb that lost a packet, or its power, shows an old colour until we
+        // send another one. So the whole frame goes out again now and then.
+        protected override void KeepAlive()
+        {
+            ResetCache();
+            RequestResend();
+        }
+
+        // A strip that never said how many zones it has gets one LED, and then
+        // the whole strip shows that colour.
+        private bool IsMultizone => _def.ZoneCount > 1;
+
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             // Multizone extended chunks are collected inside the lock and
@@ -254,13 +207,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             lock (_lock)
             {
                 if (IsSilent) return true;
-                // Multizone if the device itself reports more than one
-                // zone OR the catalog flags the SKU. Matches the gate
-                // in LifxDevice.InitializeLayout so layout and dispatch
-                // can't disagree.
-                bool isMultizone = _def.ZoneCount > 1 || _product.IsMultizone;
-
-                if (isMultizone)
+                if (IsMultizone)
                 {
                     // Collect packets inside the lock (patching _strip),
                     // but send them below outside the lock so ResetCache
@@ -658,133 +605,76 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             return true;
         }
 
-        // ── Original state capture (provider-driven, blocking-wait based) ──
-        // No CancellationToken on the UDP I/O calls — passing one makes them
-        // throw on cancellation, which the debugger breaks on first-chance
-        // even when the exception is caught (every adoption-dialog open
-        // would cause N breaks, one per device). Instead we race each
-        // ReceiveAsync against a TaskCompletionSource that completes
-        // (without throwing) when the deadline fires; the orphan receive
-        // task is left to fault when its socket is disposed.
-        private async Task<OriginalState> QueryOriginalStateAsync(TimeSpan perCallTimeout, CancellationToken ct)
+        private async Task<OriginalState> QueryOriginalStateAsync(TimeSpan timeout, CancellationToken ct)
         {
-            using var qudp = new UdpClient(0);
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(perCallTimeout * 4);
-
-            var deadlineTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var reg = cts.Token.Register(() => deadlineTcs.TrySetResult());
-
-            uint qSource = (uint)Random.Shared.Next(2, int.MaxValue);
-            byte[] tgt = _target;
-
-            // GetColor → LightState
-            byte[] getColor = LifxPacket.Build(LifxMessageTypes.GetColor, tgt, qSource, 1, ReadOnlySpan<byte>.Empty);
-            try { await qudp.SendAsync(getColor, _def.Endpoint).ConfigureAwait(false); }
-            catch { return null; }
-
-            ushort h = 0, s = 0, b = 0, k = 3500;
-            bool gotColor = false;
-            while (!gotColor && !cts.IsCancellationRequested)
-            {
-                var rcv = await ReceiveOrCancelAsync(qudp, deadlineTcs.Task).ConfigureAwait(false);
-                if (rcv == null) break;
-                if (!LifxPacket.TryReadHeader(rcv.Value.Buffer, out var hdr)) continue;
-                if (hdr.Source != qSource) continue;
-                if (hdr.MessageType != LifxMessageTypes.LightState) continue;
-
-                var p = LifxPacket.Payload(rcv.Value.Buffer);
-                if (p.Length < 8) break;
-                h = BinaryPrimitives.ReadUInt16LittleEndian(p[..2]);
-                s = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(2, 2));
-                b = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(4, 2));
-                k = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(6, 2));
-                gotColor = true;
-            }
-            if (!gotColor) return null;
-
-            // GetPower → StatePower (uint16 level, >0 = on)
-            byte[] getPower = LifxPacket.Build(LifxMessageTypes.GetPower, tgt, qSource, 2, ReadOnlySpan<byte>.Empty);
-            try { await qudp.SendAsync(getPower, _def.Endpoint).ConfigureAwait(false); }
-            catch { return null; }
-
-            bool powered = true;
-            bool gotPower = false;
-            while (!gotPower && !cts.IsCancellationRequested)
-            {
-                var rcv = await ReceiveOrCancelAsync(qudp, deadlineTcs.Task).ConfigureAwait(false);
-                if (rcv == null) break;
-                if (!LifxPacket.TryReadHeader(rcv.Value.Buffer, out var hdr)) continue;
-                if (hdr.Source != qSource) continue;
-                if (hdr.MessageType != LifxMessageTypes.StatePower) continue;
-                var p = LifxPacket.Payload(rcv.Value.Buffer);
-                if (p.Length < 2) break;
-                powered = BinaryPrimitives.ReadUInt16LittleEndian(p[..2]) > 0;
-                gotPower = true;
-            }
-
-            HSBK[] zoneSnapshot = null;
-            if (_def.ZoneCount > 1 || _product.IsMultizone)
-            {
-                zoneSnapshot = await QueryZonesAsync(qudp, qSource, deadlineTcs.Task).ConfigureAwait(false);
-            }
+            // hue | saturation | brightness | kelvin | reserved | power | label, 2 bytes each up to the label
+            var light = await AskAsync(_def.Endpoint, _target, LifxMessageTypes.GetColor, LifxMessageTypes.LightState, timeout, ct).ConfigureAwait(false);
+            if (light is not { Length: >= 12 }) return null;
 
             return new OriginalState
             {
-                Hue = h, Saturation = s, Brightness = b, Kelvin = k,
-                Powered = powered,
-                Zones = zoneSnapshot,
+                Hue = BinaryPrimitives.ReadUInt16LittleEndian(light),
+                Saturation = BinaryPrimitives.ReadUInt16LittleEndian(light.AsSpan(2)),
+                Brightness = BinaryPrimitives.ReadUInt16LittleEndian(light.AsSpan(4)),
+                Kelvin = BinaryPrimitives.ReadUInt16LittleEndian(light.AsSpan(6)),
+                Powered = BinaryPrimitives.ReadUInt16LittleEndian(light.AsSpan(10)) > 0,
+                Zones = _def.ZoneCount > 1 ? await QueryZonesAsync(timeout, ct).ConfigureAwait(false) : null,
             };
         }
 
-        // Race a single UdpClient.ReceiveAsync against the deadline TCS. Returns
-        // null when the deadline wins or when the receive faults.
-        private static async Task<System.Net.Sockets.UdpReceiveResult?> ReceiveOrCancelAsync(UdpClient udp, Task cancelTask)
+        private async Task<HSBK[]> QueryZonesAsync(TimeSpan timeout, CancellationToken ct)
         {
-            try
+            // zone count (2) | first zone (2) | colour count (1) | colours (8 each)
+            var reply = await AskAsync(_def.Endpoint, _target, LifxMessageTypes.GetExtendedColorZones, LifxMessageTypes.StateExtendedColorZones, timeout, ct).ConfigureAwait(false);
+            if (reply is not { Length: >= 5 }) return null;
+
+            int count = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(reply), reply[4]);
+            if (count <= 0 || reply.Length < 5 + count * 8) return null;
+
+            var zones = new HSBK[count];
+            for (int i = 0; i < count; i++)
             {
-                var receiveTask = udp.ReceiveAsync();
-                var winner = await Task.WhenAny(receiveTask, cancelTask).ConfigureAwait(false);
-                if (winner != receiveTask) return null;
-                return receiveTask.Result;
+                var zone = reply.AsSpan(5 + i * 8, 8);
+                zones[i].H = BinaryPrimitives.ReadUInt16LittleEndian(zone);
+                zones[i].S = BinaryPrimitives.ReadUInt16LittleEndian(zone[2..]);
+                zones[i].B = BinaryPrimitives.ReadUInt16LittleEndian(zone[4..]);
+                zones[i].K = BinaryPrimitives.ReadUInt16LittleEndian(zone[6..]);
             }
-            catch { return null; }
+            return zones;
         }
 
-        private async Task<HSBK[]> QueryZonesAsync(UdpClient qudp, uint qSource, Task cancelTask)
+        // Each question gets a socket of its own, so a late reply to an earlier
+        // one cannot be taken for this one. The token is never handed to the
+        // socket, because a debugger stops on the exception of every timeout.
+        private static async Task<byte[]> AskAsync(System.Net.IPEndPoint endpoint, byte[] target, ushort question, ushort answer, TimeSpan timeout, CancellationToken ct)
         {
-            byte[] req = LifxPacket.Build(LifxMessageTypes.GetExtendedColorZones, _target, qSource, 3, ReadOnlySpan<byte>.Empty);
-            try { await qudp.SendAsync(req, _def.Endpoint).ConfigureAwait(false); }
-            catch { return null; }
+            if (endpoint == null) return null;
 
+            using var udp = new UdpClient(0);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(timeout);
+            var timedOut = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = deadline.Token.Register(() => timedOut.TrySetResult());
+
+            uint source = (uint)Random.Shared.Next(2, int.MaxValue);
             try
             {
-                var rcv = await ReceiveOrCancelAsync(qudp, cancelTask).ConfigureAwait(false);
-                if (rcv == null) return null;
-                if (!LifxPacket.TryReadHeader(rcv.Value.Buffer, out var hdr)) return null;
-                if (hdr.Source != qSource) return null;
-                if (hdr.MessageType != LifxMessageTypes.StateExtendedColorZones) return null;
-                var p = LifxPacket.Payload(rcv.Value.Buffer);
-                if (p.Length < 5) return null;
-
-                ushort zonesCount = BinaryPrimitives.ReadUInt16LittleEndian(p[..2]);
-                byte colorsCount = p[4];
-                int n = Math.Min(zonesCount, colorsCount);
-                if (n <= 0) return null;
-                if (p.Length < 5 + n * 8) return null;
-
-                var arr = new HSBK[n];
-                for (int i = 0; i < n; i++)
+                await udp.SendAsync(LifxPacket.Build(question, target, source, 1, ReadOnlySpan<byte>.Empty), endpoint).ConfigureAwait(false);
+                while (true)
                 {
-                    int off = 5 + i * 8;
-                    arr[i].H = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(off + 0, 2));
-                    arr[i].S = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(off + 2, 2));
-                    arr[i].B = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(off + 4, 2));
-                    arr[i].K = BinaryPrimitives.ReadUInt16LittleEndian(p.Slice(off + 6, 2));
+                    var receive = udp.ReceiveAsync();
+                    if (await Task.WhenAny(receive, timedOut.Task).ConfigureAwait(false) != receive) return null;
+
+                    var packet = (await receive.ConfigureAwait(false)).Buffer;
+                    if (LifxPacket.TryReadHeader(packet, out var header) && header.Source == source && header.MessageType == answer)
+                        return LifxPacket.Payload(packet).ToArray();
                 }
-                return arr;
             }
-            catch { return null; }
+            catch (SocketException)
+            {
+                // Windows reports a closed port this way.
+                return null;
+            }
         }
 
         private struct HSBK { public ushort H, S, B, K; }

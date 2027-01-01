@@ -15,6 +15,12 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
         return updateQueue.CaptureOriginalStateAsync();
     }
 
+    /// <summary>The bridge's id for the bulb. The light is one part of it.</summary>
+    public Guid OwnerId => updateQueue.OwnerId;
+
+    /// <summary>Sends the colour again, even though it did not change.</summary>
+    public void Repaint() => RequestFlush();
+
     public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 
     // The sliders also dim the colour, but the bridge only takes its hue from

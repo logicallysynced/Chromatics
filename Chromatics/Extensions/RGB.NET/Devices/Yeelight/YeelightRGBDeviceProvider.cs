@@ -16,24 +16,32 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         /// <summary>The lights the user chose to control.</summary>
         public List<YeelightClientDefinition> ClientDefinitions { get; } = [];
 
+        // Kept while the provider runs. A light that comes back after a power
+        // cut can show our colours, and those are not the ones to put back.
+        private readonly Dictionary<string, YeelightOriginalState> _originals = [];
+
+        protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !IsKeyOpen(d.Id));
+
+        protected override void OnDisconnected() => _originals.Clear();
+
         protected override async IAsyncEnumerable<YeelightDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             if (ClientDefinitions.Count == 0) yield break;
 
-            await RefreshEndpointsAsync().ConfigureAwait(false);
+            await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
             foreach (var def in ClientDefinitions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (await OpenAsync(def).ConfigureAwait(false) is { } device) yield return device;
+                if (!IsKeyOpen(def.Id) && await OpenAsync(def, cancellationToken).ConfigureAwait(false) is { } device) yield return device;
             }
         }
 
         // Lights move to another address when their lease renews.
-        private async Task RefreshEndpointsAsync()
+        protected virtual async Task RefreshEndpointsAsync(CancellationToken cancellationToken)
         {
             try
             {
-                foreach (var found in await YeelightDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500)).ConfigureAwait(false))
+                foreach (var found in await YeelightDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500), cancellationToken).ConfigureAwait(false))
                     foreach (var def in ClientDefinitions)
                         if (found.Endpoint != null && string.Equals(def.Id, found.Id, StringComparison.OrdinalIgnoreCase)) def.Endpoint = found.Endpoint;
             }
@@ -43,18 +51,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             }
         }
 
-        private async Task<YeelightDevice> OpenAsync(YeelightClientDefinition def)
+        private async Task<YeelightDevice> OpenAsync(YeelightClientDefinition def, CancellationToken cancellationToken)
         {
             if (def.Endpoint == null)
             {
-                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Yeelight] {def.Label}: not reachable on the network — skipping. Will retry on next enable.");
+                ReportMissing($"{def.Label} was not found on the network. Chromatics keeps looking for it.");
                 return null;
             }
 
             var connection = new YeelightConnection(def.Endpoint);
             try
             {
-                await connection.ConnectAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                await connection.ConnectAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+                var original = await ReadOriginalStateAsync(def, connection, cancellationToken).ConfigureAwait(false);
                 if (def.SupportsMusicMode) await TryEnterMusicModeAsync(def, connection).ConfigureAwait(false);
 
                 // Faster than this shows no difference. Without Music Mode the
@@ -63,16 +72,28 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 loop.MinUpdateInterval = TimeSpan.FromMilliseconds(35);
                 loop.HeartbeatInterval = TimeSpan.FromSeconds(60);
 
-                var device = new YeelightDevice(MakeId(def.Id), new YeelightDeviceInfo(def), new YeelightUpdateQueue(loop, def, connection), def, connection);
-                PauseIfDisabled(device);
+                var device = new YeelightDevice(MakeId(def.Id), new YeelightDeviceInfo(def), new YeelightUpdateQueue(loop, def, connection, original), def, connection);
+                if (!PauseIfDisabled(device)) await device.WakeAsync().ConfigureAwait(false);
                 return device;
             }
             catch (Exception ex)
             {
                 connection.Dispose();
+                if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested) throw;
                 ReportFailure($"failed to set up {def.Label}", ex);
                 return null;
             }
+        }
+
+        private async Task<YeelightOriginalState> ReadOriginalStateAsync(YeelightClientDefinition def, YeelightConnection connection, CancellationToken cancellationToken)
+        {
+            if (_originals.TryGetValue(def.Id, out var known)) return known;
+
+            var values = await connection.GetPropertiesAsync(YeelightOriginalState.Properties, TimeSpan.FromSeconds(1.5), cancellationToken).ConfigureAwait(false);
+            if (YeelightOriginalState.Parse(values, def.HasBackgroundLight) is { } original) return _originals[def.Id] = original;
+
+            Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Yeelight] {def.Label} did not say what it shows, so Chromatics cannot put that back later.", forwardToSentry: false);
+            return null;
         }
 
         private static async Task TryEnterMusicModeAsync(YeelightClientDefinition def, YeelightConnection connection)

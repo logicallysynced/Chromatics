@@ -15,6 +15,8 @@ public abstract class OwnDevice<TInfo>(DeviceId id, TInfo info, OwnUpdateQueue q
 {
     public bool HasFailed => queue.HasFailed;
 
+    public bool IsLost => queue.IsLost;
+
     public bool IsPaused => queue.IsPaused;
 
     public virtual string? DevicePath => null;
@@ -47,6 +49,9 @@ public interface IOwnDevice : ISwitchableDevice
 {
     /// <summary>The last frame did not arrive, for example because the cable was pulled.</summary>
     bool HasFailed { get; }
+
+    /// <summary>The connection is dead and the device has to be opened again.</summary>
+    bool IsLost { get; }
 
     bool IsPaused { get; }
 

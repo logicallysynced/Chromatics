@@ -1,6 +1,6 @@
 # Nanoleaf tests
 
-Protocol, discovery and REST tests for the Nanoleaf provider, with a fake controller.
+Provider, protocol, discovery and REST tests for Nanoleaf, with a fake controller.
 
 Parent: [extension tests guide](../AGENTS.md). Code under test: [Nanoleaf provider](../../../Chromatics/Extensions/RGB.NET/Devices/Nanoleaf/AGENTS.md).
 
@@ -13,6 +13,7 @@ Parent: [extension tests guide](../AGENTS.md). Code under test: [Nanoleaf provid
 - `NanoleafDiscoverySocketTests.cs`: the discovery socket survives the Windows UDP "port unreachable" reset.
 - `NanoleafPanelSlotsTests.cs`: panels keep their LED slot when others are added, removed or return.
 - `NanoleafProtocolTests.cs`: stream frame bytes, state parsing and the mDNS query.
+- `NanoleafProviderTests.cs`: the whole provider: painting, restoring, turning panels off and on, and finding a late controller.
 - `NanoleafRestClientTests.cs`: pairing, streaming, scene restore, retries and quiet failure when a controller is offline.
 - `NanoleafSimulator.cs`: local HTTP and UDP fake controller with pairing and write-failure switches.
 

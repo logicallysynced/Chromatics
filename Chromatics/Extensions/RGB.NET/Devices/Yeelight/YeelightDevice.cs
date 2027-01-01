@@ -1,5 +1,6 @@
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol;
 using RGB.NET.Core;
+using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
@@ -8,6 +9,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
     {
         /// <summary>The LED of the second light in a bulb that has two.</summary>
         public const LedId BackgroundLight = LedId.Custom2;
+
+        public override Task RestoreAsync() => updateQueue.RestoreAsync();
+
+        public override Task WakeAsync() => updateQueue.SwitchOnAsync();
 
         // Strips get one LED as well. Yeelight cannot address their zones over
         // the LAN, and several LEDs would promise control nobody has.

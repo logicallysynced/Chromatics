@@ -37,7 +37,7 @@ Each folder is an RGB.NET device provider that Chromatics maintains. All of them
 | `*UpdateQueue` | Sending colours |
 | `Protocol/` | Wire format and discovery, with no RGB.NET types where possible |
 
-Nanoleaf is the best one to copy. It has a simulator and protocol tests in `Chromatics.Tests/Extensions/Nanoleaf`.
+Nanoleaf is the best one to copy. Simulators for it and the other smart lights are in `Chromatics.Tests/Extensions`.
 
 ## Rules
 
@@ -46,10 +46,11 @@ Nanoleaf is the best one to copy. It has a simulator and protocol tests in `Chro
 - **Save adopted devices by a hardware id** such as a serial or MAC address. IP addresses change.
 - **`Paint` gets only the LEDs that changed**, unless the whole frame is sent again. Keep per-LED state in the queue and patch it. Return false when the frame did not arrive.
 - **One update loop serves all devices of a provider.** A slow or sleeping `Paint` delays the others.
-- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX and Nanoleaf do. Yeelight does not yet. QMK restores only its OpenRGB mode.
+- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf and Yeelight do. QMK restores only its OpenRGB mode.
 - **`MakeId` names the hardware.** Use a serial or MAC address, or the USB ids and product name. An address or port in it makes a moved device a new one.
 - **A provider object is used once.** Turning it on again creates another, so keep nothing static.
 - **The device closes its own connection** in `Close`. The base class calls it after the restore.
+- **Look for missing devices again.** Override `IsAnyMissing`, skip devices that `IsKeyOpen` finds, and report a missing one with `ReportMissing`. Call `LoseConnection` when a connection dies, so the device is opened again.
 - **Expect devices to vanish.** Bulbs sleep and cables get pulled. Report it once in the console with `forwardToSentry: false` and keep the other devices running.
 - **Discovery must not throw** to signal that nothing answered. Return null or an empty list.
 - **Respect the device's rate.** LAN lights and HID firmware drop commands or lag when flooded, so each provider sets `MinUpdateInterval` on its loop.

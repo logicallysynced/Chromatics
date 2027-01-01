@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.28
+## 4.5.29
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -12,7 +12,7 @@ All notable changes to Chromatics are documented here.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB devices now stay enabled when their app isn't running.
-- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%. They used to be dimmed twice.
+- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
@@ -27,7 +27,11 @@ All notable changes to Chromatics are documented here.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.
 - Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting.
-- Fixed a Yeelight light staying dark when you turned it back on, if it was off when Chromatics started.
+- Chromatics now reconnects to smart lights that were off or lost power, without you having to turn their provider off and on.
+- Yeelight lights now go back to the colour they had before Chromatics when you close the app or turn them off in Chromatics.
+- Fixed a Yeelight light staying dark if it was off when Chromatics started.
+- Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
+- Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - The console and saved logs give more detail when a device or its app fails.

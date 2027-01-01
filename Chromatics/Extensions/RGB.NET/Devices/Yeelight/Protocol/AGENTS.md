@@ -9,6 +9,7 @@ Finds lights and sends them commands over TCP. Parent guide: [Yeelight](../AGENT
 
 - `YeelightConnection.cs`: one light's TCP channel, Music Mode reverse connection and command builders.
 - `YeelightDiscovery.cs`: sends an SSDP search and parses the replies.
+- `YeelightOriginalState.cs`: what a light showed before Chromatics, read from its properties.
 
 ## Rules
 
@@ -17,4 +18,6 @@ Finds lights and sends them commands over TCP. Parent guide: [Yeelight](../AGENT
 - Lights answer only when the user has turned on LAN Control.
 - In Music Mode the bulb connects back to us. Commands then use that socket, with no rate cap.
 - The firmware rejects RGB 0, so black is sent as 1. Brightness stays between 1 and 100.
+- Send a command and its line end in one write. Two writes let commands mix.
+- Ask for properties before `WatchForLoss` starts, because that drops every reply.
 - Dispose the connection to close both sockets.

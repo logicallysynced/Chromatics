@@ -1,5 +1,6 @@
 using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using RGB.NET.Core;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
@@ -7,7 +8,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
     public class LifxDevice(DeviceId id, LifxDeviceInfo info, LifxUpdateQueue updateQueue, LifxClientDefinition def)
         : OwnDevice<LifxDeviceInfo>(id, info, updateQueue)
     {
-        public Task CaptureOriginalStateAsync(bool turnOnIfOff = true) => updateQueue.CaptureOriginalStateAsync(turnOnIfOff);
+        public Task<bool> CaptureOriginalStateAsync(bool turnOnIfOff, CancellationToken cancellationToken) => updateQueue.CaptureOriginalStateAsync(turnOnIfOff, cancellationToken);
 
         public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 

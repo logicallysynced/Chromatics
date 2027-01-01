@@ -25,6 +25,7 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 {
     // Only the device search and the end of a session use it, and those never overlap.
     private readonly List<TDevice> _open = [];
+    private readonly HashSet<string> _reported = [];
     private bool _hasSearched;
     private ChannelWatcher<ReadyDevice<TDevice>>? _watcher;
 
@@ -39,10 +40,16 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
     /// <summary>
     /// The <see cref="IOwnDevice.DevicePath"/> of everything plugged in, for
-    /// providers whose devices come and go. Null for the others. They search
-    /// once per session and keep their connections.
+    /// providers whose devices come and go. Null for the others. They keep their
+    /// connections and only search again while <see cref="IsAnyMissing"/>.
     /// </summary>
     protected virtual ValueTask<IReadOnlyCollection<string>?> ListPresentAsync(CancellationToken cancellationToken) => new((IReadOnlyCollection<string>?)null);
+
+    /// <summary>Called before every search, about every 30 seconds.</summary>
+    protected virtual Task CheckOpenDevicesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Whether something the user picked is not open. It is then looked for about every 30 seconds.</summary>
+    protected virtual bool IsAnyMissing => false;
 
     /// <summary>The wait between two lights that are put back, for those that drop requests sent at once.</summary>
     protected virtual TimeSpan RestorePacing => TimeSpan.Zero;
@@ -59,6 +66,19 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     /// <summary>Searches again. Changes that come in a burst are handled as one.</summary>
     protected void DevicesMayHaveChanged() => _watcher?.RequestSnapshot();
 
+    /// <summary>Whether the device with this key is open.</summary>
+    protected bool IsKeyOpen(string? hardwareKey)
+    {
+        var id = new DeviceId(Name, CleanKey(hardwareKey));
+        return _open.Any(d => d.Id == id);
+    }
+
+    private static string CleanKey(string? hardwareKey)
+    {
+        var key = DeviceId.RemoveControlCharacters(hardwareKey ?? "");
+        return string.IsNullOrWhiteSpace(key) ? "unknown" : key;
+    }
+
     /// <summary>
     /// An id no open device has. Devices with the same key are numbered. Use a
     /// key that survives a change of address or USB port, or the device comes
@@ -66,9 +86,7 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     /// </summary>
     protected DeviceId MakeId(string? hardwareKey)
     {
-        var key = DeviceId.RemoveControlCharacters(hardwareKey ?? "");
-        if (string.IsNullOrWhiteSpace(key)) key = "unknown";
-
+        var key = CleanKey(hardwareKey);
         var id = new DeviceId(Name, key);
         for (var number = 2; _open.Any(d => d.Id == id); number++) id = new DeviceId(Name, $"{key} #{number}");
         return id;
@@ -86,9 +104,20 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
         return true;
     }
 
-    /// <summary>A light or bridge that does not answer is the user's network, so that stays out of Sentry.</summary>
+    /// <summary>Tells the user that a device is missing. The next searches stay quiet about it until one is found.</summary>
+    protected void ReportMissing(string message)
+    {
+        if (_reported.Add(message)) Core.Logger.WriteConsole(LoggerTypes.Devices, $"[{Name}] {message}", forwardToSentry: false);
+    }
+
+    /// <summary>
+    /// Like <see cref="ReportMissing"/>, for an error. A light or bridge that does
+    /// not answer is the user's network, so that stays out of Sentry.
+    /// </summary>
     protected void ReportFailure(string what, Exception ex)
     {
+        if (!_reported.Add(what)) return;
+
         var unreachable = NetworkFailureHelper.IsUnreachable(ex);
         Core.Logger.WriteConsole(unreachable ? LoggerTypes.Devices : LoggerTypes.Error, $"[{Name}] {what}: {ex.Message}", forwardToSentry: !unreachable);
     }
@@ -103,19 +132,22 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
     private async ValueTask<ImmutableArray<ReadyDevice<TDevice>>> SearchAsync(CancellationToken cancellationToken)
     {
+        await CheckOpenDevicesAsync(cancellationToken).ConfigureAwait(false);
         var present = await ListPresentAsync(cancellationToken).ConfigureAwait(false);
-        if (present != null)
-        {
-            // Before the search, so a device that moved to another port gets its id back.
-            foreach (var device in _open.ToList())
-                if (device.HasFailed || !present.Contains(device.DevicePath, StringComparer.OrdinalIgnoreCase)) Close(device);
-        }
 
-        if (present != null || !_hasSearched)
+        // Before the search, so a device that moved to another port gets its id back.
+        foreach (var device in _open.ToList())
+            if (device.IsLost || (present != null && (device.HasFailed || !present.Contains(device.DevicePath, StringComparer.OrdinalIgnoreCase)))) Close(device);
+
+        if (present != null || !_hasSearched || IsAnyMissing)
         {
             // Kept one by one, because a stop can interrupt the search and still has to put back the ones already opened.
             await foreach (var device in OpenNewDevicesAsync(cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
+            {
                 _open.Add(device);
+                _reported.Clear();
+            }
+
             _hasSearched = true;
         }
 
@@ -145,6 +177,7 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
         foreach (var device in _open.ToList()) Close(device);
         _hasSearched = false;
+        _reported.Clear();
         OnDisconnected();
     }
 

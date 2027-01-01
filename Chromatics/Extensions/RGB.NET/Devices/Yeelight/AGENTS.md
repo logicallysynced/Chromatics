@@ -12,12 +12,14 @@ Drives Yeelight bulbs and strips over the LAN, one colour per light element. Gen
 - `YeelightDevice.cs`: one LED for the main light, a second for a background light.
 - `YeelightDeviceInfo.cs`: device name and type from the model table.
 - `YeelightModelCatalog.cs`: display name and device type by model string, with a bulb fallback.
-- `YeelightRGBDeviceProvider.cs`: refreshes addresses, connects, tries Music Mode and owns the connections.
-- `YeelightUpdateQueue.cs`: sends colour and brightness per channel, skips repeats and forgets values whose send failed.
+- `YeelightRGBDeviceProvider.cs`: refreshes addresses, connects, reads what the light shows, tries Music Mode and opens lost lights again.
+- `YeelightUpdateQueue.cs`: sends colour and brightness per channel, skips repeats, and puts the light back to how it was.
 
 ## Rules
 
 - Without Music Mode a bulb accepts about 60 commands a minute. Treat new commands as costly. The keep-alive runs once a minute.
-- No original state is captured, so restore does nothing.
+- Read the original state once per session. After a power cut the light can show our own colours.
+- A light that is off refuses colours. Switch it on first, then send the colour again.
+- A failed send or a closed socket calls `OnLost`, and the provider then opens the light again.
 - Send results arrive on continuations. Update the sent-colour cache under `_lock`, and only after success.
 - Report a send fault once per outage, through `SurfaceSendFault`.

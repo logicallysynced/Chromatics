@@ -16,6 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
         private readonly YeelightClientDefinition _def;
         private readonly YeelightConnection _connection;
+        private readonly YeelightOriginalState _original;
         private readonly Lock _lock = new();
 
         // Latches after the first failed send is surfaced so a bulb that
@@ -34,11 +35,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
         #region Constructors
 
-        public YeelightUpdateQueue(DeviceUpdateLoop loop, YeelightClientDefinition def, YeelightConnection connection)
+        /// <param name="original">What the light showed before Chromatics. Null if it did not tell.</param>
+        public YeelightUpdateQueue(DeviceUpdateLoop loop, YeelightClientDefinition def, YeelightConnection connection, YeelightOriginalState original)
             : base(loop)
         {
             _def = def;
             _connection = connection;
+            _original = original;
+            connection.WatchForLoss(OnLost);
         }
 
         #endregion
@@ -54,6 +58,44 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 _lastSentRgbBg = uint.MaxValue;
                 _lastSentBrightnessBg = -1;
             }
+        }
+
+        // The resend fails, and that is how RGB.NET learns that the light is
+        // gone. The provider then opens it again once it answers.
+        private void OnLost()
+        {
+            LoseConnection();
+            RequestResend();
+        }
+
+        /// <summary>A light that is off refuses every colour, so the last one goes out again.</summary>
+        public async Task SwitchOnAsync()
+        {
+            if (IsSilent) return;
+
+            await _connection.SetPowerAsync(true).ConfigureAwait(false);
+            if (_def.HasBackgroundLight) await _connection.SetBackgroundPowerAsync(true).ConfigureAwait(false);
+            ResetCache();
+            RequestResend();
+        }
+
+        /// <summary>Shows what the light showed before Chromatics, and switches it off if it was off.</summary>
+        public async Task RestoreAsync()
+        {
+            if (_original == null || IsLost) return;
+
+            await _connection.ShowAsync(_original.Main, isBackground: false).ConfigureAwait(false);
+            if (!_original.Main.IsOn) await _connection.SetPowerAsync(false).ConfigureAwait(false);
+
+            if (_original.Background is { } background)
+            {
+                await _connection.ShowAsync(background, isBackground: true).ConfigureAwait(false);
+                if (!background.IsOn) await _connection.SetBackgroundPowerAsync(false).ConfigureAwait(false);
+            }
+
+            // The connection can close right after this, and a bulb may drop
+            // what it has not read by then.
+            await Task.Delay(100).ConfigureAwait(false);
         }
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
@@ -127,6 +169,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         // the error every retry interval.
         private void SurfaceSendFault(AggregateException ex)
         {
+            OnLost();
             lock (_lock)
             {
                 if (_sendFaultSurfaced) return;

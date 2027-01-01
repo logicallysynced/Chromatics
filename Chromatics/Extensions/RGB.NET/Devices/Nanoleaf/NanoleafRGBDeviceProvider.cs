@@ -20,12 +20,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
 
+        // One without a token has to be paired again first.
+        protected override bool IsAnyMissing => ClientDefinitions.Exists(d => d.Endpoint != null && !string.IsNullOrEmpty(d.AuthToken) && !IsKeyOpen(d.Id));
+
         protected override async IAsyncEnumerable<NanoleafDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var hasNewPanels = false;
             foreach (var def in ClientDefinitions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (IsKeyOpen(def.Id)) continue;
+
                 var known = def.PanelOrder;
                 var device = await OpenAsync(def).ConfigureAwait(false);
                 hasNewPanels |= !ReferenceEquals(known, def.PanelOrder);
@@ -39,7 +44,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         {
             if (def.Endpoint == null || string.IsNullOrEmpty(def.AuthToken))
             {
-                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label}: not reachable or unpaired - skipping. Re-pair from Settings.");
+                ReportMissing($"{def.Label} is not paired. Pair it again from Settings.");
                 return null;
             }
 
@@ -49,7 +54,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                 var state = await rest.GetStateAsync().ConfigureAwait(false);
                 if (state == null)
                 {
-                    Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label}: unreachable at {def.Endpoint}; will retry on next enable.");
+                    ReportMissing($"{def.Label} does not answer. Chromatics keeps looking for it.");
                     return null;
                 }
 

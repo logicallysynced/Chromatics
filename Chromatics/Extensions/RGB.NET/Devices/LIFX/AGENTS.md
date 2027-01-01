@@ -18,6 +18,9 @@ Drives LIFX bulbs, multizone strips and matrix lights over the LAN. General prov
 
 - Keep 30 ms between multizone chunks and the 20 Hz limit. The firmware drops bursts.
 - Build chunks inside `_lock` and send them outside it, so `ResetCache` on the UI thread does not wait on the pauses.
+- Lights send no confirmation. `KeepAlive` repeats the frame every 10 seconds, which also covers a light that lost its power.
+- Read a light's power from `LightState`, in the same packet as its colour.
+- A strip that does not tell its zones gets one LED and is painted as one light.
 - Never capture original state again after painting. To wake a bulb on re-enable, use `EnsurePoweredOn`.
 - Capture state without powering on a device the user disabled.
 - Restore sends are repeated because UDP loses packets. Keep the repeats.

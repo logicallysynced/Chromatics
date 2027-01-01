@@ -18,13 +18,29 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         /// <summary>The bridges to connect to.</summary>
         public List<HueClientDefinition> ClientDefinitions { get; } = [];
 
+        private readonly Dictionary<HueClientDefinition, LocalHueApi> _bridges = [];
+        private HashSet<Guid> _withoutPower = [];
+
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
+        protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !_bridges.ContainsKey(d));
+
+        protected override void OnDisconnected()
+        {
+            _bridges.Clear();
+            _withoutPower = [];
+        }
+
+        /// <summary>Opens the connection to a bridge. Tests put a simulated bridge here.</summary>
+        protected virtual LocalHueApi CreateBridge(string ip, string key) => new(ip, key);
 
         protected override async IAsyncEnumerable<HueDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             foreach (var definition in ClientDefinitions)
             {
+                if (_bridges.ContainsKey(definition)) continue;
                 if (await ConnectAsync(definition).ConfigureAwait(false) is not var (bridge, lights, modelIds)) continue;
+
+                _bridges[definition] = bridge;
 
                 foreach (var light in lights)
                 {
@@ -32,6 +48,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                     if (await OpenAsync(bridge, light, modelIds).ConfigureAwait(false) is { } device) yield return device;
                 }
             }
+        }
+
+        // A bulb that was switched off at the wall comes back in its own colour,
+        // and the bridge does not send it ours again.
+        protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
+        {
+            var withoutPower = new HashSet<Guid>();
+            foreach (var bridge in _bridges.Values)
+            {
+                try
+                {
+                    foreach (var state in (await bridge.ZigbeeConnectivity.GetAllAsync().WaitAsync(cancellationToken).ConfigureAwait(false)).Data)
+                        if (state.Status != ConnectivityStatus.connected && state.Owner != null) withoutPower.Add(state.Owner.Rid);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // The bridge itself is away. Painting reports that.
+                    return;
+                }
+            }
+
+            foreach (var device in OpenDevices)
+                if (_withoutPower.Contains(device.OwnerId) && !withoutPower.Contains(device.OwnerId)) device.Repaint();
+            _withoutPower = withoutPower;
         }
 
         private async Task<(LocalHueApi Bridge, List<Light> Lights, Dictionary<Guid, string> ModelIds)?> ConnectAsync(HueClientDefinition definition)
@@ -50,14 +90,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                     }
                     catch (LinkButtonNotPressedException)
                     {
-                        Core.Logger.WriteConsole(LoggerTypes.Error, "[Hue] Button must be pressed on Hue Bridge. Please press the button and restart Chromatics.", forwardToSentry: false);
+                        ReportMissing("Press the button on the Hue Bridge to let Chromatics in.");
                         return null;
                     }
 
                     if (string.IsNullOrEmpty(settings.deviceHueBridgeClientKey)) return null;
                 }
 
-                var bridge = new LocalHueApi(definition.Ip, settings.deviceHueBridgeClientKey);
+                var bridge = CreateBridge(definition.Ip, settings.deviceHueBridgeClientKey);
                 var modelIds = await ReadModelIdsAsync(bridge).ConfigureAwait(false);
                 var lights = (await bridge.Light.GetAllAsync().ConfigureAwait(false)).Data;
                 Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.");

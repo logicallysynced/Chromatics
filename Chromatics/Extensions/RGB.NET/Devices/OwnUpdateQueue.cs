@@ -23,7 +23,7 @@ public abstract class OwnUpdateQueue(DeviceUpdateLoop loop) : UpdateQueue<LedId>
     protected bool IsSilent => _isShuttingDown || _isPaused;
 
     /// <summary>The connection is dead. Every frame fails until the device is opened again.</summary>
-    protected bool IsLost => _isLost;
+    public bool IsLost => _isLost;
 
     protected void LoseConnection() => _isLost = true;
 
