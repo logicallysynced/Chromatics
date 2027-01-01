@@ -2,6 +2,10 @@
 
 All notable changes to Chromatics are documented here.
 
+## 4.5.0
+
+- Updated backend dependencies.
+
 ## 4.4.5
 
 - **New:** Beastmaster job gauge support, added to the game in patch 7.57. Job Gauge A shows your Tactical Points, Job Gauge B the active pet's, and Job Gauge C your Natural Instinct stacks. All four colours are editable in the Palette tab.
