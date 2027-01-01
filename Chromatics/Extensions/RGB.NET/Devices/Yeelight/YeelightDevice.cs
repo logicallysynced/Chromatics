@@ -1,10 +1,9 @@
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using RGB.NET.Core;
-using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
-    public class YeelightDevice : AbstractRGBDevice<YeelightDeviceInfo>
+    public class YeelightDevice : AbstractRGBDevice<YeelightDeviceInfo>, ISwitchableDevice
     {
         // Logical LED roles for a dual-light bulb. Single-light bulbs only
         // use MainLight. Stored as the LED's CustomData so the UpdateQueue
@@ -26,10 +25,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         public YeelightClientDefinition Definition => _def;
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public Task RestoreOriginalStateAsync() => _updateQueue.RestoreOriginalStateAsync();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
 
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
+        public void Resume()
+        {
+            _updateQueue.ResetCache();
+            _updateQueue.SetPerDeviceDisabled(false);
+        }
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

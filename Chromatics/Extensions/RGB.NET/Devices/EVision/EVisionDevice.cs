@@ -19,7 +19,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
     // full-size Womier K87, and the slot-to-physical-key mapping
     // differs per board. Users assign semantic mappings on the
     // Mappings tab.
-    public class EVisionDevice : AbstractRGBDevice<EVisionDeviceInfo>
+    public class EVisionDevice : AbstractRGBDevice<EVisionDeviceInfo>, ISwitchableDevice
     {
         private readonly EVisionUpdateQueue _updateQueue;
         private readonly EVisionClientDefinition _def;
@@ -35,8 +35,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         public EVisionClientDefinition Definition => _def;
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

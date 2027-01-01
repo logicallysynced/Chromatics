@@ -5,6 +5,10 @@ Each folder is an RGB.NET 3.2 device provider that Chromatics maintains. `PlaySt
 **Belongs here:** providers, devices, update queues, discovery and wire protocols for hardware Chromatics drives itself.
 **Does not belong here:** colour corrections ([ColorCorrections](../ColorCorrections/AGENTS.md)), effects ([Decorators](../Decorators/AGENTS.md)), provider loading ([Providers](../../../Core/Providers/AGENTS.md)), device add or remove ([Core](../../../Core/AGENTS.md)), and adoption windows ([Views](../../../Views/AGENTS.md)). Vendor SDK providers come from NuGet or from `Build Dependencies/RGB.NET/`.
 
+## Files
+
+- `ISwitchableDevice.cs`: what `RGBController` calls when the user turns one device off or on.
+
 ## Folders
 
 - [Alienware](Alienware/AGENTS.md): AlienFX zones and per-key keyboards over HID.
@@ -50,7 +54,7 @@ Nanoleaf is the best one to copy. It has a simulator and protocol tests in `Chro
 1. Add `device{Name}Enabled` and any adopted-device list to `Models/SettingsModel.cs`, off by default.
 2. Add an entry to `DeviceProviders` and its setup to `ProviderSetup`. Launch loads it from there.
 3. Add the tile in `DeviceToggleList` and, if new users should see it, in `FirstRunDialog`. A device that needs pairing or picking opens its own window from the toggle, as Hue and LIFX do.
-4. If the queue needs gating or restoring on device disable, add a branch to `RemoveDevice` and `AddDevice` in `RGBController`. For a slow restore, set `RestoresLights` on the entry.
+4. If the queue needs gating or restoring on device disable, implement `ISwitchableDevice` on the device. A test checks that every device of ours does. For a slow restore, set `RestoresLights` on the entry.
 5. If Windows Dynamic Lighting can also drive the hardware, add the vendor id to `DynamicLightingVendorOverlap`. The vendor provider wins by default.
 6. Add the locale keys, protocol tests and a changelog entry.
 

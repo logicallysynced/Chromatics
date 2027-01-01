@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 {
-    public class NanoleafDevice : AbstractRGBDevice<NanoleafDeviceInfo>
+    public class NanoleafDevice : AbstractRGBDevice<NanoleafDeviceInfo>, ISwitchableDevice
     {
         private readonly NanoleafUpdateQueue _updateQueue;
         private readonly NanoleafClientDefinition _def;
@@ -27,10 +27,20 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
         public Task CaptureAndStartAsync(bool turnOnIfOff = true) => _updateQueue.CaptureAndStartAsync(turnOnIfOff);
-        public Task RestoreOriginalStateAsync() => _updateQueue.RestoreOriginalStateAsync();
-        public Task EnsureStreamingAsync() => _updateQueue.EnsureStreamingAsync();
-        public void ResetCache() => _updateQueue.ResetCache();
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
+
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+        public Task RestoreAsync() => _updateQueue.RestoreOriginalStateAsync();
+
+        public void Resume()
+        {
+            _updateQueue.ResetCache();
+            _updateQueue.SetPerDeviceDisabled(false);
+        }
+
+        // The restore left streaming mode, and panels that started out turned
+        // off never entered it. Until then they ignore our frames.
+        public Task WakeAsync() => _updateQueue.EnsureStreamingAsync();
+
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction) => _updateQueue.SetPerDeviceBrightness(correction);
 
         // One LED per live panel at its real layout centroid, with the LedId

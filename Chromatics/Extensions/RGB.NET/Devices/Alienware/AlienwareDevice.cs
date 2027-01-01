@@ -4,7 +4,7 @@ using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    public class AlienwareDevice : AbstractRGBDevice<AlienwareDeviceInfo>
+    public class AlienwareDevice : AbstractRGBDevice<AlienwareDeviceInfo>, ISwitchableDevice
     {
         private readonly AlienwareUpdateQueue _updateQueue;
         private readonly AlienwareClientDefinition _def;
@@ -20,8 +20,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         public AlienwareClientDefinition Definition => _def;
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

@@ -67,14 +67,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         public void BeginShutdown() => _shuttingDown = true;
         public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
 
-        public void ResetCache()
-        {
-            lock (_lock)
-            {
-                Array.Clear(_colorBuffer, 0, _colorBuffer.Length);
-            }
-        }
-
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _perDeviceBrightness = correction;
 

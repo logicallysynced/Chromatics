@@ -256,7 +256,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                             {
                                 try
                                 {
-                                    var restore = d.RestoreOriginalStateAsync();
+                                    var restore = d.RestoreAsync();
                                     var completed = await Task.WhenAny(restore, Task.Delay(5000)).ConfigureAwait(false);
                                     if (completed != restore)
                                         Logger.WriteConsole(Enums.LoggerTypes.Devices, $"[Hue] Restore timed out for {d.DeviceInfo.DeviceName}");

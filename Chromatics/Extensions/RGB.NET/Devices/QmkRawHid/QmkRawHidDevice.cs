@@ -3,7 +3,7 @@ using RGB.NET.Core;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 {
-    public class QmkRawHidDevice : AbstractRGBDevice<QmkRawHidDeviceInfo>
+    public class QmkRawHidDevice : AbstractRGBDevice<QmkRawHidDeviceInfo>, ISwitchableDevice
     {
         private readonly QmkRawHidUpdateQueue _updateQueue;
         private readonly QmkRawHidClientDefinition _def;
@@ -18,12 +18,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         public QmkRawHidClientDefinition Definition => _def;
 
-        // Per-device lifecycle parity with LifxDevice / HueDevice — the
-        // queue gate flag is the primary mechanism for stopping paint
-        // frames on per-device disable in the Mapping tab.
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
         public void BeginShutdown() => _updateQueue.BeginShutdown();
+
+        // Nothing to restore: the firmware goes back to its own lighting mode
+        // once the frames stop.
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+
+        public void Resume()
+        {
+            _updateQueue.ResetCache();
+            _updateQueue.SetPerDeviceDisabled(false);
+        }
 
         // Per-device brightness — Hue uses xy chromaticity so it needs a
         // separate channel; QMK's RGB matrix is plain RGB so the global

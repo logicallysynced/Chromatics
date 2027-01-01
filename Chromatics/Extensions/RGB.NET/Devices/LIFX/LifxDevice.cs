@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 {
-    public class LifxDevice : AbstractRGBDevice<LifxDeviceInfo>
+    public class LifxDevice : AbstractRGBDevice<LifxDeviceInfo>, ISwitchableDevice
     {
         private readonly LifxUpdateQueue _updateQueue;
         private readonly LifxClientDefinition _def;
@@ -22,11 +22,23 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
         public Task CaptureOriginalStateAsync(bool turnOnIfOff = true) => _updateQueue.CaptureOriginalStateAsync(turnOnIfOff);
-        public Task RestoreOriginalStateAsync() => _updateQueue.RestoreOriginalStateAsync();
 
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
-        public void EnsurePoweredOn() => _updateQueue.EnsurePoweredOn();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+        public Task RestoreAsync() => _updateQueue.RestoreOriginalStateAsync();
+
+        public void Resume()
+        {
+            _updateQueue.ResetCache();
+            _updateQueue.SetPerDeviceDisabled(false);
+        }
+
+        // Painting does not switch a light on. Capturing its state again would,
+        // but would also save our own colours as the ones to put back.
+        public Task WakeAsync()
+        {
+            _updateQueue.EnsurePoweredOn();
+            return Task.CompletedTask;
+        }
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

@@ -213,7 +213,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                             {
                                 try
                                 {
-                                    var t = d.RestoreOriginalStateAsync();
+                                    var t = d.RestoreAsync();
                                     var done = await Task.WhenAny(t, Task.Delay(perBulbTimeoutMs)).ConfigureAwait(false);
                                     if (done != t)
                                         Logger.WriteConsole(LoggerTypes.Devices, $"[LIFX] restore timed out for {d.DeviceInfo.DeviceName}");

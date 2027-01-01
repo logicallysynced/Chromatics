@@ -6,7 +6,7 @@ using WinColor = Windows.UI.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
-    public class DynamicLightingDevice : AbstractRGBDevice<DynamicLightingDeviceInfo>
+    public class DynamicLightingDevice : AbstractRGBDevice<DynamicLightingDeviceInfo>, ISwitchableDevice
     {
         private readonly DynamicLightingUpdateQueue _updateQueue;
         private readonly DynamicLightingClientDefinition _def;
@@ -58,8 +58,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             catch { /* best-effort release; UpdateQueue stops sending below regardless */ }
             _updateQueue.BeginShutdown();
         }
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+        public void Resume() => _updateQueue.SetPerDeviceDisabled(false);
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

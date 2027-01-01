@@ -15,6 +15,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice.
 - `ProviderSetupTests.cs`: saved settings reach each provider, and setting one up twice changes nothing.
 - `ScreenCaptureProcessorLifetimeTests.cs`: the screen capture processor is rebuilt after disposal instead of reused.
+- `SwitchableDeviceTests.cs`: turning one device off and on pauses, restores, resumes and wakes it in that order.
 
 ## Rules
 

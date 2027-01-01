@@ -180,7 +180,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                             {
                                 try
                                 {
-                                    var restore = d.RestoreOriginalStateAsync();
+                                    var restore = d.RestoreAsync();
                                     var done = await Task.WhenAny(restore, Task.Delay(5000)).ConfigureAwait(false);
                                     if (done != restore)
                                         Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] restore timed out for {d.DeviceInfo.DeviceName}");

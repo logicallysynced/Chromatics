@@ -52,7 +52,7 @@ internal sealed class FakeProvider(string deviceName) : AbstractRGBDeviceProvide
     }
 }
 
-internal sealed class FakeDevice : AbstractRGBDevice<FakeDeviceInfo>
+internal class FakeDevice : AbstractRGBDevice<FakeDeviceInfo>
 {
     public FakeDevice(string name) : base(new FakeDeviceInfo(name), new NullQueue()) =>
         AddLed(LedId.Custom1, new Point(0, 0), new Size(10));

@@ -41,6 +41,7 @@
     <Compile Include="..\Chromatics.Tests\Effects\EffectRecorder.cs" LinkBase="Shared\Effects" />
     <Compile Include="..\Chromatics.Tests\Effects\EffectGoldenTests.cs" LinkBase="Shared\Effects" />
     <Compile Include="..\Chromatics.Tests\Effects\EffectVariant.cs" LinkBase="Shared\Effects" />
+    <Compile Include="..\Chromatics.Tests\Effects\LayerOrderTests.cs" LinkBase="Shared\Effects" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,7 @@
 ﻿using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core.Providers;
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Helpers;
 using Chromatics.Layers;
 using Chromatics.Models;
@@ -11,6 +12,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 
 namespace Chromatics.Core
 {
@@ -230,58 +232,11 @@ namespace Chromatics.Core
 
             if (surface != null && device != null && surface.Devices.Contains(device))
             {
-                // For LIFX / Hue, send the captured pre-Chromatics state
-                // (colour + power) before detaching so the bulb returns to
-                // whatever the user had before adoption. surface.Detach
-                // alone just stops further updates, leaving the bulb on the
-                // last colour we sent — which is undesirable when the user
-                // explicitly disables a single device. Run on a worker so
-                // the UI thread doesn't block on the UDP / HTTP sends.
-                //
-                // SetPerDeviceDisabled is set BEFORE Task.Run kicks the
-                // restore so any decorator data still buffered in the
-                // queue's _currentDataSet from a TimerUpdateTrigger tick
-                // that raced surface.Detach gets dropped. Without this
-                // gate the restore's chunked SetExtendedColorZones
-                // packets interleave with the late decorator chunks and
-                // leave half a chained Beam strip stuck on the last
-                // decorator colour.
-                if (device is Extensions.RGB.NET.Devices.LIFX.LifxDevice lifxDev)
+                // Detaching alone leaves a light on the last colour we sent.
+                if (device is ISwitchableDevice switchable)
                 {
-                    lifxDev.SetPerDeviceDisabled(true);
-                    System.Threading.Tasks.Task.Run(async () =>
-                    {
-                        try { await lifxDev.RestoreOriginalStateAsync(); }
-                        catch { /* best-effort */ }
-                    });
-                }
-                else if (device is Extensions.RGB.NET.Devices.Hue.HueDevice hueDev)
-                {
-                    hueDev.SetPerDeviceDisabled(true);
-                    System.Threading.Tasks.Task.Run(async () =>
-                    {
-                        try { await hueDev.RestoreOriginalStateAsync(); }
-                        catch { /* best-effort */ }
-                    });
-                }
-                else if (device is Extensions.RGB.NET.Devices.Nanoleaf.NanoleafDevice nanoDev)
-                {
-                    nanoDev.SetPerDeviceDisabled(true);
-                    System.Threading.Tasks.Task.Run(async () =>
-                    {
-                        try { await nanoDev.RestoreOriginalStateAsync(); }
-                        catch { /* best-effort */ }
-                    });
-                }
-                else if (device is Extensions.RGB.NET.Devices.QmkRawHid.QmkRawHidDevice qmkDev)
-                {
-                    // QMK boards have no captured pre-Chromatics state to
-                    // restore — the firmware's built-in RGB matrix mode
-                    // resumes by itself as soon as Update() stops sending
-                    // frames. Gate the queue so any buffered frames in
-                    // flight don't slip through, then let the firmware
-                    // take over.
-                    qmkDev.SetPerDeviceDisabled(true);
+                    switchable.Pause();
+                    RunOnWorker(switchable.RestoreAsync);
                 }
 
                 surface.Detach(device);
@@ -315,33 +270,9 @@ namespace Chromatics.Core
                 surface.Attach(device);
                 AttachGlobalBrightness(device);
 
-                // Open the queue back up SYNCHRONOUSLY — order matters because
-                // surface.Update(true) below is a single critical section that
-                // both renders LedGroups (populating RequestedColor on every
-                // painted LED) and dispatches a flushed device.Update for each
-                // attached device. If the queue is still gated when that
-                // dispatch fires, the resulting SetData would be drained by
-                // OnUpdate and ignored by Update, leaving the bulb at its
-                // restored "original" colour with no Chromatics paint.
-                if (device is Extensions.RGB.NET.Devices.LIFX.LifxDevice lifxDev)
-                {
-                    lifxDev.ResetCache();
-                    lifxDev.SetPerDeviceDisabled(false);
-                }
-                else if (device is Extensions.RGB.NET.Devices.Hue.HueDevice hueDev)
-                {
-                    hueDev.SetPerDeviceDisabled(false);
-                }
-                else if (device is Extensions.RGB.NET.Devices.Nanoleaf.NanoleafDevice nanoDev)
-                {
-                    nanoDev.ResetCache();
-                    nanoDev.SetPerDeviceDisabled(false);
-                }
-                else if (device is Extensions.RGB.NET.Devices.QmkRawHid.QmkRawHidDevice qmkDev)
-                {
-                    qmkDev.ResetCache();
-                    qmkDev.SetPerDeviceDisabled(false);
-                }
+                // Before the flush below, or a queue that is still paused drops
+                // that frame and the light keeps its restored colour.
+                (device as ISwitchableDevice)?.Resume();
 
                 // Tagged effects (startup rainbow, title-screen starfield)
                 // build their per-device ListLedGroup at the moment the tag
@@ -384,50 +315,9 @@ namespace Chromatics.Core
                 // suppress this flush.
                 try { surface.Update(flushLeds: true); } catch { }
 
-                // For LIFX, the bulb may have come up powered-off (we
-                // honour the persisted disable state at startup with
-                // CaptureOriginalStateAsync(turnOnIfOff: false)). The
-                // paint frames above pre-load the per-zone HSBK on the
-                // bulb but do not switch it on — SetExtendedColorZones
-                // doesn't toggle power. Send an explicit SetLightPower
-                // AFTER the flush so the bulb wakes up already showing
-                // the freshly-painted Chromatics state instead of the
-                // last restored frame. EnsurePoweredOn deliberately
-                // does NOT recapture _original — we used to re-run
-                // CaptureOriginalStateAsync here for its auto-on side
-                // effect, but the recapture's GetExtendedColorZones
-                // query saw the rainbow paints we'd just sent and
-                // poisoned _original.Zones, so the next disable
-                // restored to "rainbow" instead of pre-Chromatics.
-                // _original from app startup is still the right thing
-                // to restore to.
-                if (device is Extensions.RGB.NET.Devices.LIFX.LifxDevice lifxDevPower)
-                {
-                    System.Threading.Tasks.Task.Run(() =>
-                    {
-                        try { lifxDevPower.EnsurePoweredOn(); }
-                        catch { /* best-effort */ }
-                    });
-                }
-                // Hue's Update() includes On=true on every paint frame,
-                // so the bridge powers the bulb on automatically as soon
-                // as the surface.Update flush above lands. No equivalent
-                // power-on call needed.
-
-                // Nanoleaf must re-negotiate extControl streaming over
-                // REST after a re-enable: the disable path restored the
-                // controller to its scene (which exits streaming), and a
-                // controller that started persisted-disabled never entered
-                // streaming at all - either way it ignores UDP frames
-                // until the handshake runs again.
-                if (device is Extensions.RGB.NET.Devices.Nanoleaf.NanoleafDevice nanoDevStream)
-                {
-                    System.Threading.Tasks.Task.Run(async () =>
-                    {
-                        try { await nanoDevStream.EnsureStreamingAsync(); }
-                        catch { /* best-effort */ }
-                    });
-                }
+                // After the flush, so a light wakes up already showing our colours.
+                if (device is ISwitchableDevice switchable)
+                    RunOnWorker(switchable.WakeAsync);
 
                 lock (_activeDevicesLock)
                 {
@@ -439,6 +329,13 @@ namespace Chromatics.Core
 
             }
         }
+
+        // These talk to the light over the network, so the UI does not wait.
+        private static void RunOnWorker(Func<Task> work) => Task.Run(async () =>
+        {
+            try { await work(); }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+        });
 
         private static void AttachGlobalBrightness(IRGBDevice device)
         {
@@ -822,14 +719,8 @@ namespace Chromatics.Core
                     // AFTER Load has populated provider.Devices and put
                     // them on the surface.
                     //
-                    // For Hue/LIFX we ALSO set the queue's per-device
-                    // disable flag so any decorator data that managed to
-                    // get buffered during the brief surface-load window
-                    // (Load → render tick → device.Update → SetData) gets
-                    // dropped by the queue's next OnUpdate instead of
-                    // being sent to the bulb. The flag stays set until
-                    // the user re-enables the device via AddDevice, which
-                    // captures fresh state and clears the flag.
+                    // Pausing drops frames that were buffered while the device
+                    // was briefly on the surface. AddDevice resumes it.
                     foreach (var device in provider.Devices)
                     {
                         var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
@@ -837,12 +728,7 @@ namespace Chromatics.Core
                             continue;
                         if (surface.Devices.Contains(device))
                             surface.Detach(device);
-                        if (device is Extensions.RGB.NET.Devices.LIFX.LifxDevice lifxDev)
-                            lifxDev.SetPerDeviceDisabled(true);
-                        else if (device is Extensions.RGB.NET.Devices.Hue.HueDevice hueDev)
-                            hueDev.SetPerDeviceDisabled(true);
-                        else if (device is Extensions.RGB.NET.Devices.QmkRawHid.QmkRawHidDevice qmkDev)
-                            qmkDev.SetPerDeviceDisabled(true);
+                        (device as ISwitchableDevice)?.Pause();
                         lock (_activeDevicesLock)
                         {
                             if (_activeDevices.ContainsKey(device))

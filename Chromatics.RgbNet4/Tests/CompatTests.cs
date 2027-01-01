@@ -121,6 +121,20 @@ public class CompatTests
         Assert.Equal((0, 255), (_led.Output.R8, _led.Output.G8));
     }
 
+    // 3.2 leaves the newest group at the bottom until another one attaches.
+    [Fact]
+    public void ZIndexSetAfterAttaching_CountsFromTheNextFrame()
+    {
+        _ = new EffectLedGroup(_surface, [_led]) { ZIndex = 2, Brush = new SolidColorBrush(Rgb.Of(255, 0, 0)) };
+        var flash = new EffectLedGroup(_surface, [_led]) { ZIndex = 3, Brush = new SolidColorBrush(Rgb.Of(0, 255, 0)) };
+        _surface.Update();
+        Assert.Equal((0, 255), (_led.Output.R8, _led.Output.G8));
+
+        flash.ZIndex = 1;
+        _surface.Update();
+        Assert.Equal((255, 0), (_led.Output.R8, _led.Output.G8));
+    }
+
     // Bytes pick the 4.0 constructor that only throws, and it still compiles.
     [Fact]
     public void ByteChannels_KeepTheirOrder()

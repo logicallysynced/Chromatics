@@ -59,14 +59,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         public void BeginShutdown() => _shuttingDown = true;
         public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
 
-        public void ResetCache()
-        {
-            lock (_lock)
-            {
-                Array.Clear(_lampBytes, 0, _lampBytes.Length);
-            }
-        }
-
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _perDeviceBrightness = correction;
 

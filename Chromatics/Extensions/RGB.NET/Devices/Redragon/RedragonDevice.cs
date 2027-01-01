@@ -8,7 +8,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
     // the device with a single LedId.Mouse1 LED placed at the origin of a
     // tiny synthetic grid. The Mapping tab places it visually wherever the
     // user wants — Chromatics doesn't infer a physical mouse layout.
-    public class RedragonDevice : AbstractRGBDevice<RedragonDeviceInfo>
+    public class RedragonDevice : AbstractRGBDevice<RedragonDeviceInfo>, ISwitchableDevice
     {
         private readonly RedragonUpdateQueue _updateQueue;
         private readonly RedragonClientDefinition _def;
@@ -24,8 +24,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
         public RedragonClientDefinition Definition => _def;
 
         public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
+        public void Pause() => _updateQueue.SetPerDeviceDisabled(true);
+
+        public void Resume()
+        {
+            _updateQueue.ResetCache();
+            _updateQueue.SetPerDeviceDisabled(false);
+        }
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _updateQueue.SetPerDeviceBrightness(correction);

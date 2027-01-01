@@ -89,15 +89,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         public void BeginShutdown() => _shuttingDown = true;
         public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
 
-        public void ResetCache()
-        {
-            lock (_lock)
-            {
-                Array.Clear(_ledBytes, 0, _ledBytes.Length);
-                _v8BatchCounter = 0;
-            }
-        }
-
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _perDeviceBrightness = correction;
 

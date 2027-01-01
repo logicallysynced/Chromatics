@@ -20,9 +20,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         private readonly Lock _lock = new();
 
         private volatile bool _shuttingDown;
-        // Per-device disable gate — parity with LifxUpdateQueue. Toggled
-        // from RGBController.RemoveDevice / AddDevice so paint frames are
-        // dropped while the user has the bulb disabled in the Mapping tab.
+        // Drops frames while the user has the light turned off in the Mappings
+        // tab. The light keeps its last colour, since nothing captures the
+        // one it had before.
         private volatile bool _perDeviceDisable;
 
         // Latches after the first failed send is surfaced so a bulb that
@@ -90,15 +90,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
         public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
             => _perDeviceBrightness = correction;
-
-        // Best-effort restore on disable. Yeelight doesn't have a clean
-        // "original state" capture path the way LIFX does (the LAN protocol
-        // exposes `get_prop` but parsing the response requires a read pump
-        // we don't otherwise need), so for the v1 Beta we just stop
-        // sending. The bulb stays on whatever colour Chromatics last set.
-        // Users can re-establish their preferred state via the Yeelight
-        // app. Tracked as a 4.2.x patch follow-up.
-        public Task RestoreOriginalStateAsync() => Task.CompletedTask;
 
         protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
         {

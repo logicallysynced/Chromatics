@@ -11,6 +11,7 @@ Checks that every lighting effect still looks the way it did on RGB.NET 3.2. Par
 - `EffectRecorder.cs`: runs an effect with fixed inputs, a fixed seed and fixed time steps, and returns the LED colours.
 - `EffectStage.cs`: the RGB.NET 3.2 surface and virtual device the recorder plays on.
 - `EffectVariant.cs`: the devices, layouts and options each effect is played with.
+- `LayerOrderTests.cs`: which of several stacked layers shows, on both RGB.NET versions.
 
 `Golden/` holds one compressed recording per effect. [Chromatics.RgbNet4](../../Chromatics.RgbNet4/AGENTS.md) runs the same tests on RGB.NET 4.0.
 
