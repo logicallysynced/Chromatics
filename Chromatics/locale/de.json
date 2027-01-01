@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "RGB-Ausgabe für das ausgewählte Gerät aktivieren oder deaktivieren",
   "Import layers from a .chromatics3 file": "Ebenen aus einer .chromatics3-Datei importieren",
   "Export current layers to a .chromatics3 file": "Aktuelle Ebenen in eine .chromatics3-Datei exportieren",
-  "Add Dynamic Layer": "Dynamische Ebene hinzufügen",
   "Mode:": "Modus:",
   "Bleed:": "Überblenden:",
   "Allow colour to bleed to adjacent LEDs": "Farbe auf benachbarte LEDs überblenden lassen",

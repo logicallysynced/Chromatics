@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "選択したデバイスの RGB 出力を有効または無効にします",
   "Import layers from a .chromatics3 file": ".chromatics3 ファイルからレイヤーをインポート",
   "Export current layers to a .chromatics3 file": "現在のレイヤーを .chromatics3 ファイルにエクスポート",
-  "Add Dynamic Layer": "動的レイヤーを追加",
   "Mode:": "モード:",
   "Bleed:": "にじみ:",
   "Allow colour to bleed to adjacent LEDs": "隣接する LED に色がにじむことを許可",

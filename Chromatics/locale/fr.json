@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "Activer ou désactiver la sortie RGB pour le périphérique sélectionné",
   "Import layers from a .chromatics3 file": "Importer des calques depuis un fichier .chromatics3",
   "Export current layers to a .chromatics3 file": "Exporter les calques actuels vers un fichier .chromatics3",
-  "Add Dynamic Layer": "Ajouter un calque dynamique",
   "Mode:": "Mode :",
   "Bleed:": "Débordement :",
   "Allow colour to bleed to adjacent LEDs": "Autoriser la couleur à déborder sur les LED adjacentes",

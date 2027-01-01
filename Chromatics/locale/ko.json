@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "선택한 장치의 RGB 출력을 활성화 또는 비활성화",
   "Import layers from a .chromatics3 file": " .chromatics3 파일에서 레이어 가져오기",
   "Export current layers to a .chromatics3 file": "현재 레이어를 .chromatics3 파일로 내보내기",
-  "Add Dynamic Layer": "동적 레이어 추가",
   "Mode:": "모드:",
   "Bleed:": "번짐:",
   "Allow colour to bleed to adjacent LEDs": "색상이 인접한 LED로 번지도록 허용",

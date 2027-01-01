@@ -77,7 +77,7 @@
                     ToolTip.Tip="{loc:Tr Key='Export current layers to a .chromatics4 file'}" />
 
             <Button Grid.Column="10"
-                    Content="{loc:Tr Key='Add Dynamic Layer'}"
+                    Content="{loc:Tr Key='Add Layer'}"
                     Command="{Binding AddSelectedLayerCommand}"
                     IsEnabled="{Binding !NoDevicesAvailable}"
                     MinWidth="160"

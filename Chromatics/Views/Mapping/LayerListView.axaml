@@ -147,10 +147,10 @@
                              2  badge (auto, MinWidth keeps left edge consistent)
                              3  type combobox (*, fixed MinWidth for a
                                  consistent edit area across layer types)
-                             4  enable checkbox
-                             5  edit icon
-                             6  copy icon
-                             7  delete icon -->
+                             4  edit icon
+                             5  copy icon
+                             6  delete icon
+                             7  enable checkbox -->
                         <StackPanel>
                           <!-- Insertion indicator shown ABOVE the card when
                                the user is dragging another card here. -->
@@ -215,33 +215,34 @@
                                           Margin="0,0,8,0"
                                           ToolTip.Tip="{Binding HelpText}" />
 
-                                <CheckBox Grid.Column="4"
-                                          IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                          ToolTip.Tip="{loc:Tr Key='Enable / disable this layer'}"
-                                          VerticalAlignment="Center"
-                                          Margin="0,0,4,0" />
-
                                 <!-- Edit / Save button: pencil when idle, checkmark when in
                                      edit mode so users know clicking will commit the selection. -->
-                                <Button Grid.Column="5"
+                                <Button Grid.Column="4"
                                         Classes="iconBtn editBtn"
                                         Classes.editing="{Binding IsEditing}"
                                         Command="{Binding EditCommand}"
                                         IsVisible="{Binding IsEditButtonVisible}"
                                         ToolTip.Tip="{loc:Tr Key='Edit keys / save selection'}" />
-                                <Button Grid.Column="6"
+                                <Button Grid.Column="5"
                                         Classes="iconBtn"
                                         Content="&#x29C9;"
                                         Command="{Binding CopyCommand}"
                                         IsVisible="{Binding !IsLocked}"
                                         ToolTip.Tip="{loc:Tr Key='Duplicate layer'}" />
-                                <Button Grid.Column="7"
+                                <Button Grid.Column="6"
                                         Classes="iconBtn"
                                         Content="&#x2715;"
                                         Click="OnDeleteButtonClick"
                                         IsVisible="{Binding !IsLocked}"
                                         ToolTip.Tip="{loc:Tr Key='Delete layer'}"
                                         Margin="0,0,4,0" />
+
+                                <!-- Last, so it lines up with the rows that have no buttons. -->
+                                <CheckBox Grid.Column="7"
+                                          IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                          ToolTip.Tip="{loc:Tr Key='Enable / disable this layer'}"
+                                          VerticalAlignment="Center"
+                                          Margin="0,0,4,0" />
                             </Grid>
                         </Border>
 

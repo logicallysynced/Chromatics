@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "Habilitar o deshabilitar la salida RGB para el dispositivo seleccionado",
   "Import layers from a .chromatics3 file": "Importar capas desde un archivo .chromatics3",
   "Export current layers to a .chromatics3 file": "Exportar las capas actuales a un archivo .chromatics3",
-  "Add Dynamic Layer": "Agregar capa dinámica",
   "Mode:": "Modo:",
   "Bleed:": "Difuminado:",
   "Allow colour to bleed to adjacent LEDs": "Permitir que el color se difumine hacia los LED adyacentes",

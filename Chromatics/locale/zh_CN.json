@@ -595,7 +595,6 @@
   "Enable or disable RGB output for the selected device": "为所选设备启用或禁用 RGB 输出",
   "Import layers from a .chromatics3 file": "从 .chromatics3 文件导入图层",
   "Export current layers to a .chromatics3 file": "将当前图层导出到 .chromatics3 文件",
-  "Add Dynamic Layer": "添加动态层",
   "Mode:": "模式：",
   "Bleed:": "扩散：",
   "Allow colour to bleed to adjacent LEDs": "允许颜色扩散到相邻的 LED",
