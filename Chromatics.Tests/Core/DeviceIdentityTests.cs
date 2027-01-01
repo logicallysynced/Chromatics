@@ -9,6 +9,7 @@ using Chromatics.Models;
 using Chromatics.ViewModels.Mapping;
 using RGB.NET.Core;
 using RGB.NET.Rendering;
+using System.Reflection;
 using DeviceHelper = Chromatics.Helpers.DeviceHelper;
 
 namespace Chromatics.Tests.Core;
@@ -161,6 +162,78 @@ public class DeviceIdentityTests : IAsyncLifetime
         {
             surface.Update();
             return device.Hardware.Frames.LastOrDefault()?[0] ?? -1;
+        }
+    }
+
+    // A light keeps its last colour until something paints it, so a stopped animation looked frozen.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StoppingAnEffect_ClearsItsLightsAndKeepsTheLayers(bool fromEffectsTab)
+    {
+        await PlugAsync("Pad", "a");
+        await PlugAsync("Pad", "b");
+        var surface = RGBController.GetLiveSurfaces();
+        var effects = MappingLayers.AddLayer(1, LayerType.EffectLayer, Id("Pad"), RGBDeviceType.LedMatrix, 0, 1, true, [], false, LayerModes.None);
+        var leds = Device("a")!.Leds.ToList();
+        var layer = new EffectLedGroup(surface, [leds[0]]) { ZIndex = 1, Brush = new SolidColorBrush(Rgb.Of(40, 0, 0)) };
+        try
+        {
+            Start("a");
+            Start("b");
+            surface.Update();
+            Assert.Equal((200, 200, 200), (Red("a", 0), Red("a", 1), Red("b", 1)));
+
+            if (fromEffectsTab) RGBController.StopTaggedEffects("title");
+            else
+            {
+                MappingLayers.GetLayer(effects).Enabled = false;
+                RGBController.SyncTaggedEffectsForDevice(Id("Pad"));
+            }
+
+            Assert.Equal((40, 0, fromEffectsTab ? 0 : 200), (Red("a", 0), Red("a", 1), Red("b", 1)));
+            surface.Update();
+            Assert.Equal((40, 0, fromEffectsTab ? 0 : 200), (Red("a", 0), Red("a", 1), Red("b", 1)));
+        }
+        finally
+        {
+            layer.Detach();
+            RGBController.StopTaggedEffects("title");
+            MappingLayers.RemoveLayer(effects);
+        }
+
+        void Start(string port) => RGBController.RegisterTaggedEffect("title", LiveId(port),
+            new EffectLedGroup(surface, Device(port)!.Leds) { ZIndex = 1000, Brush = new SolidColorBrush(Rgb.Of(200, 0, 0)) });
+        int Red(string port, int led) => (int)Math.Round(Device(port)!.Leds.ElementAt(led).Color.R * 255);
+    }
+
+    [Fact]
+    public async Task TurningEffectsBackOn_RestartsTheStartupAnimation()
+    {
+        await PlugAsync("Pad", "a");
+        var effects = MappingLayers.AddLayer(1, LayerType.EffectLayer, Id("Pad"), RGBDeviceType.LedMatrix, 0, 1, true, [], false, LayerModes.None);
+        var loaded = typeof(RGBController).GetField("_loaded", BindingFlags.Static | BindingFlags.NonPublic)!;
+        loaded.SetValue(null, true);
+        try
+        {
+            Set(true);
+            Assert.True(RGBController.HasActiveTaggedEffect("startup"));
+            Set(false);
+            Assert.False(RGBController.HasActiveTaggedEffect("startup"));
+            Set(true);
+            Assert.True(RGBController.HasActiveTaggedEffect("startup"));
+        }
+        finally
+        {
+            loaded.SetValue(null, false);
+            RGBController.StopTaggedEffects("startup");
+            MappingLayers.RemoveLayer(effects);
+        }
+
+        void Set(bool on)
+        {
+            MappingLayers.GetLayer(effects).Enabled = on;
+            RGBController.SyncTaggedEffectsForDevice(Id("Pad"));
         }
     }
 

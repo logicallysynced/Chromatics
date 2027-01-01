@@ -206,8 +206,7 @@ namespace Chromatics.Core
         {
             if (deviceGuid == Guid.Empty) return;
 
-            if (_loaded && !GameController.IsGameConnected() && !HasActiveTaggedEffect("startup")) RunStartupEffects();
-            else SyncTaggedEffectsForDevice(deviceGuid);
+            SyncTaggedEffectsForDevice(deviceGuid);
 
             foreach (var layer in MappingLayers.GetLayers().Values)
                 if (layer.deviceGuid == deviceGuid) layer.requestUpdate = true;
@@ -528,6 +527,10 @@ namespace Chromatics.Core
             lock (_devicesLock) { _devices.TryGetValue(deviceGuid, out device); }
             if (device == null) return;
 
+            // Nothing is running if every device had its effects off.
+            if (effectsEnabled && _loaded && !GameController.IsGameConnected() && !HasActiveTaggedEffect("startup")) RunStartupEffects();
+            if (effectsEnabled && GameController.IsOnTitle && !HasActiveTaggedEffect("title")) GameController.BuildTitleScreenAnimation();
+
             SyncTaggedEffectForDevice("startup", deviceGuid, device, effectsEnabled,
                                       buildIfEnabled: () => BuildStartupEffectForDevice(device, deviceGuid));
             SyncTaggedEffectForDevice("title", deviceGuid, device, effectsEnabled,
@@ -559,8 +562,7 @@ namespace Chromatics.Core
                 }
                 lock (_runningEffectsLock)
                     _runningEffects.Remove(existing);
-                try { existing.RemoveAllDecorators(); } catch { }
-                try { existing.Detach(); } catch { }
+                StopAndClear([existing]);
             }
             else if (effectsEnabled && existing == null)
             {
@@ -723,11 +725,9 @@ namespace Chromatics.Core
         // tab and we need to stop the effects mid-cycle without
         // killing other running effects on the surface.
         //
-        // LEDs are painted BLACK and one surface render is forced before
-        // detach so the hardware actually clears, instead of latching at
-        // the last-rendered animation frame. Without this, disabling the
-        // startup rainbow leaves whatever colours were last on the LEDs
-        // (typically a frozen rainbow) until something else paints them.
+        // The lights go black. A light keeps its last colour otherwise, which
+        // looks like a frozen animation until something else paints it.
+
         // Returns true if at least one ledgroup is currently registered under
         // the given tag. Cheap to call from the DevicesChanged hot path —
         // single dict lookup under the same lock the writers use.
@@ -752,38 +752,38 @@ namespace Chromatics.Core
                     byDevice.Clear();
             }
 
-            // Disable decorators + write black DIRECTLY to each LED's Color
-            // property. We can't rely on `g.Brush = SolidColorBrush(black)`
-            // + surface.Update() because some decorators (e.g.
-            // StarfieldDecorator.OnAttached at line 57) call `ledGroup.Detach()`
-            // when they attach — they paint LEDs directly via the
-            // surface.Updating event and want the group out of the brush
-            // render path. Setting brush on a detached group is silent.
-            // Writing led.Color directly works regardless of attachment
-            // state because device.GetUpdateData reads each LED's current
-            // Color at render time.
-            var black = Rgb.Of(0, 0, 0);
-            foreach (var g in snapshot)
-            {
-                foreach (var d in g.Decorators) d.IsEnabled = false;
-                g.RemoveAllDecorators();
-                foreach (var led in g)
-                {
-                    led.Paint(black);
-                }
-            }
-
-            // Force a render so the black hits hardware before we detach.
-            try { surface.Update(); } catch { }
-
             lock (_runningEffectsLock)
             {
                 foreach (var g in snapshot)
                     _runningEffects.Remove(g);
             }
 
-            foreach (var g in snapshot)
-                g.Detach();
+            StopAndClear(snapshot);
+        }
+
+        // Painting between frames is not enough: a frame that is being drawn
+        // can still put the effect back. Layers draw after Updating, so the
+        // ones on the same lights stay visible.
+        private static void StopAndClear(IReadOnlyList<EffectLedGroup> groups)
+        {
+            foreach (var group in groups)
+            {
+                foreach (var decorator in group.Decorators) decorator.IsEnabled = false;
+                group.RemoveAllDecorators();
+                group.Detach();
+            }
+
+            if (surface == null) return;
+
+            surface.Updating += PaintBlack;
+            try { surface.Update(); }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+            finally { surface.Updating -= PaintBlack; }
+
+            void PaintBlack(object sender, SurfaceUpdateEventArgs e)
+            {
+                foreach (var led in groups.SelectMany(group => group.Leds)) led.Color = Rgb.Of(0, 0, 0);
+            }
         }
 
         public static bool IsBaseLayerEffectRunning()

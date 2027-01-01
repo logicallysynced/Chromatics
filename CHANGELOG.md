@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.22
+## 4.5.23
 
 - Your layers and settings move to this version by themselves. Chromatics saves a backup in its settings folder before it changes them.
 - If Chromatics can't tell which device some saved layers belong to, it asks you once. You can change your mind with Match devices in Settings.
@@ -30,6 +30,7 @@ All notable changes to Chromatics are documented here.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
 - Added support for FFXIV patch 7.58.
 - Updated backend dependencies.
+- Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 
 ## 4.4.5
 
