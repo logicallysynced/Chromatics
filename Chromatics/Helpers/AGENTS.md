@@ -17,6 +17,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `DictionaryConverter.cs`: Newtonsoft converter that reads enum-keyed dictionaries. It never writes.
 - `FileOperationsHelper.cs`: loads, saves, migrates, imports and exports the `.chromatics4` files.
 - `GameHelper.cs`: job categories, job palette colours and zone names.
+- `HidCapabilities.cs`: usage and report sizes of a HID interface, read without claiming it.
 - `HotbarModifierParser.cs`: reads Ctrl, Alt and Shift from the game's keybind hints in each client language.
 - `LayerCopier.cs`: copies layers between devices. Replaces the target's base or effect layer.
 - `LedKeyHelper.cs`: LED id to key name tables, LED lists per device type and default keys for new layers.

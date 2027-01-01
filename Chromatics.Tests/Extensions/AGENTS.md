@@ -10,6 +10,7 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Nanoleaf](Nanoleaf/AGENTS.md)
 ## Files
 
 - `ScreenCaptureExtensionTests.cs`: screen capture can be stopped or disposed unused, and refuses to start after disposal.
+- `AlienwareInterfaceCheckTests.cs`: ordinary keyboards and mice are not taken for Alienware lighting.
 - `AudioFrameCollectorTests.cs`: short audio packets add up to full blocks with nothing lost.
 
 ## Rules

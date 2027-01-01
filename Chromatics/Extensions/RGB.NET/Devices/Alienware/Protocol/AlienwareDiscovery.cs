@@ -1,3 +1,4 @@
+using Chromatics.Helpers;
 using HidSharp;
 using System.Collections.Generic;
 
@@ -39,6 +40,20 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             public int LightCount { get; init; }
         }
 
+        // Darfon and Chicony make ordinary keyboards and mice under the same
+        // vendor ids, so the id alone is not enough to start writing to a
+        // device. These are the checks alienfx-tools uses.
+        internal static bool IsLightingInterface(HidDevice hid)
+        {
+            int vid;
+            try { vid = hid.VendorID; } catch { return false; }
+            if (vid == VidAlienware) return true;
+            if (vid != VidDarfon && vid != VidChicony) return false;
+
+            return HidCapabilities.TryRead(hid.DevicePath, out var caps)
+                && AlienwareInterfaceCheck.IsPerKeyLighting(vid, caps.Usage, caps.OutputReportByteLength);
+        }
+
         public static IReadOnlyList<Candidate> Discover()
         {
             var results = new List<Candidate>();
@@ -51,6 +66,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             {
                 int vid;
                 try { vid = hid.VendorID; } catch { continue; }
+                if (!IsLightingInterface(hid)) continue;
 
                 AlienwareApiVersion version;
                 int reportLen;
@@ -72,11 +88,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
                 }
                 else if (vid == VidDarfon)
                 {
-                    // V5 — notebook per-key keyboards. T-Troll's detection
-                    // gates on Usage==0xcc AND OutputReportByteLength==0.
-                    // We can't query HID usage through HidSharp without
-                    // opening the device; defer the strict check to the
-                    // probe step in the provider's Load. Default light
+                    // V5 — notebook per-key keyboards. Default light
                     // count 100 (typical full-size notebook keyboard); the
                     // firmware tolerates writes to invalid indices.
                     version = AlienwareApiVersion.PerKeyV5;
@@ -86,12 +98,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
                 else if (vid == VidChicony)
                 {
                     // V8 — external per-key keyboards (AW510K, AW920K,
-                    // AW768, AW410K). T-Troll's detection gates on
-                    // OutputReportByteLength==65. We trust the VID match
-                    // here — Chicony makes other peripherals but they
-                    // don't enumerate as HID with this VID + 65-byte
-                    // output report combo. Default light count 105 covers
-                    // the full ANSI 104 + the chassis logo.
+                    // AW768, AW410K). Default light count 105 covers the
+                    // full ANSI 104 + the chassis logo.
                     version = AlienwareApiVersion.PerKeyV8;
                     reportLen = AlienwarePerKeyV8Protocol.ReportLength;
                     lightCount = 105;

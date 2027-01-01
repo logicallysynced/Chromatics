@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.5
+## 4.5.6
 
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
@@ -10,6 +10,7 @@ All notable changes to Chromatics are documented here.
 - Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf keys, your Windows user name or your PC name.
 - Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - Fixed the Audio Visualizer layer staying dark.
+- Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony.
 - Updated backend dependencies.
 
 ## 4.4.5

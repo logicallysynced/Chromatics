@@ -73,7 +73,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
                     if (hid == null)
                     {
                         Logger.WriteConsole(LoggerTypes.Devices,
-                            $"[Alienware] {def.Product}: not present on this PC right now — skipping. Will retry on next enable.",
+                            $"[Alienware] {def.Product}: no AlienFX lighting interface found on this PC right now. Skipping it. Will retry on next enable.",
                             forwardToSentry: false);
                         continue;
                     }
@@ -173,6 +173,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
                     int vid = 0; int pid = 0;
                     try { vid = hid.VendorID; pid = hid.ProductID; } catch { continue; }
                     if (vid != def.VendorId || pid != def.ProductId) continue;
+                    // Builds up to 4.5.1 saved ordinary keyboards as Alienware ones.
+                    if (!AlienwareDiscovery.IsLightingInterface(hid)) continue;
 
                     if (!string.IsNullOrEmpty(def.DevicePath)
                         && string.Equals(hid.DevicePath, def.DevicePath, StringComparison.OrdinalIgnoreCase))
