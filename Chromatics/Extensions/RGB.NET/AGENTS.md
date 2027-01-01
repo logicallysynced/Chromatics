@@ -7,7 +7,7 @@ What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 
 ## Files
 
-- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab and the rest to `verbose.log`.
+- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab, and the rest with full error details to `verbose.log`.
 - `DeviceHost.cs`: turns providers on and off, prepares new devices, and reports them found, lost, returned and removed.
 - `EffectLedGroup.cs`: an LED group that takes effects and can be enumerated.
 - `GradientMotion.cs`: movers and brushes for gradients, with speeds in degrees a second or cycles per beat.
