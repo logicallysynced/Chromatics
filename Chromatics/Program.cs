@@ -344,11 +344,9 @@ namespace Chromatics
             // app for them spams users with the crash dialog.
             if (Helpers.BackgroundFaultPolicy.IsBenign(e.Exception))
             {
-                // Logged rather than dropped: silently swallowing these left no
-                // trace of which device stopped answering.
-                Core.Logger.WriteConsole(Enums.LoggerTypes.Devices,
-                    $"Background task ended early: {e.Exception.GetBaseException().Message}",
-                    forwardToSentry: false);
+                // Only in the saved log: the user can do nothing about these, but
+                // they help to find out which device stopped answering.
+                Core.Logger.WriteVerbose($"Background task ended early: {e.Exception.GetBaseException()}");
                 return;
             }
 

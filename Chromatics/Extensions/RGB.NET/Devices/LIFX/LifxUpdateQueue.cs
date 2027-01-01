@@ -644,8 +644,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         }
 
         // Each question gets a socket of its own, so a late reply to an earlier
-        // one cannot be taken for this one. The token is never handed to the
-        // socket, because a debugger stops on the exception of every timeout.
+        // one cannot be taken for this one.
         private static async Task<byte[]> AskAsync(System.Net.IPEndPoint endpoint, byte[] target, ushort question, ushort answer, TimeSpan timeout, CancellationToken ct)
         {
             if (endpoint == null) return null;
@@ -662,10 +661,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 await udp.SendAsync(LifxPacket.Build(question, target, source, 1, ReadOnlySpan<byte>.Empty), endpoint).ConfigureAwait(false);
                 while (true)
                 {
-                    var receive = udp.ReceiveAsync();
-                    if (await Task.WhenAny(receive, timedOut.Task).ConfigureAwait(false) != receive) return null;
+                    if (await LifxDiscovery.ReceiveUntilAsync(udp, timedOut.Task).ConfigureAwait(false) is not { } received) return null;
 
-                    var packet = (await receive.ConfigureAwait(false)).Buffer;
+                    var packet = received.Buffer;
                     if (LifxPacket.TryReadHeader(packet, out var header) && header.Source == source && header.MessageType == answer)
                         return LifxPacket.Payload(packet).ToArray();
                 }
