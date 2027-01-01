@@ -42,7 +42,7 @@ namespace Chromatics.Views.Mapping
         // When the Mappings tab isn't the initial TabControl selection, this
         // UserControl only gets its visual-tree attach the first time the user
         // clicks the tab — and by then the bound ObservableCollection has
-        // already been populated during Window.Opened. Avalonia's ItemsControl
+        // already been populated during backend startup. Avalonia's ItemsControl
         // container generator sometimes comes up empty in that order (the
         // visual tree loads with zero containers and the populated collection's
         // earlier CollectionChanged notifications were missed). Tray hide/show

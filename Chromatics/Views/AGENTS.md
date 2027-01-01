@@ -16,7 +16,7 @@ Parent: [app guide](../AGENTS.md). Child guides: [dialogs](Dialogs/AGENTS.md), [
 - `HueAdoptionDialog.axaml`: picks which lights on a paired Hue bridge to control.
 - `HueBridgeDialog.axaml`: finds and pairs a Hue bridge. It returns the IP and key and loads no provider.
 - `LifxAdoptionDialog.axaml`: picks LIFX devices. Searching again keeps ticks and drops unticked offline devices.
-- `MainWindow.axaml`: tab host. Opening starts providers and the game loop. Closing hides to tray or kills the process.
+- `MainWindow.axaml`: tab host. Opening it, or starting in the tray, starts providers and the game loop once. Closing hides to tray or kills the process.
 - `NanoleafAdoptionDialog.axaml`: pairs Nanoleaf controllers, by discovery or typed IP address.
 - `PaletteView.axaml`: Palette tab, with import and export. It validates JSON palette files before importing.
 - `SettingsView.axaml`: Settings tab. Code-behind handles reset, update check and log collection.

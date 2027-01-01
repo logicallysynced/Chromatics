@@ -48,12 +48,17 @@ namespace Chromatics
             {
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+                // A window that was never shown never raises Closed. Without
+                // this, closing from the tray or signing out of Windows leaves
+                // smart lights on their last game colour.
+                desktop.Exit += (_, _) => (desktop.MainWindow as MainWindow)?.StopBackend();
+
                 GameController.OnGameExited = () =>
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
                         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
-                            ShutDown(d);
+                            d.Shutdown();
 
                         // Same rationale as OnTrayCloseClick: cooperative
                         // shutdown leaves background threads alive, which
@@ -142,7 +147,7 @@ namespace Chromatics
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-                ShutDown(desktop);
+                desktop.Shutdown();
             }
 
             // desktop.Shutdown() ends the Avalonia message loop but leaves
@@ -176,15 +181,6 @@ namespace Chromatics
                 desktop.MainWindow = mainWindow;
                 await mainWindow.StartBackendAsync();
             });
-        }
-
-        // A window that was never shown never raises Closed, so the backend
-        // needs stopping here too or the lights are not handed back.
-        private static void ShutDown(IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            var mainWindow = desktop.MainWindow as MainWindow;
-            desktop.Shutdown();
-            mainWindow?.StopBackend();
         }
 
         private void ShowMainWindow()

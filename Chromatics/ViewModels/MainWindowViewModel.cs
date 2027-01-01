@@ -46,7 +46,7 @@ namespace Chromatics.ViewModels
             App.ThemeVariantChanged += OnThemeVariantChanged;
         }
 
-        // Called once RGBController.Setup has finished (from MainWindow.OnOpened).
+        // Called once RGBController.Setup has finished (from MainWindow.StartBackendAsync).
         // MappingLayers.LoadMappings has ALREADY run in the background Task.Run
         // before RGBController.Setup, so subscribing to DeviceConnectionChanged
         // here is safe — any devices surfaced now have their layers ready.
