@@ -1079,5 +1079,12 @@
   "Light controller": "조명 컨트롤러",
   "Game controller": "게임 컨트롤러",
   "PC case": "PC 케이스",
-  "Other device": "기타 장치"
+  "Other device": "기타 장치",
+  "{0} (not connected)": "{0}(연결되지 않음)",
+  "Match devices": "장치 일치시키기",
+  "Choose which device your saved layers belong to.": "저장된 레이어가 어느 장치에 속하는지 선택하세요.",
+  "Nothing to match": "일치시킬 항목 없음",
+  "Either all your saved layers have a device, or no connected device fits the ones that don't.": "저장된 모든 레이어에 이미 장치가 지정되어 있거나, 지정되지 않은 레이어에 맞는 연결된 장치가 없습니다.",
+  "{0} is not running": "{0}이(가) 실행 중이 아닙니다",
+  "{0} stays on. Your devices appear once its app is running.": "{0}은(는) 켜진 상태로 유지됩니다. 해당 앱이 실행되면 장치가 표시됩니다."
 }

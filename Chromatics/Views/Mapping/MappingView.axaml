@@ -35,7 +35,7 @@
             <ComboBox Grid.Column="0"
                       ItemsSource="{Binding Devices}"
                       SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                      DisplayMemberBinding="{Binding Name}"
+                      DisplayMemberBinding="{Binding Label}"
                       IsEnabled="{Binding !NoDevicesAvailable}"
                       HorizontalAlignment="Stretch"
                       MinWidth="280" />

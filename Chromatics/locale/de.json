@@ -1078,5 +1078,12 @@
   "Light controller": "Lichtcontroller",
   "Game controller": "Gamecontroller",
   "PC case": "PC-Gehäuse",
-  "Other device": "Anderes Gerät"
+  "Other device": "Anderes Gerät",
+  "{0} (not connected)": "{0} (nicht verbunden)",
+  "Match devices": "Geräte zuordnen",
+  "Choose which device your saved layers belong to.": "Wähle aus, zu welchem Gerät deine gespeicherten Ebenen gehören.",
+  "Nothing to match": "Nichts zuzuordnen",
+  "Either all your saved layers have a device, or no connected device fits the ones that don't.": "Entweder haben alle deine gespeicherten Ebenen ein Gerät, oder es gibt kein verbundenes Gerät, das zu denjenigen passt, die keines haben.",
+  "{0} is not running": "{0} läuft nicht",
+  "{0} stays on. Your devices appear once its app is running.": "{0} bleibt aktiviert. Deine Geräte werden angezeigt, sobald die App läuft."
 }

@@ -10,6 +10,7 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Nanoleaf](Nanoleaf/AGENTS.md)
 ## Files
 
 - `EffectRandomTests.cs`: a coin flip lands on both sides.
+- `LostControlNoticeTests.cs`: when to say that Windows gave the lights to another app.
 - `ScreenCaptureExtensionTests.cs`: screen capture can be stopped or disposed unused, and refuses to start after disposal.
 - `AlienwareDeviceMatcherTests.cs`: a keyboard saved several times opens once and keeps its id.
 - `AlienwareInterfaceCheckTests.cs`: ordinary keyboards and mice are not taken for Alienware lighting.

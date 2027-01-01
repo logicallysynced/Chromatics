@@ -314,6 +314,28 @@ namespace Chromatics.Core
 
         public static void MatchDevicesLater() => SavedDevices().AskLater();
 
+        /// <summary>Flashes a device white, so the user can see which one it is.</summary>
+        /// <param name="hardwareId">As in <see cref="GetDeviceQuestions"/>.</param>
+        public static async Task FlashAsync(string hardwareId)
+        {
+            if (SavedDevices().IdOf(hardwareId) is not { } guid) return;
+            IRGBDevice device;
+            lock (_devicesLock) _devices.TryGetValue(guid, out device);
+            if (device == null) return;
+
+            var brush = new SolidColorBrush(Rgb.Of(255, 255, 255));
+            var group = new EffectLedGroup(surface, device.Leds) { ZIndex = int.MaxValue, Brush = brush };
+            try
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    brush.Color = i % 2 == 0 ? Rgb.Of(255, 255, 255) : Rgb.Of(0, 0, 0);
+                    await Task.Delay(250);
+                }
+            }
+            finally { group.Detach(); }
+        }
+
         /// <summary>Gives saved layers to the devices the user chose.</summary>
         /// <param name="answers">Saved id to hardware id, as the window returns them.</param>
         public static void MatchDevices(IReadOnlyDictionary<Guid, string> answers)

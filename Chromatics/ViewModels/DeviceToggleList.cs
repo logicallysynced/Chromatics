@@ -58,7 +58,7 @@ namespace Chromatics.ViewModels
                 async () =>
                 {
                     await ShowOverlapWarningAsync(label);
-                    return await (turnOn?.Invoke() ?? TurnOn(provider));
+                    return await (turnOn?.Invoke() ?? TurnOnVendor(provider, label));
                 },
                 () =>
                 {
@@ -75,6 +75,18 @@ namespace Chromatics.ViewModels
             if ((await DeviceProviders.Load(provider)).State == ProviderLoadState.Blocked) return false;
 
             DeviceProviders.SaveEnabled(provider, true);
+            return true;
+        }
+
+        private async Task<bool> TurnOnVendor(DeviceProviderEntry provider, string label)
+        {
+            var load = await DeviceProviders.Load(provider);
+            if (load.State == ProviderLoadState.Blocked) return false;
+
+            DeviceProviders.SaveEnabled(provider, true);
+            if (load.State == ProviderLoadState.Waiting)
+                await showMessage(string.Format(LocalizationService.Instance["{0} is not running"], label),
+                    string.Format(LocalizationService.Instance["{0} stays on. Your devices appear once its app is running."], label));
             return true;
         }
 

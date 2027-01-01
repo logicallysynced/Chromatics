@@ -6,7 +6,9 @@ using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Layers;
 using Chromatics.Models;
+using Chromatics.ViewModels.Mapping;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using DeviceHelper = Chromatics.Helpers.DeviceHelper;
 
 namespace Chromatics.Tests.Core;
@@ -134,6 +136,60 @@ public class DeviceIdentityTests : IAsyncLifetime
             MappingLayers.RemoveDevice(old);
             MappingLayers.RemoveDevice(fresh);
         }
+    }
+
+    [Fact]
+    public async Task Flashing_LeavesNothingBehind()
+    {
+        AddLayer(Id("Old Pad"));
+        await PlugAsync("Pad", "a");
+        var surface = RGBController.GetLiveSurfaces();
+        var device = (FakeDevice)Device("a")!;
+        var layer = new EffectLedGroup(surface, device.Leds) { Brush = new SolidColorBrush(Rgb.Of(40, 0, 0)) };
+
+        var flash = RGBController.FlashAsync(RGBController.GetDeviceQuestions()[0].Options[0].Id);
+        await Wait.UntilAsync(() => LastRed() == 255);
+        await Wait.UntilAsync(() => LastRed() == 0);
+        await Wait.For(flash);
+        await Wait.UntilAsync(() => LastRed() == 40);
+        layer.Detach();
+
+        await Wait.For(RGBController.FlashAsync("not here"));
+        MappingLayers.RemoveDevice(Id("Old Pad"));
+
+        int LastRed()
+        {
+            surface.Update();
+            return device.Hardware.Frames.LastOrDefault()?[0] ?? -1;
+        }
+    }
+
+    [Fact]
+    public async Task Mappings_MarkUnpluggedDevicesAndFollowReplacedOnes()
+    {
+        await PlugAsync("Pad", "a");
+        using var mappings = new MappingViewModel();
+        Refresh();
+        var item = mappings.Devices.Single(d => d.DeviceId == Id("Pad"));
+        var drawn = Drawn();
+        Assert.Equal("Pad", item.Label);
+
+        await UnplugAsync("a");
+        await Wait.UntilAsync(() => RGBController.GetLiveDevices().TryGetValue(Id("Pad"), out var d) && d.ConnectionState == DeviceConnectionState.Disconnected);
+        Refresh();
+        Assert.Equal("Pad (not connected)", item.Label);
+        Assert.Same(drawn, Drawn());
+
+        await PlugAsync("Pad", "a");
+        Refresh();
+        Assert.Equal("Pad", item.Label);
+        Assert.Same(item, mappings.Devices.Single(d => d.DeviceId == Id("Pad")));
+        Assert.NotSame(drawn, Drawn());
+        mappings.SelectedDevice = item;
+        Assert.Same(Drawn(), mappings.SelectedVirtualDevice);
+
+        void Refresh() => mappings.RefreshDevices(RGBController.GetLiveDevices());
+        VirtualDeviceViewModel Drawn() => mappings.VirtualDevices.Single(d => d.DeviceId == Id("Pad"));
     }
 
     // Effects follow the positions the user dragged the keys to in the Mappings tab.

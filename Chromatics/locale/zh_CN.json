@@ -1078,5 +1078,12 @@
   "Light controller": "灯光控制器",
   "Game controller": "游戏手柄",
   "PC case": "电脑机箱",
-  "Other device": "其他设备"
+  "Other device": "其他设备",
+  "{0} (not connected)": "{0}（未连接）",
+  "Match devices": "匹配设备",
+  "Choose which device your saved layers belong to.": "选择您保存的图层属于哪个设备。",
+  "Nothing to match": "没有可匹配项",
+  "Either all your saved layers have a device, or no connected device fits the ones that don't.": "您保存的所有图层都已指定设备，或者没有已连接的设备适合尚未指定设备的图层。",
+  "{0} is not running": "{0} 未运行",
+  "{0} stays on. Your devices appear once its app is running.": "{0} 保持开启。其应用运行后，您的设备就会显示出来。"
 }

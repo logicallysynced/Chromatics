@@ -120,6 +120,9 @@
                         <Button Content="{loc:Tr Key='Check for Updates'}"
                                 Click="OnCheckUpdatesClick"
                                 ToolTip.Tip="{loc:Tr Key='Check for a new Chromatics update now.'}" />
+                        <Button Content="{loc:Tr Key='Match devices'}"
+                                Click="OnMatchDevicesClick"
+                                ToolTip.Tip="{loc:Tr Key='Choose which device your saved layers belong to.'}" />
                         <Button Content="{loc:Tr Key='Reset Chromatics'}"
                                 Click="OnResetClick"
                                 ToolTip.Tip="{loc:Tr Key='Restore Chromatics to its default state. Requires application restart.'}" />

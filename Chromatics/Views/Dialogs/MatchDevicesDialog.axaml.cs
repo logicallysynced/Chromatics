@@ -1,10 +1,12 @@
 #nullable enable
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Chromatics.Core;
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.ViewModels;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Chromatics.Views.Dialogs
 {
@@ -22,6 +24,25 @@ namespace Chromatics.Views.Dialogs
             InitializeComponent();
             _vm = new MatchDevicesDialogViewModel(questions, lightUp);
             DataContext = _vm;
+        }
+
+        /// <summary>Asks about saved layers without a device, and moves them to the ones the user picks.</summary>
+        /// <returns>False if there is nothing to ask.</returns>
+        public static async Task<bool> AskAsync(Window owner)
+        {
+            var questions = RGBController.GetDeviceQuestions();
+            if (questions.Count == 0) return false;
+
+            var dialog = new MatchDevicesDialog(questions, id => _ = RGBController.FlashAsync(id));
+            await dialog.ShowDialog(owner);
+
+            // This saves files, and can talk to lights over the network.
+            await Task.Run(() =>
+            {
+                if (dialog.Answers is { } answers) RGBController.MatchDevices(answers);
+                else RGBController.MatchDevicesLater();
+            });
+            return true;
         }
 
         private void OnLightUp(object? sender, RoutedEventArgs e)

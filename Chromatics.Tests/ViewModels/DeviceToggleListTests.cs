@@ -87,6 +87,9 @@ public class DeviceToggleListTests : IDisposable
         await Wait.UntilAsync(() => fake.IsOn);
         Assert.True(tile.IsEnabled);
 
+        await Wait.UntilAsync(() => _messages.Count == 1);
+        Assert.Equal("Fake is not running", _messages[0]);
+
         provider.StartError = null;
         await Wait.UntilAsync(() => IsLive("Patient Board"));
         await DeviceProviders.Unload(fake.Entry);

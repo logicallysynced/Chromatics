@@ -14,6 +14,7 @@ Drives any device Windows exposes as a `LampArray`. General provider rules and t
 - `DynamicLightingRGBDeviceProvider.cs`: adopts devices at load and when Windows reports one, skipping ones an enabled vendor provider owns.
 - `DynamicLightingUpdateQueue.cs`: sends changed lamps in one call while Windows allows this app to write.
 - `DynamicLightingVendorOverlap.cs`: USB vendor ids shared with vendor providers, and vendor display names.
+- `LostControlNotice.cs`: when to tell the user that Windows gave their lights to another app.
 
 ## Rules
 

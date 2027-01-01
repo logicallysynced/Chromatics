@@ -1,21 +1,22 @@
+using Chromatics.Localization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using RGB.NET.Core;
 using System;
 
 namespace Chromatics.ViewModels.Mapping
 {
-    public sealed class DeviceOptionItem
+    public sealed partial class DeviceOptionItem(Guid deviceId, string name, RGBDeviceType deviceType) : ObservableObject
     {
-        public Guid DeviceId { get; }
-        public string Name { get; }
-        public RGBDeviceType DeviceType { get; }
+        public Guid DeviceId { get; } = deviceId;
+        public string Name { get; } = name;
+        public RGBDeviceType DeviceType { get; } = deviceType;
 
-        public DeviceOptionItem(Guid deviceId, string name, RGBDeviceType deviceType)
-        {
-            DeviceId = deviceId;
-            Name = name;
-            DeviceType = deviceType;
-        }
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Label))]
+        private bool _isConnected = true;
 
-        public override string ToString() => Name;
+        public string Label => IsConnected ? Name : string.Format(LocalizationService.Instance["{0} (not connected)"], Name);
+
+        public override string ToString() => Label;
     }
 }

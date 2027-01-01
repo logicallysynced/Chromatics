@@ -194,6 +194,7 @@ namespace Chromatics.ViewModels.Mapping
         public void RefreshDevices(IReadOnlyDictionary<Guid, IRGBDevice> connectedDevices)
         {
             if (connectedDevices == null) return;
+            var known = _connectedDevices;
             _connectedDevices = connectedDevices;
 
             var keep = new HashSet<Guid>(connectedDevices.Keys);
@@ -204,16 +205,25 @@ namespace Chromatics.ViewModels.Mapping
             }
             for (int i = VirtualDevices.Count - 1; i >= 0; i--)
             {
-                if (!keep.Contains(VirtualDevices[i].DeviceId)) VirtualDevices.RemoveAt(i);
+                var id = VirtualDevices[i].DeviceId;
+                if (!keep.Contains(id)) VirtualDevices.RemoveAt(i);
+                // A replugged device can come back as a new object with other lights.
+                else if (known?.GetValueOrDefault(id) is { } before && !ReferenceEquals(before, connectedDevices[id]))
+                    VirtualDevices[i] = BuildVirtualDevice(id, connectedDevices[id]);
             }
 
             bool layersChanged = false;
 
             foreach (var kvp in connectedDevices.ToList())
             {
-                if (Devices.Any(d => d.DeviceId == kvp.Key)) continue;
+                var isConnected = kvp.Value.ConnectionState != DeviceConnectionState.Disconnected;
+                if (Devices.FirstOrDefault(d => d.DeviceId == kvp.Key) is { } listed)
+                {
+                    listed.IsConnected = isConnected;
+                    continue;
+                }
 
-                Devices.Add(new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType));
+                Devices.Add(new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected });
 
                 VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
 
@@ -250,7 +260,7 @@ namespace Chromatics.ViewModels.Mapping
             // If SelectedDevice was already set, partial-method didn't run;
             // sync the virtual-device pointer manually so a freshly-enumerated
             // device swaps its keyboard in without needing a dropdown change.
-            if (SelectedDevice != null && (SelectedVirtualDevice == null ||
+            if (SelectedDevice != null && (SelectedVirtualDevice == null || !VirtualDevices.Contains(SelectedVirtualDevice) ||
                 SelectedVirtualDevice.DeviceId != SelectedDevice.DeviceId))
             {
                 SelectedVirtualDevice = VirtualDevices.FirstOrDefault(v => v.DeviceId == SelectedDevice.DeviceId);

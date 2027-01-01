@@ -233,6 +233,7 @@ namespace Chromatics.Views
 
         private Task _backendStart;
         private bool _backendStopped;
+        private bool _askingAboutDevices;
         private bool _updateChecked;
         private bool _updateCheckRunning;
 
@@ -240,9 +241,26 @@ namespace Chromatics.Views
         {
             ForceTaskbarIcon();
             await StartBackendAsync();
+            await AskAboutDevicesAsync();
 
             if (_updateChecked || _updateCheckRunning || !AppSettings.GetSettings().checkupdates) return;
             _ = CheckForUpdateAsync();
+        }
+
+        // A start in the tray has no window to ask in, so this waits until it opens.
+        private async Task AskAboutDevicesAsync()
+        {
+            if (_askingAboutDevices) return;
+            _askingAboutDevices = true;
+            try
+            {
+                if (IsVisible && RGBController.ShouldMatchDevices) await MatchDevicesDialog.AskAsync(this);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not ask about your saved layers: {ex.Message}");
+            }
+            finally { _askingAboutDevices = false; }
         }
 
         /// <summary>

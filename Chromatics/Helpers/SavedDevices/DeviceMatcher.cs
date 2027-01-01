@@ -106,6 +106,14 @@ namespace Chromatics.Helpers.SavedDevices
             }
         }
 
+        public bool WasAsked
+        {
+            get
+            {
+                lock (_lock) return _records.asked;
+            }
+        }
+
         public IReadOnlyList<DeviceQuestion> Questions()
         {
             lock (_lock)

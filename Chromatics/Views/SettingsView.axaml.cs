@@ -89,6 +89,22 @@ namespace Chromatics.Views
             }
         }
 
+        private async void OnMatchDevicesClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (this.FindAncestorOfType<Window>() is not { } owner || await MatchDevicesDialog.AskAsync(owner)) return;
+
+                var loc = LocalizationService.Instance;
+                await DialogService.ShowAsync(loc["Nothing to match"],
+                    loc["Either all your saved layers have a device, or no connected device fits the ones that don't."]);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not match devices: {ex.Message}");
+            }
+        }
+
         private async void OnCollectLogsClick(object sender, RoutedEventArgs e)
         {
             var topLevel = TopLevel.GetTopLevel(this);

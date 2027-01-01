@@ -1078,5 +1078,12 @@
   "Light controller": "Contrôleur d’éclairage",
   "Game controller": "Manette de jeu",
   "PC case": "Boîtier PC",
-  "Other device": "Autre appareil"
+  "Other device": "Autre appareil",
+  "{0} (not connected)": "{0} (non connecté)",
+  "Match devices": "Associer les appareils",
+  "Choose which device your saved layers belong to.": "Choisissez à quel appareil appartiennent vos calques enregistrés.",
+  "Nothing to match": "Rien à associer",
+  "Either all your saved layers have a device, or no connected device fits the ones that don't.": "Soit tous vos calques enregistrés ont un appareil, soit aucun appareil connecté ne correspond à ceux qui n’en ont pas.",
+  "{0} is not running": "{0} n’est pas en cours d’exécution",
+  "{0} stays on. Your devices appear once its app is running.": "{0} reste activé. Vos appareils apparaîtront une fois son application lancée."
 }

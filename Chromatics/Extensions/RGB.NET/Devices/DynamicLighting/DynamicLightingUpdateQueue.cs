@@ -16,6 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         #region Properties & Fields
 
         private readonly DynamicLightingClientDefinition _def;
+        private readonly LostControlNotice _notice;
         private readonly Lock _lock = new();
         // LedId → lamp index, set by DynamicLightingDevice after layout
         // construction. Not built here because the device is the only
@@ -39,10 +40,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
         #region Constructors
 
-        public DynamicLightingUpdateQueue(DeviceUpdateLoop loop, DynamicLightingClientDefinition def)
+        public DynamicLightingUpdateQueue(DeviceUpdateLoop loop, DynamicLightingClientDefinition def, LostControlNotice notice)
             : base(loop)
         {
             _def = def;
+            _notice = notice;
             _lampCount = def.LampArray?.LampCount ?? 0;
             _lampBytes = new byte[Math.Max(_lampCount, 1) * 3];
             _dirtyIndicesBuffer = new int[Math.Max(_lampCount, 1)];
@@ -77,6 +79,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
                 var lampArray = _def.LampArray;
                 if (lampArray == null) return true;
+                CheckControl();
 
                 // Skip the entire frame when the OS has yielded our
                 // device to a higher-priority owner (a foreground app
@@ -158,7 +161,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         // Nothing else would repaint a still colour once Windows lets us back in.
         protected override void KeepAlive()
         {
+            CheckControl();
             if (_hasMissedFrames && _def.LampArray is { IsConnected: true, IsEnabled: true }) RepaintAll();
+        }
+
+        private void CheckControl()
+        {
+            if (_def.LampArray is { IsConnected: true } lampArray && _notice.Check(this, lampArray.IsEnabled))
+                Logger.WriteConsole(LoggerTypes.Devices, "[DynamicLighting] Windows gave your lights to another app. To get them back, open Settings -> Personalization -> Dynamic Lighting -> Background light control in Windows and move Chromatics to the top.", forwardToSentry: false);
         }
 
         private void RepaintAll()

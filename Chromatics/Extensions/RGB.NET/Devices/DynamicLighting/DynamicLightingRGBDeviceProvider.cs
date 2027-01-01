@@ -16,6 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
     public class DynamicLightingRGBDeviceProvider() : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting")
     {
         private readonly HashSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
+        private readonly LostControlNotice _notice = new(TimeProvider.System);
         private IReadOnlyList<DeviceInformation> _present = [];
         private DeviceWatcher? _windowsWatcher;
         private bool _hasReportedNone;
@@ -108,7 +109,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
                 // Not the Windows id, because that contains the USB port.
                 var id = MakeId($"{lampArray.HardwareVendorId:X4}-{lampArray.HardwareProductId:X4} {deviceInfo.DeviceName}");
-                var device = new DynamicLightingDevice(id, deviceInfo, new DynamicLightingUpdateQueue(loop, def), def);
+                var device = new DynamicLightingDevice(id, deviceInfo, new DynamicLightingUpdateQueue(loop, def, _notice), def);
                 PauseIfDisabled(device);
                 return device;
             }

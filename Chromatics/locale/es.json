@@ -1078,5 +1078,12 @@
   "Light controller": "Controlador de iluminación",
   "Game controller": "Mando de juego",
   "PC case": "Caja de PC",
-  "Other device": "Otro dispositivo"
+  "Other device": "Otro dispositivo",
+  "{0} (not connected)": "{0} (no conectado)",
+  "Match devices": "Asociar dispositivos",
+  "Choose which device your saved layers belong to.": "Elige a qué dispositivo pertenecen tus capas guardadas.",
+  "Nothing to match": "Nada que asociar",
+  "Either all your saved layers have a device, or no connected device fits the ones that don't.": "O bien todas tus capas guardadas tienen un dispositivo, o ningún dispositivo conectado coincide con las que no lo tienen.",
+  "{0} is not running": "{0} no se está ejecutando",
+  "{0} stays on. Your devices appear once its app is running.": "{0} permanece encendido. Tus dispositivos aparecerán cuando su aplicación esté en ejecución."
 }

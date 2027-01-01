@@ -159,6 +159,25 @@ public class DeviceUpgradeTests : IDisposable
         Assert.Empty(next.Questions());
     }
 
+    // The window does not open again by itself, so the log says where to find it.
+    [Fact]
+    public void ANewDeviceAfterTheWindow_IsPointedOutOnce()
+    {
+        using var log = new ConsoleLog();
+        AddLayer(N("Old board"), RGBDeviceType.Keyboard, LedId.Keyboard_Custom2);
+        var upgrade = Launch();
+        upgrade.Add(_keyboard, _keys);
+        Assert.DoesNotContain(log.Lines, IsHint);
+
+        upgrade.AskLater();
+        var second = _keyboard with { HardwareKey = "location:2", Name = "Second Board", Model = "Second", Location = "2" };
+        upgrade.Add(second, _keys);
+        upgrade.Add(second, _keys);
+        Assert.Single(log.Lines, IsHint);
+
+        static bool IsHint(string line) => line.Contains("Match devices");
+    }
+
     [Fact]
     public void AskMeLaterIsRememberedAndKeepsTheLayers()
     {
