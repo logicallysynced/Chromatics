@@ -9,12 +9,12 @@ using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    internal static class DeviceGridHelper
+    public static class DeviceGridHelper
     {
         // Returns a row/col grid for the LEDs in the group. Tries three sources
         // in order: keyboard layout grid, device mapping overrides (X/Y from the
         // Mappings tab), and finally a synthetic default grid.
-        internal static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
+        public static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
         {
             var kbGrid = KeyLocalization.GetActiveGrid(AppSettings.GetSettings().keyboardLayout);
             if (HasCoverage(ledGroup, kbGrid))
@@ -49,9 +49,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             var device = leds[0].Device;
             if (device == null) return null;
 
-            // Use the same GUID generation as RGBController
-            var deviceId = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(Chromatics.Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
-            var overrides = MappingLayers.GetDeviceLayoutOverrides(deviceId);
+            var overrides = MappingLayers.GetDeviceLayoutOverrides(RGBController.GetDeviceGuid(device));
             if (overrides.Count == 0) return null;
 
             var matched = new Dictionary<LedId, (double x, double y)>();

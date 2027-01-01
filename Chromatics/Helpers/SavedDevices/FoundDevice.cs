@@ -9,6 +9,9 @@ namespace Chromatics.Helpers.SavedDevices
     /// <param name="HardwareKey">The rest of the 4.0 device id.</param>
     public sealed record FoundDevice(string Provider, string HardwareKey, RGBDeviceType DeviceType, string Manufacturer, string Model, string Name)
     {
+        /// <summary>One of our own providers. They kept the names, types and light ids they had in 4.4.</summary>
+        public bool IsOurs { get; init; }
+
         public string Serial { get; init; } = "";
 
         public string Location { get; init; } = "";

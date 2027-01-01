@@ -1,12 +1,12 @@
 using Chromatics.Core;
 using Chromatics.Core.Providers;
 using Chromatics.Enums;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Layers;
 using Chromatics.Models;
-using Chromatics.Tests.Effects;
 using RGB.NET.Core;
-using RGB.NET.Devices.Debug;
 using DeviceHelper = Chromatics.Helpers.DeviceHelper;
 
 namespace Chromatics.Tests.Core;
@@ -19,16 +19,22 @@ public class DeviceIdentityTests : IAsyncLifetime
     private readonly FakeProvider _provider = new() { IdIsPort = true };
     private readonly DeviceProviderEntry _entry;
 
-    // Ids are remembered for as long as the app runs, so every test has ports of its own.
-    private readonly string _ports = Guid.NewGuid().ToString("N");
+    private readonly TestConfigFolder _config = new();
 
-    public DeviceIdentityTests() => _entry = new FakeEntry(_provider).Entry;
+    public DeviceIdentityTests()
+    {
+        foreach (var name in new[] { "Pad", "Pad1", "Pad2", "Old Pad" }) MappingLayers.RemoveDevice(Id(name));
+        RGBController.ForgetSavedDevices();
+        _entry = new FakeEntry(_provider).Entry;
+    }
 
     public async ValueTask InitializeAsync() => await DeviceProviders.Load(_entry);
 
     public async ValueTask DisposeAsync()
     {
         await DeviceProviders.Unload(_entry);
+        RGBController.ForgetSavedDevices();
+        _config.Dispose();
         GC.SuppressFinalize(this);
     }
 
@@ -71,24 +77,83 @@ public class DeviceIdentityTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task MovingToAnotherPort_KeepsTheId()
+    public async Task AfterARestart_TwinsKeepTheirIdsInAnyOrder()
     {
         await PlugAsync("Pad", "a");
-        await UnplugAsync("a");
         await PlugAsync("Pad", "b");
+        await UnplugAsync("a");
+        await UnplugAsync("b");
+        RGBController.ForgetSavedDevices();
 
-        Assert.Equal(Id("Pad"), LiveId("b"));
+        await PlugAsync("Pad", "b");
+        await PlugAsync("Pad", "a");
+
+        Assert.Equal([Id("Pad"), Id("Pad1")], [LiveId("a"), LiveId("b")]);
     }
 
+    // The same settings as the device the layers came from: brightness and whether it is on.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MatchingADevice_GivesItEverythingSavedForTheOldOne(bool oldOneWasOff)
+    {
+        var old = Id("Old Pad");
+        var fresh = Id("Pad");
+        var oldLayer = AddLayer(old);
+        try
+        {
+            MappingLayers.SetDeviceBrightness(old, 70);
+            MappingLayers.SetDeviceDisabled(old, oldOneWasOff);
+            await PlugAsync("Pad", "a");
+            var freshLayer = AddLayer(fresh);
+            var device = Device("a")!;
+            var group = new EffectLedGroup(RGBController.GetLiveSurfaces(), device.Leds);
+            RGBController.GetLiveLayerGroups()[freshLayer] = [group];
+            RGBController.RegisterTaggedEffect("title", fresh, new EffectLedGroup(RGBController.GetLiveSurfaces(), device.Leds));
+            MappingLayers.GetLayer(oldLayer).requestUpdate = false;
+
+            var question = Assert.Single(RGBController.GetDeviceQuestions());
+            Assert.Equal(old, question.Saved.Guid);
+            RGBController.MatchDevices(new Dictionary<Guid, string> { [old] = Assert.Single(question.Options).Id });
+
+            Assert.Equal(old, RGBController.GetDeviceGuid(device));
+            Assert.DoesNotContain(fresh, RGBController.GetLiveDevices().Keys);
+            Assert.Equal([100, 70], device.ColorCorrections.Cast<BrightnessCorrection>().Select(c => c.BrightnessPercent));
+            Assert.Equal(!oldOneWasOff, RGBController.GetActiveDevices()[device]);
+            Assert.Equal(!oldOneWasOff, RGBController.GetLiveSurfaces().Devices.Contains(device));
+            Assert.Equal(oldOneWasOff, ((FakeDevice)device).IsPaused);
+            Assert.Equal(!oldOneWasOff, MappingLayers.GetLayer(oldLayer).requestUpdate);
+            Assert.DoesNotContain(freshLayer, MappingLayers.GetLayers().Keys);
+            Assert.DoesNotContain(freshLayer, RGBController.GetLiveLayerGroups().Keys);
+            Assert.False(RGBController.HasActiveTaggedEffect("title"));
+            Assert.Empty(RGBController.GetDeviceQuestions());
+        }
+        finally
+        {
+            RGBController.StopTaggedEffects("title");
+            MappingLayers.RemoveDevice(old);
+            MappingLayers.RemoveDevice(fresh);
+        }
+    }
+
+    // Effects follow the positions the user dragged the keys to in the Mappings tab.
     [Fact]
-    public async Task ADeviceWhosePlaceWasTaken_GetsTheNextNumber()
+    public async Task ASecondTwin_UsesItsOwnKeyPositions()
     {
         await PlugAsync("Pad", "a");
-        await UnplugAsync("a");
         await PlugAsync("Pad", "b");
-        await PlugAsync("Pad", "a");
+        MappingLayers.SetDeviceKeyPosition(Id("Pad1"), LedId.Custom1, 0, 0);
+        MappingLayers.SetDeviceKeyPosition(Id("Pad1"), LedId.Custom2, 0, 500);
 
-        Assert.Equal([Id("Pad1"), Id("Pad")], [LiveId("a"), LiveId("b")]);
+        Assert.Equal(0, Rows("a"));
+        Assert.True(Rows("b") > 0);
+
+        int Rows(string port)
+        {
+            var group = new EffectLedGroup(RGBController.GetLiveSurfaces(), Device(port)!.Leds);
+            try { return DeviceGridHelper.GetGrid(group).maxRow; }
+            finally { group.Detach(); }
+        }
     }
 
     [Fact]
@@ -141,62 +206,6 @@ public class DeviceIdentityTests : IAsyncLifetime
         }
     }
 
-    // RGB.NET brings back the same object for most vendors, still set up for the
-    // id it had before. Two providers can report devices of the same name.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReturningAfterATwinTookItsPlace_GoesByTheNewId(bool newIdIsOff)
-    {
-        var vendor = Vendor("x");
-        var otherVendor = Vendor("y");
-        var entry = new FakeEntry(() => vendor).Entry;
-        var otherEntry = new FakeEntry(() => otherVendor).Entry;
-        var board = TestBoard.OneKey();
-        var first = vendor.SimulateArrive(board, "a");
-        await DeviceProviders.Load(entry);
-        await Wait.UntilAsync(() => RGBController.GetActiveDevices().Keys.Any(d => d.Id == first));
-        var device = RGBController.GetActiveDevices().Keys.Single(d => d.Id == first);
-        var name = DeviceHelper.IdentityName(device.DeviceInfo);
-        var layer = MappingLayers.AddLayer(1, LayerType.BaseLayer, Id(name + "1"), RGBDeviceType.Keyboard, 0, 1, true, [], false, LayerModes.None);
-        try
-        {
-            Assert.Equal(Id(name), RGBController.GetDeviceGuid(device));
-            MappingLayers.SetDeviceBrightness(Id(name), 40);
-            MappingLayers.SetDeviceBrightness(Id(name + "1"), 70);
-            MappingLayers.SetDeviceDisabled(Id(name + "1"), newIdIsOff);
-            MappingLayers.GetLayer(layer).requestUpdate = false;
-
-            vendor.SimulateDepart(first);
-            await Wait.UntilAsync(() => device.ConnectionState == DeviceConnectionState.Disconnected);
-            var twin = otherVendor.SimulateArrive(board, "a");
-            await DeviceProviders.Load(otherEntry);
-            await Wait.UntilAsync(() => RGBController.GetActiveDevices().Keys.Any(d => d.Id == twin));
-            vendor.SimulateArrive(board, "a");
-            await Wait.UntilAsync(() => RGBController.GetDeviceGuid(device) == Id(name + "1")
-                && RGBController.GetActiveDevices()[device] == !newIdIsOff
-                && MappingLayers.GetLayer(layer).requestUpdate == !newIdIsOff);
-
-            Assert.Equal([100, 70], device.ColorCorrections.Cast<BrightnessCorrection>().Select(c => c.BrightnessPercent));
-            Assert.Equal(!newIdIsOff, RGBController.GetLiveSurfaces().Devices.Contains(device));
-        }
-        finally
-        {
-            MappingLayers.RemoveLayer(layer);
-            MappingLayers.SetDeviceBrightness(Id(name), 100);
-            MappingLayers.SetDeviceBrightness(Id(name + "1"), 100);
-            MappingLayers.SetDeviceDisabled(Id(name + "1"), false);
-            await DeviceProviders.Unload(entry);
-            await DeviceProviders.Unload(otherEntry);
-        }
-
-        DebugDeviceProvider Vendor(string name) => new(new DebugDeviceProviderOptions
-        {
-            Name = _ports + name,
-            Watch = { Debounce = TimeSpan.FromMilliseconds(10) },
-        });
-    }
-
     [Fact]
     public async Task TurningTheProviderOff_ForgetsItsDevices()
     {
@@ -209,22 +218,25 @@ public class DeviceIdentityTests : IAsyncLifetime
         Assert.DoesNotContain(device, RGBController.GetActiveDevices().Keys);
     }
 
+    private static int AddLayer(Guid device) =>
+        MappingLayers.AddLayer(1, LayerType.BaseLayer, device, RGBDeviceType.LedMatrix, 0, 1, true, [], false, LayerModes.None);
+
     private static Guid Id(string name) => DeviceHelper.GenerateDeviceGuid(name);
 
     private IRGBDevice? Device(string port) => RGBController.GetLiveDevices().Values
-        .SingleOrDefault(d => d is FakeDevice fake && fake.DevicePath == _ports + port && d.ConnectionState == DeviceConnectionState.Connected);
+        .SingleOrDefault(d => d is FakeDevice fake && fake.DevicePath == port && d.ConnectionState == DeviceConnectionState.Connected);
 
     private Guid LiveId(string port) => RGBController.GetDeviceGuid(Device(port));
 
     private async Task PlugAsync(string name, string port)
     {
-        _provider.Plug(name, _ports + port);
+        _provider.Plug(name, port);
         await Wait.UntilAsync(() => Device(port) is { } device && RGBController.GetActiveDevices().ContainsKey(device));
     }
 
     private async Task UnplugAsync(string port)
     {
-        _provider.Unplug(_ports + port);
+        _provider.Unplug(port);
         await Wait.UntilAsync(() => Device(port) == null);
     }
 }

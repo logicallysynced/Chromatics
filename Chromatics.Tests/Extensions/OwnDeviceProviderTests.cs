@@ -6,6 +6,7 @@ using RGB.NET.Core;
 namespace Chromatics.Tests.Extensions;
 
 /// <summary>What all nine of our own providers share, tried without their hardware.</summary>
+[Collection("MappingLayers")]
 public sealed class OwnDeviceProviderTests : IDisposable
 {
     private readonly RGBSurface _surface = TestBoard.Surface();

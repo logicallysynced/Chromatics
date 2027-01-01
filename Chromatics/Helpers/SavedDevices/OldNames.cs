@@ -34,6 +34,7 @@ namespace Chromatics.Helpers.SavedDevices
 
         public static RGBDeviceType OldType(FoundDevice device) => device.Provider switch
         {
+            _ when device.IsOurs => device.DeviceType,
             "OpenRGB" when device.DeviceType is RGBDeviceType.GameController or RGBDeviceType.Keypad or RGBDeviceType.Monitor or Chassis
                 => RGBDeviceType.Unknown,
             "Asus" when device.DeviceType == Chassis => RGBDeviceType.Unknown,

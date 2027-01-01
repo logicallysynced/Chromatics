@@ -80,7 +80,7 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     /// </summary>
     protected static bool PauseIfDisabled(TDevice device)
     {
-        if (!MappingLayers.IsDeviceDisabled(DeviceHelper.GenerateDeviceGuid(DeviceHelper.IdentityName(device.DeviceInfo)))) return false;
+        if (!MappingLayers.IsDeviceDisabled(RGBController.GetSavedId(device))) return false;
 
         device.Pause();
         return true;

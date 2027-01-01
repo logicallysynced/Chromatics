@@ -60,6 +60,23 @@ public class DeviceUpgradeTests : IDisposable
 
     private string[] Backups() => Directory.GetDirectories(_folder, "backup_*");
 
+    // RGB.NET sorts Nanoleaf panels, ours are in the order they were added.
+    [Fact]
+    public void OurOwnDevices_KeepTheirLightsAndCanStillBeConvertedLater()
+    {
+        AddLayer(N("Wall"), RGBDeviceType.LedMatrix, LedId.Custom1, LedId.Custom2);
+        var wall = new FoundDevice("Nanoleaf", "serial:1", RGBDeviceType.LedMatrix, "Nanoleaf", "Shapes", "Wall") { IsOurs = true };
+
+        Assert.Equal(N("Wall"), Launch().Add(wall, [LedId.Custom1, LedId.Custom2, LedId.Custom3]));
+
+        Assert.Equal([LedId.Custom1, LedId.Custom2], Lights(N("Wall")));
+        Assert.Empty(Backups());
+
+        var bulb = new FoundDevice("LIFX", "1", RGBDeviceType.LedController, "LIFX", "Bulb", "Bulb") { IsOurs = true };
+        Launch().Add(bulb, [LedId.Custom1]);
+        Assert.False(MappingLayers.IsConverted(N("Wall")) || MappingLayers.IsConverted(N("Bulb")));
+    }
+
     [Fact]
     public void LayersAreConvertedOnceAndBackedUpFirst()
     {

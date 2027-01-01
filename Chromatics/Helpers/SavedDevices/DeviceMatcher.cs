@@ -92,6 +92,11 @@ namespace Chromatics.Helpers.SavedDevices
             }
         }
 
+        public Guid? IdOf(string hardwareId)
+        {
+            lock (_lock) return Record(hardwareId)?.guid;
+        }
+
         /// <summary>Whether the window should open by itself. Ask once every provider has loaded, or a slow device looks like a missing one.</summary>
         public bool ShouldAsk
         {

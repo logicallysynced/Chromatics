@@ -34,6 +34,11 @@ namespace Chromatics.Core
             _logDirectory = directory;
         }
 
+        /// <summary>The logs of earlier launches too, oldest first.</summary>
+        public static IReadOnlyList<string> LogFiles() => string.IsNullOrEmpty(_logDirectory)
+            ? []
+            : [Path.Combine(_logDirectory, "verbose.log.old"), Path.Combine(_logDirectory, "verbose.log")];
+
         public static void WriteConsole(LoggerTypes type, string message, bool forwardToSentry = true)
         {
             var color = (Color)EnumExtensions.GetAttribute<DefaultValueAttribute>(type).Value;

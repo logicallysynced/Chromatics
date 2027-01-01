@@ -3,6 +3,7 @@ using Chromatics.Core.Providers;
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Helpers;
+using Chromatics.Helpers.SavedDevices;
 using Chromatics.Layers;
 using Chromatics.Models;
 using RGB.NET.Core;
@@ -42,8 +43,8 @@ namespace Chromatics.Core
         // The global slider applies on top: 50% of 80% is 40%.
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, BrightnessCorrection> _perDeviceBrightness = new();
 
-        // Keeps the GUID of a device that comes back with others of its name around.
-        private static readonly Dictionary<DeviceId, Guid> _knownGuids = [];
+        private static readonly System.Threading.Lock _savedDevicesLock = new();
+        private static DeviceUpgrade _savedDevices;
 
         // Tagged-effect tracking for animations that need targeted teardown
         // (e.g. when the user toggles "Startup Animation" off mid-cycle, we
@@ -264,7 +265,7 @@ namespace Chromatics.Core
             var host = new DeviceHost(surface, PrepareDevice, device => MappingLayers.IsDeviceDisabled(GetDeviceGuid(device)));
             host.Added += OnDeviceAdded;
             host.Lost += _ => DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
-            host.Returned += OnDeviceReturned;
+            host.Returned += _ => DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
             host.Removed += OnDeviceRemoved;
             return host;
         }
@@ -283,28 +284,64 @@ namespace Chromatics.Core
             LogitechLayoutFixup.Apply(device);
         }
 
-        // Saved layers belong to a hash of the name. Devices of the same name are
-        // numbered as they arrive.
         private static Guid Identify(IRGBDevice device)
         {
-            var name = Helpers.DeviceHelper.IdentityName(device.DeviceInfo);
-            lock (_devicesLock)
+            var guid = GetSavedId(device);
+            lock (_devicesLock) _devices[guid] = device;
+            return guid;
+        }
+
+        /// <summary>The id a device's layers and settings are saved under. Works before the device is added.</summary>
+        public static Guid GetSavedId(IRGBDevice device) =>
+            SavedDevices().Add(FoundDevices.Describe(device), [.. device.Leds.Select(led => led.Id)]);
+
+        // Needs the user's layers, which load before the first device.
+        private static DeviceUpgrade SavedDevices()
+        {
+            lock (_savedDevicesLock) return _savedDevices ??= new DeviceUpgrade(Logger.LogFiles());
+        }
+
+        /// <summary>Reads the saved devices again for the next device that is found.</summary>
+        public static void ForgetSavedDevices()
+        {
+            lock (_savedDevicesLock) _savedDevices = null;
+        }
+
+        /// <summary>Whether to ask which device some saved layers belong to. Only once, and only after every provider has loaded.</summary>
+        public static bool ShouldMatchDevices => _loaded && SavedDevices().ShouldAsk;
+
+        public static IReadOnlyList<DeviceQuestion> GetDeviceQuestions() => SavedDevices().Questions();
+
+        public static void MatchDevicesLater() => SavedDevices().AskLater();
+
+        /// <summary>Gives saved layers to the devices the user chose.</summary>
+        /// <param name="answers">Saved id to hardware id, as the window returns them.</param>
+        public static void MatchDevices(IReadOnlyDictionary<Guid, string> answers)
+        {
+            var layersBefore = MappingLayers.GetLayers().Values.Select(layer => (layer.layerID, layer.deviceGuid)).ToList();
+            foreach (var move in SavedDevices().Answer(answers))
             {
-                if (!_knownGuids.TryGetValue(device.Id, out var guid) || !IsFree(guid))
+                // Its own layers are gone now, and nothing else lets go of their lights.
+                foreach (var (layerId, _) in layersBefore.Where(layer => layer.deviceGuid == move.From)) RemoveLayerGroup(layerId);
+
+                IRGBDevice device;
+                lock (_devicesLock)
                 {
-                    guid = Helpers.DeviceHelper.GenerateDeviceGuid(name);
-                    for (int number = 1; !IsFree(guid); number++) guid = Helpers.DeviceHelper.GenerateDeviceGuid(name + number);
+                    if (!_devices.Remove(move.From, out device)) continue;
+                    _devices[move.To] = device;
                 }
 
-                _knownGuids[device.Id] = guid;
-                _devices[guid] = device;
-                return guid;
-            }
+                foreach (var tag in new[] { "startup", "title" }) SyncTaggedEffectForDevice(tag, move.From, device, effectsEnabled: false, buildIfEnabled: null);
+                AttachBrightness(device, move.To);
 
-            // An unplugged device makes room, because some ids contain the USB
-            // port and the same device then comes back as another one.
-            bool IsFree(Guid guid) => !_devices.TryGetValue(guid, out var holder)
-                || holder.Id == device.Id || holder.ConnectionState == DeviceConnectionState.Disconnected;
+                if (MappingLayers.IsDeviceDisabled(move.To)) RemoveDevice(device);
+                else
+                {
+                    AddDevice(device);
+                    JoinRunningEffects(device, move.To);
+                }
+            }
+            DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
         }
 
         private static void OnDeviceAdded(IRGBDevice device)
@@ -313,39 +350,9 @@ namespace Chromatics.Core
             var disabled = MappingLayers.IsDeviceDisabled(guid);
             SetActive(device, !disabled);
 
-            // The provider decides by the name alone, which is wrong for the second device of a name.
-            if (device is IOwnDevice own && own.IsPaused != disabled)
-            {
-                if (disabled) own.Pause();
-                else
-                {
-                    own.Resume();
-                    RunOnWorker(own.WakeAsync);
-                }
-            }
-            else if (disabled) (device as ISwitchableDevice)?.Pause();
-
             WarnLimitedDevice(device);
             surface.AlignDevices();
             if (!disabled) JoinRunningEffects(device, guid);
-            DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
-        }
-
-        private static void OnDeviceReturned(IRGBDevice device)
-        {
-            // Another device of the same name can have taken its place meanwhile.
-            // This one then goes by the settings and layers of its new id.
-            if (GetDeviceGuid(device) == Guid.Empty)
-            {
-                var guid = Identify(device);
-                AttachBrightness(device, guid);
-
-                var disabled = MappingLayers.IsDeviceDisabled(guid);
-                Devices.SetDisabled(device, disabled);
-                SetActive(device, !disabled);
-                if (!disabled) JoinRunningEffects(device, guid);
-            }
-
             DeviceConnectionChanged?.Invoke(null, EventArgs.Empty);
         }
 

@@ -2,8 +2,9 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.20
+## 4.5.21
 
+- Your layers and settings move to this version by themselves. Chromatics saves a backup in its settings folder before it changes them.
 - Devices can be unplugged and plugged back in while Chromatics runs. They keep their layers and light up again.
 - Chromatics connects by itself when you start G HUB, iCUE, the OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB stay turned on when their app isn't running.

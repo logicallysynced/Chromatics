@@ -48,6 +48,12 @@ namespace Chromatics.Helpers.SavedDevices
             }
         }
 
+        /// <summary>The layer id of a device that was added, by its hardware id.</summary>
+        public Guid? IdOf(string hardwareId)
+        {
+            lock (_lock) return _found.ContainsKey(hardwareId) ? _matcher.IdOf(hardwareId) : null;
+        }
+
         public bool ShouldAsk => _matcher.ShouldAsk && Questions().Count > 0;
 
         public IReadOnlyList<DeviceQuestion> Questions()
@@ -95,6 +101,10 @@ namespace Chromatics.Helpers.SavedDevices
         /// <returns>Whether there is something to save.</returns>
         private bool Convert(Guid guid, FoundDevice device, IReadOnlyList<LedId> lights)
         {
+            // Not marked as converted either, so RGB.NET's own provider can still
+            // take the device over and convert it then.
+            if (device.IsOurs) return false;
+
             if (OldLights.Describe(device, lights) is not { } change)
             {
                 Logger.WriteConsole(LoggerTypes.Error,
