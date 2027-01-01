@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.11
+## 4.5.12
 
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
@@ -11,6 +11,7 @@ All notable changes to Chromatics are documented here.
 - Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - Fixed the Audio Visualizer layer staying dark.
 - Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony.
+- Added support for FFXIV patch 7.58.
 - Updated backend dependencies.
 
 ## 4.4.5
