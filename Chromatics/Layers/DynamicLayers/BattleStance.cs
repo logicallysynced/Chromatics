@@ -45,7 +45,7 @@ namespace Chromatics.Layers
             var ledArray = GetLedArray(layer);
 
             // Add new ListLedGroup to _layergroups with updated LEDs and create a new instance of it
-            ListLedGroup updatedLayerGroup;
+            EffectLedGroup updatedLayerGroup;
 
             if (_layergroups.ContainsKey(layer.layerID))
             {
@@ -60,12 +60,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                updatedLayerGroup = new ListLedGroup(surface, ledArray)
+                updatedLayerGroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { updatedLayerGroup };
+                var lg = new EffectLedGroup[] { updatedLayerGroup };
                 _layergroups[layer.layerID] = lg;
                 updatedLayerGroup.Detach();
             }

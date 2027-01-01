@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Helpers;
@@ -28,7 +29,7 @@ namespace Chromatics.Layers
     public sealed class RaidEffectProcessor : LayerProcessor
     {
         private static RaidEffectProcessor _instance;
-        private readonly Dictionary<int, ListLedGroup> _overlays = new();
+        private readonly Dictionary<int, EffectLedGroup> _overlays = new();
         private readonly Dictionary<int, HashSet<LinearGradient>> _gradientEffects = new();
         // Layer IDs whose user-side base groups must stay detached while the
         // raid overlay is active. Detached on every surface.Updating tick (not
@@ -424,7 +425,7 @@ namespace Chromatics.Layers
             {
                 overlay.RemoveAllDecorators();
                 overlay.ZIndex = layer.zindex;
-                overlay.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                overlay.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                 overlay.Attach(surface);
                 SuppressBaseLayerGroups(layer.layerID);
                 return;
@@ -535,7 +536,7 @@ namespace Chromatics.Layers
             }
         }
 
-        private ListLedGroup GetOrCreateOverlay(int layerID, Led[] ledArray)
+        private EffectLedGroup GetOrCreateOverlay(int layerID, Led[] ledArray)
         {
             if (_overlays.TryGetValue(layerID, out var existing))
             {
@@ -548,7 +549,7 @@ namespace Chromatics.Layers
                 return existing;
             }
 
-            var group = new ListLedGroup(surface, ledArray) { ZIndex = RaidOverlayZIndex };
+            var group = new EffectLedGroup(surface, ledArray) { ZIndex = RaidOverlayZIndex };
             group.Detach();
             _overlays[layerID] = group;
             _gradientEffects[layerID] = new HashSet<LinearGradient>();
@@ -575,7 +576,7 @@ namespace Chromatics.Layers
             overlay.Detach();
         }
 
-        private static void SetEffect(ILedGroupDecorator effect, ListLedGroup layer)
+        private static void SetEffect(ILedGroupDecorator effect, EffectLedGroup layer)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -585,7 +586,7 @@ namespace Chromatics.Layers
             RGBController.AddRunningEffect(layer);
         }
 
-        private void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, ListLedGroup layer, Size boundry, int layerID)
+        private void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, int layerID)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -599,7 +600,7 @@ namespace Chromatics.Layers
             _gradientEffects[layerID].Add(gradient);
         }
 
-        private void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, ListLedGroup layer, Size boundry, int layerID)
+        private void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, int layerID)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -617,7 +618,7 @@ namespace Chromatics.Layers
         // was applied (and the overlay should be attached), false otherwise.
         // Cases moved verbatim from ReactiveWeatherProcessor.SetReactiveWeather
         // so existing in-game behaviour is preserved.
-        private bool ApplyRaidEffect(ListLedGroup layer, string zone, PaletteColorModel _colorPalette, uint currentBgmId, bool watchingCutscene, ushort eventScenePlayingBgmId, IMappingLayer masterlayer)
+        private bool ApplyRaidEffect(EffectLedGroup layer, string zone, PaletteColorModel _colorPalette, uint currentBgmId, bool watchingCutscene, ushort eventScenePlayingBgmId, IMappingLayer masterlayer)
         {
             // Each base layer has its own per-device overlay (`layer`), so
             // every case-body's "should I build?" check is per-overlay
@@ -639,7 +640,7 @@ namespace Chromatics.Layers
                         if (!BgmTriggerGate.IsReadyWithCutsceneBypass(zone, currentBgmId, watchingCutscene, eventScenePlayingBgmId, CutsceneViewerTestMode))
                         {
                             layer.RemoveAllDecorators();
-                            layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                            layer.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                             layer.ZIndex = masterlayer.zindex;
                             return true;
                         }
@@ -648,8 +649,8 @@ namespace Chromatics.Layers
                         {
                             case 587: //20149 //587
                             {
-                                var baseCol = new Color(0, 0, 0);
-                                var animationCol = new Color[] { new Color(255, 255, 255) };
+                                var baseCol = Rgb.Of(0, 0, 0);
+                                var animationCol = new Color[] { Rgb.Of(255, 255, 255) };
                                 var starfield = new BPMStarfieldDecorator(layer, 6, 360, 2000, animationCol, surface, 1, false, baseCol);
 
                                 layer.Brush = new SolidColorBrush(baseCol);
@@ -856,7 +857,7 @@ namespace Chromatics.Layers
                         if (!BgmTriggerGate.IsReady(zone, currentBgmId))
                         {
                             layer.RemoveAllDecorators();
-                            layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                            layer.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                             layer.ZIndex = masterlayer.zindex;
                             return true;
                         }
@@ -1046,7 +1047,7 @@ namespace Chromatics.Layers
                                 if (!BgmTriggerGate.IsReadyWithCutsceneBypass(zone, currentBgmId, watchingCutscene, eventScenePlayingBgmId, CutsceneViewerTestMode))
                                 {
                                     layer.RemoveAllDecorators();
-                                    layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                                    layer.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                                     layer.ZIndex = masterlayer.zindex;
                                     return true;
                                 }
@@ -1073,8 +1074,8 @@ namespace Chromatics.Layers
                                         // Per-tick branch will fire the
                                         // flash on schedule against the
                                         // preserved phase1Start.
-                                        var rBaseCol = new Color(0, 0, 0);
-                                        var rAnimCol = new Color[] { new Color(255, 255, 255) };
+                                        var rBaseCol = Rgb.Of(0, 0, 0);
+                                        var rAnimCol = new Color[] { Rgb.Of(255, 255, 255) };
                                         var rStarfield = new BPMStarfieldDecorator(layer, 6, 360, 2000, rAnimCol, surface, 1, false, rBaseCol);
                                         layer.Brush = new SolidColorBrush(rBaseCol);
                                         SetEffect(rStarfield, layer);
@@ -1091,7 +1092,7 @@ namespace Chromatics.Layers
                                         // the per-tick flash-hold branch
                                         // takes over from there.
                                         layer.RemoveAllDecorators();
-                                        layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)255, (byte)0, (byte)0));
+                                        layer.Brush = new SolidColorBrush(Rgb.Of(255, 0, 0));
                                         layer.ZIndex = FlashPriorityZIndex;
                                         layer.Attach(surface);
                                         ArcadiaState.flashEndByLayer[lid] = ArcadiaState.phase1Start.AddSeconds(flashAt + ArcadiaState.FlashDurationSec);
@@ -1103,8 +1104,8 @@ namespace Chromatics.Layers
                                         // Effect 2 directly. Skip the
                                         // flash visual — replaying it
                                         // would be jarring on resume.
-                                        var rBaseCol = new Color(1, 40, 5);
-                                        var rColors = new Color[] { new Color(255, 220, 180), new Color(0, 255, 43) };
+                                        var rBaseCol = Rgb.Of(1, 40, 5);
+                                        var rColors = new Color[] { Rgb.Of(255, 220, 180), Rgb.Of(0, 255, 43) };
                                         var rStrike = new BPMThunderstrikeEffect(layer, 360, 4, 0.6, rColors, surface, rBaseCol);
                                         layer.Brush = new SolidColorBrush(rBaseCol);
                                         SetEffect(rStrike, layer);
@@ -1143,8 +1144,8 @@ namespace Chromatics.Layers
 
                                 // Phase 1 Effect 1 - Intro
 
-                                var baseCol = new Color(0, 0, 0);
-                                var animationCol = new Color[] { new Color(255, 255, 255) };
+                                var baseCol = Rgb.Of(0, 0, 0);
+                                var animationCol = new Color[] { Rgb.Of(255, 255, 255) };
                                 var starfield = new BPMStarfieldDecorator(layer, 6, 360, 2000, animationCol, surface, 1, false, baseCol);
 
                                 layer.Brush = new SolidColorBrush(baseCol);
@@ -1160,8 +1161,8 @@ namespace Chromatics.Layers
                                 ArcadiaState.Reset();
 
                                 // Phase 2 effect.
-                                var baseCol = new Color(0, 0, 0);
-                                var colors = new Color[] { new Color(255, 0, 4), new Color(93, 0, 255), new Color(255, 117, 0), new Color(249, 255, 0) };
+                                var baseCol = Rgb.Of(0, 0, 0);
+                                var colors = new Color[] { Rgb.Of(255, 0, 4), Rgb.Of(93, 0, 255), Rgb.Of(255, 117, 0), Rgb.Of(249, 255, 0) };
                                 var pulse = new BPMCircularPulseEffect(layer, 165, 4, 12, 1, colors, surface, baseCol);
 
                                 layer.Brush = new SolidColorBrush(baseCol);
@@ -1193,7 +1194,7 @@ namespace Chromatics.Layers
                                 // renders, so this black hold ends naturally
                                 // when the fight finishes.
                                 layer.RemoveAllDecorators();
-                                layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                                layer.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                                 layer.ZIndex = masterlayer.zindex;
                                 return true;
                             }
@@ -1224,7 +1225,7 @@ namespace Chromatics.Layers
                             // layer. Manual Attach because the standard
                             // post-Apply path would otherwise reset ZIndex.
                             layer.RemoveAllDecorators();
-                            layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)255, (byte)0, (byte)0));
+                            layer.Brush = new SolidColorBrush(Rgb.Of(255, 0, 0));
                             layer.ZIndex = FlashPriorityZIndex;
                             layer.Attach(surface);
 
@@ -1249,7 +1250,7 @@ namespace Chromatics.Layers
                                 if (layer.Surface == null)
                                 {
                                     layer.RemoveAllDecorators();
-                                    layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)255, (byte)0, (byte)0));
+                                    layer.Brush = new SolidColorBrush(Rgb.Of(255, 0, 0));
                                     layer.ZIndex = FlashPriorityZIndex;
                                     layer.Attach(surface);
                                 }
@@ -1261,8 +1262,8 @@ namespace Chromatics.Layers
                             layer.ZIndex = RaidOverlayZIndex;
 
                             // Phase 1 Effect 2
-                            var baseCol = new Color(1, 40, 5);
-                            var colors = new Color[] { new Color(255, 220, 180), new Color(0, 255, 43) };
+                            var baseCol = Rgb.Of(1, 40, 5);
+                            var colors = new Color[] { Rgb.Of(255, 220, 180), Rgb.Of(0, 255, 43) };
                             var strike = new BPMThunderstrikeEffect(layer, 360, 4, 0.6, colors, surface, baseCol);
 
                             layer.Brush = new SolidColorBrush(baseCol);
@@ -1287,7 +1288,7 @@ namespace Chromatics.Layers
                         if (!BgmTriggerGate.IsReady(zone, currentBgmId))
                         {
                             layer.RemoveAllDecorators();
-                            layer.Brush = new SolidColorBrush(new Color((byte)255, (byte)0, (byte)0, (byte)0));
+                            layer.Brush = new SolidColorBrush(Rgb.Of(0, 0, 0));
                             layer.ZIndex = masterlayer.zindex;
                             return true;
                         }

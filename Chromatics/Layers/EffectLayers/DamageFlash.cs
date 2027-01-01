@@ -71,7 +71,7 @@ namespace Chromatics.Layers
             // the pin has no visible effect outside a flash event. Rebuilt
             // whenever the generic cleanup in GameController evicted it from
             // the live registry so LED reassignments are picked up.
-            ListLedGroup layergroup = model.layergroup;
+            EffectLedGroup layergroup = model.layergroup;
             bool registered = layergroup != null
                 && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
                 && Array.IndexOf(registeredGroups, layergroup) >= 0;
@@ -79,7 +79,7 @@ namespace Chromatics.Layers
             {
                 layergroup?.RemoveAllDecorators();
                 layergroup?.Detach();
-                layergroup = new ListLedGroup(surface, GetLedArray(layer))
+                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.DamageFlash,
                 };
@@ -209,7 +209,7 @@ namespace Chromatics.Layers
             public Actor.Job currentJob { get; set; }
             public bool wasDisabled { get; set; }
             public SolidColorBrush activeBrush { get; set; }
-            public ListLedGroup layergroup { get; set; }
+            public EffectLedGroup layergroup { get; set; }
             public bool init { get; set; }
         }
     }

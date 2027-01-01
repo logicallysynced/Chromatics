@@ -122,7 +122,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
             var effectApplied = false;
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             var ledArray = GetLedArray(layer);
 
             if (_layergroups.ContainsKey(layer.layerID))
@@ -131,12 +131,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { layergroup };
+                var lg = new EffectLedGroup[] { layergroup };
                 _layergroups[layer.layerID] = lg;
 
                 layergroup.Brush = weather_brush;
@@ -239,7 +239,7 @@ namespace Chromatics.Layers
         }
 
 
-        private static void SetEffect(ILedGroupDecorator effect, ListLedGroup layer)
+        private static void SetEffect(ILedGroupDecorator effect, EffectLedGroup layer)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -249,7 +249,7 @@ namespace Chromatics.Layers
             RGBController.AddRunningEffect(layer);
         }
 
-        private static void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, ListLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
+        private static void SetLinearGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -262,7 +262,7 @@ namespace Chromatics.Layers
             RGBController.AddRunningEffect(layer);
             _gradientEffects.Add(gradient);
         }
-        private static void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, ListLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
+        private static void SetRadialGradientEffect(LinearGradient gradient, IGradientDecorator effect, EffectLedGroup layer, Size boundry, HashSet<LinearGradient> _gradientEffects)
         {
             RGBController.RemoveRunningEffect(layer);
 
@@ -276,7 +276,7 @@ namespace Chromatics.Layers
             _gradientEffects.Add(gradient);
         }
 
-        private static void StopEffects(ListLedGroup layer, HashSet<LinearGradient> _gradientEffects)
+        private static void StopEffects(EffectLedGroup layer, HashSet<LinearGradient> _gradientEffects)
         {
 
             RGBController.RemoveRunningEffect(layer);
@@ -289,7 +289,7 @@ namespace Chromatics.Layers
             layer.RemoveAllDecorators();
         }
 
-        private static bool SetReactiveWeather(IMappingLayer masterlayer, ListLedGroup layer, string zone, string weather, SolidColorBrush weather_brush, PaletteColorModel _colorPalette, RGBSurface surface, Led[] ledArray, HashSet<LinearGradient> _gradientEffects, bool inInstance, Guid deviceGuid)
+        private static bool SetReactiveWeather(IMappingLayer masterlayer, EffectLedGroup layer, string zone, string weather, SolidColorBrush weather_brush, PaletteColorModel _colorPalette, RGBSurface surface, Led[] ledArray, HashSet<LinearGradient> _gradientEffects, bool inInstance, Guid deviceGuid)
         {
             var effectSettings = RGBController.GetEffectsSettings();
             var reactiveWeatherEffects = effectSettings.effect_reactiveweather

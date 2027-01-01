@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Helpers;
@@ -77,7 +78,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
 
             // Own group pinned just under the cutscene tier.
-            ListLedGroup layergroup = model.layergroup;
+            EffectLedGroup layergroup = model.layergroup;
             bool registered = layergroup != null
                 && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
                 && Array.IndexOf(registeredGroups, layergroup) >= 0;
@@ -90,7 +91,7 @@ namespace Chromatics.Layers
                     model.activeRipple = null;
                 }
                 layergroup?.Detach();
-                layergroup = new ListLedGroup(surface, GetLedArray(layer))
+                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.StatusInflicted,
                     Brush = new SolidColorBrush(Color.Transparent),
@@ -158,7 +159,7 @@ namespace Chromatics.Layers
                     {
                         var ringColor = triggeredField != null
                             ? ColorHelper.ColorToRGBColor(((ColorMapping)triggeredField.GetValue(_colorPalette)).Color)
-                            : new Color(220, 20, 60);
+                            : Rgb.Of(220, 20, 60);
 
                         model.activeBrush?.RemoveAllDecorators();
 
@@ -221,7 +222,7 @@ namespace Chromatics.Layers
             public long lastTriggerMs { get; set; }
             public SolidColorBrush activeBrush { get; set; }
             public RippleBrushDecorator activeRipple { get; set; }
-            public ListLedGroup layergroup { get; set; }
+            public EffectLedGroup layergroup { get; set; }
             public bool init { get; set; }
         }
     }

@@ -94,7 +94,7 @@ namespace Chromatics.Layers
                 {
                     if (model._targetReset || !model.init)
                     {
-                        var ledGroup = new ListLedGroup(surface, ledArray)
+                        var ledGroup = new EffectLedGroup(surface, ledArray)
                         {
                             ZIndex = layer.zindex,
                             Brush = model.empty_brush
@@ -128,11 +128,11 @@ namespace Chromatics.Layers
 
                         if (currentVal_Interpolate != model._interpolateValue || model._targetReset || layer.requestUpdate)
                         {
-                            var ledGroups = new List<ListLedGroup>();
+                            var ledGroups = new List<EffectLedGroup>();
 
                             for (int i = 0; i < countKeys; i++)
                             {
-                                var ledGroup = new ListLedGroup(surface, ledArray[i])
+                                var ledGroup = new EffectLedGroup(surface, ledArray[i])
                                 {
                                     ZIndex = layer.zindex,
                                 };
@@ -156,7 +156,7 @@ namespace Chromatics.Layers
 
                         if (currentVal_Fader != model._faderValue || model._targetReset || layer.requestUpdate)
                         {
-                            var ledGroup = new ListLedGroup(surface, ledArray)
+                            var ledGroup = new EffectLedGroup(surface, ledArray)
                             {
                                 ZIndex = layer.zindex,
                                 Brush = new SolidColorBrush(currentVal_Fader)
@@ -214,7 +214,7 @@ namespace Chromatics.Layers
             _instance = null;
         }
 
-        private void DetachAndClearGroups(List<ListLedGroup> groups)
+        private void DetachAndClearGroups(List<EffectLedGroup> groups)
         {
             foreach (var group in groups)
             {
@@ -225,7 +225,7 @@ namespace Chromatics.Layers
 
         private class FocusTargetHPDynamicModel
         {
-            public List<ListLedGroup> _localgroups { get; set; } = new List<ListLedGroup>();
+            public List<EffectLedGroup> _localgroups { get; set; } = new List<EffectLedGroup>();
             public SolidColorBrush empty_brush { get; set; }
             public SolidColorBrush full_brush { get; set; }
             public LayerModes _currentMode { get; set; }

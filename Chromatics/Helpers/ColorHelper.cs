@@ -33,7 +33,7 @@ namespace Chromatics.Helpers
             // still arrive here with A=0 and get promoted to 255, which is the
             // right behaviour for every current call site.
             byte alpha = col.A == 0 ? (byte)255 : col.A;
-            return new RGB.NET.Core.Color(alpha, col.R, col.G, col.B);
+            return Chromatics.Extensions.RGB.NET.Rgb.FromArgb(alpha, col.R, col.G, col.B);
         }
 
         public static System.Drawing.Color GetInterpolatedColor<T>(T current, T min, T max, System.Drawing.Color color1, System.Drawing.Color color2)

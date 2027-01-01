@@ -1,4 +1,5 @@
-﻿using Chromatics.Core.Providers;
+﻿using Chromatics.Extensions.RGB.NET;
+using Chromatics.Core.Providers;
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Helpers;
 using Chromatics.Layers;
@@ -48,20 +49,20 @@ namespace Chromatics.Core
         // need to stop ONLY the rainbow groups, not every running effect).
         // Keys are short, hardcoded category names ("startup", "title");
         // values are the ListLedGroups that belong to that animation.
-        private static readonly Dictionary<string, List<ListLedGroup>> _taggedEffects = new();
+        private static readonly Dictionary<string, List<EffectLedGroup>> _taggedEffects = new();
         // Parallel index keyed by source device — lets the EffectLayer per-device
         // toggle attach/detach a single device's tagged group without disturbing
         // the rest of the rig. Populated by the deviceGuid-aware overload of
         // RegisterTaggedEffect; kept in sync by StopTaggedEffects /
         // DetachTaggedEffectForDevice.
-        private static readonly Dictionary<string, Dictionary<Guid, ListLedGroup>> _taggedEffectsByDevice = new();
+        private static readonly Dictionary<string, Dictionary<Guid, EffectLedGroup>> _taggedEffectsByDevice = new();
         private static readonly System.Threading.Lock _taggedEffectsLock = new();
 
         // ConcurrentDictionary because the game-loop thread mutates this while
         // RaidEffectProcessor / GoldSaucerVegas read it from the RGB.NET timer
         // thread via surface.Updating.
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, ListLedGroup[]> _layergroups
-            = new System.Collections.Concurrent.ConcurrentDictionary<int, ListLedGroup[]>();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]> _layergroups
+            = new System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]>();
 
         private static List<Led> _layergroupledcollection = new List<Led>();
 
@@ -70,7 +71,7 @@ namespace Chromatics.Core
         private static EffectTypesModel _effects = new EffectTypesModel();
 
         private static readonly System.Threading.Lock _runningEffectsLock = new();
-        private static List<ListLedGroup> _runningEffects = new List<ListLedGroup>();
+        private static List<EffectLedGroup> _runningEffects = new List<EffectLedGroup>();
 
         private static bool _baseLayerEffectRunning;
 
@@ -1205,7 +1206,7 @@ namespace Chromatics.Core
         {
             if (!HasActiveTaggedEffect(tag)) return;
 
-            ListLedGroup existing = null;
+            EffectLedGroup existing = null;
             lock (_taggedEffectsLock)
             {
                 if (_taggedEffectsByDevice.TryGetValue(tag, out var byDevice))
@@ -1250,7 +1251,7 @@ namespace Chromatics.Core
                 Speed = 100,
             };
             var gradient = new RainbowGradient();
-            var ledgroup = new ListLedGroup(surface);
+            var ledgroup = new EffectLedGroup(surface);
             ledgroup.ZIndex = EffectZIndex.StartupAnimation;
             foreach (var led in device) ledgroup.AddLed(led);
             gradient.AddDecorator(move);
@@ -1304,7 +1305,7 @@ namespace Chromatics.Core
                     continue;
 
                 var gradient = new RainbowGradient();
-                var ledgroup = new ListLedGroup(surface);
+                var ledgroup = new EffectLedGroup(surface);
 
                 ledgroup.ZIndex = EffectZIndex.StartupAnimation;
                 foreach (var led in device)
@@ -1337,10 +1338,10 @@ namespace Chromatics.Core
                 ApplyUpdateRate();
             }
 
-            List<ListLedGroup> snapshot;
+            List<EffectLedGroup> snapshot;
             lock (_runningEffectsLock)
             {
-                snapshot = new List<ListLedGroup>(_runningEffects);
+                snapshot = new List<EffectLedGroup>(_runningEffects);
                 _runningEffects.Clear();
             }
 
@@ -1371,26 +1372,26 @@ namespace Chromatics.Core
         // groups without touching unrelated running effects (raid overlays,
         // weather, etc.). The group is also added to the global
         // _runningEffects list so existing teardown paths still see it.
-        public static void RegisterTaggedEffect(string tag, ListLedGroup group)
+        public static void RegisterTaggedEffect(string tag, EffectLedGroup group)
             => RegisterTaggedEffect(tag, Guid.Empty, group);
 
         // Variant that records the source device GUID alongside the group so
         // the per-device EffectLayer toggle can attach/detach a single
         // device's contribution to a tagged animation (startup rainbow, title
         // starfield) without restarting the whole animation across the rig.
-        public static void RegisterTaggedEffect(string tag, Guid deviceGuid, ListLedGroup group)
+        public static void RegisterTaggedEffect(string tag, Guid deviceGuid, EffectLedGroup group)
         {
             if (group == null || string.IsNullOrEmpty(tag)) return;
             lock (_taggedEffectsLock)
             {
                 if (!_taggedEffects.TryGetValue(tag, out var groups))
-                    _taggedEffects[tag] = groups = new List<ListLedGroup>();
+                    _taggedEffects[tag] = groups = new List<EffectLedGroup>();
                 groups.Add(group);
 
                 if (deviceGuid != Guid.Empty)
                 {
                     if (!_taggedEffectsByDevice.TryGetValue(tag, out var byDevice))
-                        _taggedEffectsByDevice[tag] = byDevice = new Dictionary<Guid, ListLedGroup>();
+                        _taggedEffectsByDevice[tag] = byDevice = new Dictionary<Guid, EffectLedGroup>();
                     byDevice[deviceGuid] = group;
                 }
             }
@@ -1422,11 +1423,11 @@ namespace Chromatics.Core
 
         public static void StopTaggedEffects(string tag)
         {
-            List<ListLedGroup> snapshot;
+            List<EffectLedGroup> snapshot;
             lock (_taggedEffectsLock)
             {
                 if (!_taggedEffects.TryGetValue(tag, out var groups) || groups.Count == 0) return;
-                snapshot = new List<ListLedGroup>(groups);
+                snapshot = new List<EffectLedGroup>(groups);
                 groups.Clear();
                 if (_taggedEffectsByDevice.TryGetValue(tag, out var byDevice))
                     byDevice.Clear();
@@ -1442,14 +1443,14 @@ namespace Chromatics.Core
             // Writing led.Color directly works regardless of attachment
             // state because device.GetUpdateData reads each LED's current
             // Color at render time.
-            var black = new Color((byte)0, (byte)0, (byte)0);
+            var black = Rgb.Of(0, 0, 0);
             foreach (var g in snapshot)
             {
                 foreach (var d in g.Decorators) d.IsEnabled = false;
                 g.RemoveAllDecorators();
                 foreach (var led in g)
                 {
-                    led.Color = black;
+                    led.Paint(black);
                 }
             }
 
@@ -1482,7 +1483,7 @@ namespace Chromatics.Core
         // here - handing out the live list let those processors race the
         // locked Clear() in StopEffects / LoadDeviceProvider on the UI and
         // thread-pool sides, which can corrupt List<T> internals.
-        public static void AddRunningEffect(ListLedGroup group)
+        public static void AddRunningEffect(EffectLedGroup group)
         {
             if (group == null) return;
             lock (_runningEffectsLock)
@@ -1492,7 +1493,7 @@ namespace Chromatics.Core
             }
         }
 
-        public static void RemoveRunningEffect(ListLedGroup group)
+        public static void RemoveRunningEffect(EffectLedGroup group)
         {
             if (group == null) return;
             lock (_runningEffectsLock)
@@ -1526,7 +1527,7 @@ namespace Chromatics.Core
             return _layergroupledcollection;
         }
 
-        public static System.Collections.Concurrent.ConcurrentDictionary<int, ListLedGroup[]> GetLiveLayerGroups()
+        public static System.Collections.Concurrent.ConcurrentDictionary<int, EffectLedGroup[]> GetLiveLayerGroups()
         {
             return _layergroups;
         }
@@ -1536,7 +1537,7 @@ namespace Chromatics.Core
         // The effect-layer processors each own one group per layerID, and
         // the requestUpdate / type-switch cleanup in GameController detaches
         // all of them through this one registry entry.
-        public static void RegisterLiveLayerGroup(int layerID, ListLedGroup group)
+        public static void RegisterLiveLayerGroup(int layerID, EffectLedGroup group)
         {
             if (group == null) return;
             _layergroups.AddOrUpdate(layerID,
@@ -1544,7 +1545,7 @@ namespace Chromatics.Core
                 (_, existing) =>
                 {
                     if (Array.IndexOf(existing, group) >= 0) return existing;
-                    var next = new ListLedGroup[existing.Length + 1];
+                    var next = new EffectLedGroup[existing.Length + 1];
                     existing.CopyTo(next, 0);
                     next[existing.Length] = group;
                     return next;

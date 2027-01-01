@@ -49,7 +49,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray     = GetLedArray(layer);
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             if (_layergroups.ContainsKey(layer.layerID))
             {
                 layergroup = _layergroups[layer.layerID].FirstOrDefault();
@@ -57,7 +57,7 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(activeSurface, ledArray) { ZIndex = layer.zindex };
+                layergroup = new EffectLedGroup(activeSurface, ledArray) { ZIndex = layer.zindex };
                 _layergroups[layer.layerID] = new[] { layergroup };
                 layergroup.Detach();
             }

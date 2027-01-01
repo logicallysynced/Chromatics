@@ -124,11 +124,11 @@ namespace Chromatics.Layers
                     // Process Lighting
                     if (currentVal_Interpolate != model._interpolateValue || layer.requestUpdate)
                     {
-                        var ledGroups = new List<ListLedGroup>();
+                        var ledGroups = new List<EffectLedGroup>();
 
                         for (int i = 0; i < countKeys; i++)
                         {
-                            var ledGroup = new ListLedGroup(surface, ledArray[i])
+                            var ledGroup = new EffectLedGroup(surface, ledArray[i])
                             {
                                 ZIndex = layer.zindex,
                             };
@@ -157,7 +157,7 @@ namespace Chromatics.Layers
                     var currentVal_Fader = ColorHelper.GetInterpolatedColor(currentVal, minVal, maxVal, model.empty_brush.Color, model.full_brush.Color);
                     if (currentVal_Fader != model._faderValue || layer.requestUpdate)
                     {
-                        var ledGroup = new ListLedGroup(surface, ledArray)
+                        var ledGroup = new EffectLedGroup(surface, ledArray)
                         {
                             ZIndex = layer.zindex,
                             Brush = new SolidColorBrush(currentVal_Fader)
@@ -226,7 +226,7 @@ namespace Chromatics.Layers
 
         private class CastbarDynamicModel
         {
-            public List<ListLedGroup> _localgroups { get; set; } = new List<ListLedGroup>();
+            public List<EffectLedGroup> _localgroups { get; set; } = new List<EffectLedGroup>();
             public SolidColorBrush empty_brush { get; set; }
             public SolidColorBrush full_brush { get; set; }
             public LayerModes _currentMode { get; set; }

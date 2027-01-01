@@ -21,7 +21,7 @@ namespace Chromatics.Layers
     public class KeybindsProcessor : LayerProcessor
     {
         private static KeybindsProcessor _instance;
-        private Dictionary<Led, ListLedGroup> _localgroups = new Dictionary<Led, ListLedGroup>();
+        private Dictionary<Led, EffectLedGroup> _localgroups = new Dictionary<Led, EffectLedGroup>();
         private readonly Dictionary<string, Color> _specialActionColors = new Dictionary<string, Color>(19);
         private SolidColorBrush keybind_cd_brush;
         private SolidColorBrush keybind_na_brush;
@@ -186,7 +186,7 @@ namespace Chromatics.Layers
             {
                 if (!_localgroups.ContainsKey(led))
                 {
-                    var ledGroup = new ListLedGroup(surface, led)
+                    var ledGroup = new EffectLedGroup(surface, led)
                     {
                         ZIndex = zindex,
                         Brush = empty_brush
@@ -197,7 +197,7 @@ namespace Chromatics.Layers
             }
         }
 
-        private void ProcessActionItem(Sharlayan.Core.ActionItem action, KeyValuePair<Led, ListLedGroup> ledGroup, Dictionary<string, Color> specialActionColors)
+        private void ProcessActionItem(Sharlayan.Core.ActionItem action, KeyValuePair<Led, EffectLedGroup> ledGroup, Dictionary<string, Color> specialActionColors)
         {
             if (action.ActionKey != LedKeyHelper.LedIdToHotbarKeyConverter(ledGroup.Key.Id)) return;
             if (!action.IsKeyBindAssigned || string.IsNullOrEmpty(action.Name) || string.IsNullOrEmpty(action.KeyBinds) || string.IsNullOrEmpty(action.ActionKey)) return;
@@ -290,7 +290,7 @@ namespace Chromatics.Layers
             return Modifiers.None;
         }
 
-        private void UpdateLedGroupBrush(Sharlayan.Core.ActionItem action, ListLedGroup ledGroup, Dictionary<string, Color> specialActionColors)
+        private void UpdateLedGroupBrush(Sharlayan.Core.ActionItem action, EffectLedGroup ledGroup, Dictionary<string, Color> specialActionColors)
         {
             if (action.Category == 49 || action.Category == 51 || action.Category == 56)
             {

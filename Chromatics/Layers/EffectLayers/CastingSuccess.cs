@@ -57,7 +57,7 @@ namespace Chromatics.Layers
 
             // Own group pinned just under the Duty Finder Bell so a
             // simultaneous bell flash composites above the cast ripple.
-            ListLedGroup layergroup = model.layergroup;
+            EffectLedGroup layergroup = model.layergroup;
             bool registered = layergroup != null
                 && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
                 && Array.IndexOf(registeredGroups, layergroup) >= 0;
@@ -70,7 +70,7 @@ namespace Chromatics.Layers
                     model.activeRipple = null;
                 }
                 layergroup?.Detach();
-                layergroup = new ListLedGroup(surface, GetLedArray(layer))
+                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.CastingSuccess,
                     Brush = new SolidColorBrush(Color.Transparent),
@@ -173,7 +173,7 @@ namespace Chromatics.Layers
             public double lastCastPercentage { get; set; }
             public SolidColorBrush activeBrush { get; set; }
             public RippleBrushDecorator activeRipple { get; set; }
-            public ListLedGroup layergroup { get; set; }
+            public EffectLedGroup layergroup { get; set; }
             public bool init { get; set; }
         }
     }

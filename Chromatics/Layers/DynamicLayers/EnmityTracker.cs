@@ -202,10 +202,10 @@ namespace Chromatics.Layers
 
                     if (currentVal_Interpolate != model._interpolateValue || model._targetReset || layer.requestUpdate)
                     {
-                        var ledGroups = new List<ListLedGroup>();
+                        var ledGroups = new List<EffectLedGroup>();
                         for (int i = 0; i < countKeys; i++)
                         {
-                            var ledGroup = new ListLedGroup(surface, ledArray[i])
+                            var ledGroup = new EffectLedGroup(surface, ledArray[i])
                             {
                                 ZIndex = layer.zindex,
                             };
@@ -231,7 +231,7 @@ namespace Chromatics.Layers
                     var tier_col = enmityPosition == 0 ? model.empty_brush.Color : model.enmity_brush.Color;
                     if (tier_col != model._faderValue || model._targetReset || layer.requestUpdate)
                     {
-                        var ledGroup = new ListLedGroup(surface, ledArray)
+                        var ledGroup = new EffectLedGroup(surface, ledArray)
                         {
                             ZIndex = layer.zindex,
                             Brush = new SolidColorBrush(tier_col)
@@ -269,7 +269,7 @@ namespace Chromatics.Layers
             layer.requestUpdate = false;
         }
 
-        private void DetachAndClearGroups(List<ListLedGroup> groups)
+        private void DetachAndClearGroups(List<EffectLedGroup> groups)
         {
             foreach (var group in groups)
             {
@@ -309,7 +309,7 @@ namespace Chromatics.Layers
 
         private class EnmityDynamicModel
         {
-            public List<ListLedGroup> _localgroups { get; set; } = new List<ListLedGroup>();
+            public List<EffectLedGroup> _localgroups { get; set; } = new List<EffectLedGroup>();
             public SolidColorBrush empty_brush { get; set; }
             public SolidColorBrush enmity_brush { get; set; }
             public LayerModes _currentMode { get; set; }

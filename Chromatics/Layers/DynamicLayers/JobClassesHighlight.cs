@@ -43,7 +43,7 @@ namespace Chromatics.Layers
             var ledArray = GetLedArray(layer);
 
             // Add new ListLedGroup to _layergroups with updated LEDs and create a new instance of it
-            ListLedGroup updatedLayerGroup;
+            EffectLedGroup updatedLayerGroup;
 
             if (_layergroups.ContainsKey(layer.layerID))
             {
@@ -58,12 +58,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                updatedLayerGroup = new ListLedGroup(surface, ledArray)
+                updatedLayerGroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { updatedLayerGroup };
+                var lg = new EffectLedGroup[] { updatedLayerGroup };
                 _layergroups[layer.layerID] = lg;
                 updatedLayerGroup.Detach();
             }
@@ -89,7 +89,7 @@ namespace Chromatics.Layers
                 {
                     if (led.Color != highlight_col)
                     {
-                        led.Color = highlight_col;
+                        led.Paint(highlight_col);
                     }
                 }
             }
@@ -110,7 +110,7 @@ namespace Chromatics.Layers
             layer.requestUpdate = false;
         }
 
-        private void DetachAndClearGroups(List<ListLedGroup> groups)
+        private void DetachAndClearGroups(List<EffectLedGroup> groups)
         {
             foreach (var group in groups)
             {

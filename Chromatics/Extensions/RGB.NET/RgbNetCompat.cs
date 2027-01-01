@@ -19,6 +19,9 @@ namespace Chromatics.Extensions.RGB.NET
         /// <summary>Channels from 0 to 255. Values outside that are clamped.</summary>
         public static Color Of(int r, int g, int b) => new(r, g, b);
 
+        /// <summary>Channels from 0 to 255, alpha first.</summary>
+        public static Color FromArgb(byte a, byte r, byte g, byte b) => new(a, r, g, b);
+
         /// <summary>Channels from 0 to 1, alpha first.</summary>
         public static Color Of(float a, float r, float g, float b) => new(a, r, g, b);
     }

@@ -20,7 +20,7 @@ namespace Chromatics.Layers
         private bool _disposed;
 
         // Declare _layergroups dictionary to store the layer groups
-        protected Dictionary<int, ListLedGroup[]> _layergroups = new Dictionary<int, ListLedGroup[]>();
+        protected Dictionary<int, EffectLedGroup[]> _layergroups = new Dictionary<int, EffectLedGroup[]>();
 
         internal Led[] GetLedArray(IMappingLayer layer)
         {
@@ -132,7 +132,7 @@ namespace Chromatics.Layers
                 _layergroupledcollections.Add(layer.layerID, _layergroupledcollection);
             }
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             if (_layergroups.ContainsKey(layer.layerID))
             {
                 layergroup = _layergroups[layer.layerID].FirstOrDefault();
@@ -140,7 +140,7 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex
                 };

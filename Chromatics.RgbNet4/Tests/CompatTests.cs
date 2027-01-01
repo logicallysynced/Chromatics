@@ -121,6 +121,18 @@ public class CompatTests
         Assert.Equal((0, 255), (_led.Output.R8, _led.Output.G8));
     }
 
+    // Bytes pick the 4.0 constructor that only throws, and it still compiles.
+    [Fact]
+    public void ByteChannels_KeepTheirOrder()
+    {
+        var color = Rgb.FromArgb(51, 255, 102, 0);
+
+        Assert.Equal(0.2f, color.A, 3);
+        Assert.Equal(1f, color.R, 3);
+        Assert.Equal(0.4f, color.G, 3);
+        Assert.Equal(0f, color.B, 3);
+    }
+
     private sealed class Counter(RGBSurface surface, bool updateIfDisabled = false)
         : SurfaceDecorator(surface, updateIfDisabled), IGroupDecorator
     {

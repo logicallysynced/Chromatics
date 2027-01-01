@@ -63,7 +63,7 @@ namespace Chromatics.Layers.DynamicLayers
             var reactiveWeatherEffects = RGBController.GetEffectsSettings().effect_reactiveweather
                                          && MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid);
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             var ledArray = GetLedArray(layer);
 
             if (_layergroups.ContainsKey(layer.layerID))
@@ -79,12 +79,12 @@ namespace Chromatics.Layers.DynamicLayers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { layergroup };
+                var lg = new EffectLedGroup[] { layergroup };
                 _layergroups[layer.layerID] = lg;
 
                 layergroup.Brush = weather_brush;
@@ -151,7 +151,7 @@ namespace Chromatics.Layers.DynamicLayers
         // upstream. Reading the global setting alone here would pick the
         // "animation on" colour even after the user disables effects on
         // this specific device.
-        private static void SetReactiveWeather(ListLedGroup layer, string zone, string weather, SolidColorBrush weather_brush, PaletteColorModel _colorPalette, bool effectsActive)
+        private static void SetReactiveWeather(EffectLedGroup layer, string zone, string weather, SolidColorBrush weather_brush, PaletteColorModel _colorPalette, bool effectsActive)
         {
             var color = GetWeatherColor(weather, _colorPalette);
             var reactiveWeatherEffects = RGBController.GetEffectsSettings();

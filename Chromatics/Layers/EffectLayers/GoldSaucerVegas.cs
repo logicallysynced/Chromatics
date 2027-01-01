@@ -33,7 +33,7 @@ namespace Chromatics.Layers
         private static GoldSaucerVegasProcessor _instance;
         public static GoldSaucerVegasProcessor Instance => _instance ??= new GoldSaucerVegasProcessor();
 
-        private readonly Dictionary<int, ListLedGroup> _overlays = new();
+        private readonly Dictionary<int, EffectLedGroup> _overlays = new();
         private readonly Dictionary<int, RainbowGradient> _gradients = new();
         private readonly Dictionary<int, string> _activeZones = new();
         // effectLayerId -> baseLayerId so the surface.Updating hook can find
@@ -160,7 +160,7 @@ namespace Chromatics.Layers
                 _gradients.Remove(layer.layerID);
             }
 
-            var overlay = new ListLedGroup(surface, ledArray) { ZIndex = baseLayer.zindex };
+            var overlay = new EffectLedGroup(surface, ledArray) { ZIndex = baseLayer.zindex };
             overlay.Detach();
 
             var gradient = new RainbowGradient();

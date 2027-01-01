@@ -46,7 +46,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
             HashSet<Led> _layergroupledcollection;
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             var ledArray = GetLedArray(layer);
 
             if (_layergroupledcollections.ContainsKey(layer.layerID))
@@ -66,12 +66,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { layergroup };
+                var lg = new EffectLedGroup[] { layergroup };
                 _layergroups[layer.layerID] = lg;
             }
 
@@ -105,7 +105,7 @@ namespace Chromatics.Layers
 
                         if (led.Color != engaged_color)
                         {
-                            led.Color = engaged_color;
+                            led.Paint(engaged_color);
                         }
                     }
                 }

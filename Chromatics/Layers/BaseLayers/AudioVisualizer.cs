@@ -78,7 +78,7 @@ namespace Chromatics.Layers
             var _colorPalette = RGBController.GetActivePalette();
             var _layergroups = RGBController.GetLiveLayerGroups();
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             var ledArray = GetLedArray(layer);
 
             if (_layergroups.ContainsKey(layer.layerID))
@@ -87,12 +87,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { layergroup };
+                var lg = new EffectLedGroup[] { layergroup };
                 _layergroups[layer.layerID] = lg;
                 layergroup.Detach();
             }
@@ -144,7 +144,7 @@ namespace Chromatics.Layers
         private class AudioVisualizerModel
         {
             public AudioVisualizerEffect _activeEffect;
-            public ListLedGroup _group;
+            public EffectLedGroup _group;
             public bool _effectEnabled;
 
             public void Cleanup()

@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
@@ -14,7 +15,7 @@ namespace Chromatics.Layers
         private static BlackBaseProcessor _instance;
         private bool _disposed = false;
 
-        private static readonly Color BlackColor = new Color(0, 0, 0);
+        private static readonly Color BlackColor = Rgb.Of(0, 0, 0);
         // The colour never changes, so one brush serves every tick and
         // every layer - the per-tick allocation the Static template does
         // is churn for nothing here.
@@ -43,7 +44,7 @@ namespace Chromatics.Layers
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray = GetLedArray(layer);
 
-            ListLedGroup layergroup;
+            EffectLedGroup layergroup;
             if (_layergroups.ContainsKey(layer.layerID))
             {
                 layergroup = _layergroups[layer.layerID].FirstOrDefault();
@@ -51,12 +52,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                layergroup = new ListLedGroup(surface, ledArray)
+                layergroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { layergroup };
+                var lg = new EffectLedGroup[] { layergroup };
                 _layergroups[layer.layerID] = lg;
             }
 
@@ -64,7 +65,7 @@ namespace Chromatics.Layers
             {
                 if (led.Color != BlackColor)
                 {
-                    led.Color = BlackColor;
+                    led.Paint(BlackColor);
                 }
             }
 

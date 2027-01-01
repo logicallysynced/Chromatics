@@ -106,11 +106,11 @@ namespace Chromatics.Layers
                         // Only rebuild groups when the interpolated position or a forced update changes
                         if (currentVal_Interpolate != model._interpolateValue || layer.requestUpdate)
                         {
-                            var ledGroups = new List<ListLedGroup>();
+                            var ledGroups = new List<EffectLedGroup>();
 
                             for (int i = 0; i < countKeys; i++)
                             {
-                                var ledGroup = new ListLedGroup(surface, ledArray[i])
+                                var ledGroup = new EffectLedGroup(surface, ledArray[i])
                                 {
                                     ZIndex = layer.zindex,
                                 };
@@ -132,7 +132,7 @@ namespace Chromatics.Layers
 
                         if (currentVal_Fader != model._faderValue)
                         {
-                            var ledGroup = new ListLedGroup(surface, ledArray)
+                            var ledGroup = new EffectLedGroup(surface, ledArray)
                             {
                                 ZIndex = layer.zindex,
                                 Brush = new SolidColorBrush(currentVal_Fader)
@@ -412,7 +412,7 @@ namespace Chromatics.Layers
             }
         }
 
-        private void DetachAndClearGroups(List<ListLedGroup> groups)
+        private void DetachAndClearGroups(List<EffectLedGroup> groups)
         {
             foreach (var group in groups)
             {
@@ -454,7 +454,7 @@ namespace Chromatics.Layers
 
         private class JobGaugeCDynamicModel
         {
-            public List<ListLedGroup> _localgroups { get; set; } = new List<ListLedGroup>();
+            public List<EffectLedGroup> _localgroups { get; set; } = new List<EffectLedGroup>();
             public SolidColorBrush empty_brush { get; set; }
             public SolidColorBrush highlight_brush { get; set; }
             public LayerModes _currentMode { get; set; }

@@ -113,7 +113,7 @@ namespace Chromatics.Core
                     && !MappingLayers.IsDeviceEffectsEnabled(deviceGuid))
                     continue;
 
-                var ledgroup = new ListLedGroup(surface, device);
+                var ledgroup = new EffectLedGroup(surface, device);
 
                 // numberOfLeds = ceil(count/4) with a floor of 1 — makes the
                 // animation actually pick a "star" on 1–3 LED devices (Hue,
@@ -156,7 +156,7 @@ namespace Chromatics.Core
                 ColorHelper.ColorToRGBColor(palette.MenuHighlight3.Color)
             };
 
-            var ledgroup = new ListLedGroup(surface, device);
+            var ledgroup = new EffectLedGroup(surface, device);
 
             // See BuildTitleScreenAnimation for the floor-of-1 rationale.
             int starCount = Math.Max(1, ledgroup.Count() / 4);

@@ -63,7 +63,7 @@ namespace Chromatics.Layers
             // raid overlays and the title tier, below bell and flash. Rebuilt
             // whenever the generic cleanup in GameController evicted it from
             // the live registry so LED reassignments are picked up.
-            ListLedGroup layergroup = model.layergroup;
+            EffectLedGroup layergroup = model.layergroup;
             bool groupRegistered = layergroup != null
                 && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
                 && Array.IndexOf(registeredGroups, layergroup) >= 0;
@@ -71,7 +71,7 @@ namespace Chromatics.Layers
             {
                 layergroup?.RemoveAllDecorators();
                 layergroup?.Detach();
-                layergroup = new ListLedGroup(surface, GetLedArray(layer))
+                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.Cutscene,
                 };
@@ -239,7 +239,7 @@ namespace Chromatics.Layers
             public bool _inInstance { get; set; }
             public bool wasDisabled { get; set; }
             public SolidColorBrush activeBrush { get; set; }
-            public ListLedGroup layergroup { get; set; }
+            public EffectLedGroup layergroup { get; set; }
             public bool init { get; set; }
             // Tracks the currently-painting gradient so cleanup paths
             // (raid-effect override, natural-exit from cutscene, shutdown)

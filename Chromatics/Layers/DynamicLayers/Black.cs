@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Core;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
@@ -15,7 +16,7 @@ namespace Chromatics.Layers
         private bool _disposed = false;
         private readonly Dictionary<int, SolidColorBrush> _brushCache = new Dictionary<int, SolidColorBrush>();
 
-        private static readonly Color BlackColor = new Color(0, 0, 0);
+        private static readonly Color BlackColor = Rgb.Of(0, 0, 0);
 
         private BlackProcessor() { }
 
@@ -37,7 +38,7 @@ namespace Chromatics.Layers
 
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray = GetLedArray(layer);
-            ListLedGroup updatedLayerGroup;
+            EffectLedGroup updatedLayerGroup;
 
             if (_layergroups.ContainsKey(layer.layerID))
             {
@@ -51,12 +52,12 @@ namespace Chromatics.Layers
             }
             else
             {
-                updatedLayerGroup = new ListLedGroup(surface, ledArray)
+                updatedLayerGroup = new EffectLedGroup(surface, ledArray)
                 {
                     ZIndex = layer.zindex,
                 };
 
-                var lg = new ListLedGroup[] { updatedLayerGroup };
+                var lg = new EffectLedGroup[] { updatedLayerGroup };
                 _layergroups[layer.layerID] = lg;
                 updatedLayerGroup.Detach();
             }
@@ -71,7 +72,7 @@ namespace Chromatics.Layers
             {
                 if (led.Color != BlackColor)
                 {
-                    led.Color = BlackColor;
+                    led.Paint(BlackColor);
                 }
             }
 

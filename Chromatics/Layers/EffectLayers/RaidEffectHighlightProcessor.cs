@@ -22,7 +22,7 @@ namespace Chromatics.Layers
     public sealed class RaidEffectHighlightProcessor : LayerProcessor
     {
         private static RaidEffectHighlightProcessor _instance;
-        private readonly Dictionary<int, ListLedGroup> _overlays = new();
+        private readonly Dictionary<int, EffectLedGroup> _overlays = new();
         private bool _disposed;
 
         // Above normal dynamic layers (typically 1-10) and above
@@ -88,7 +88,7 @@ namespace Chromatics.Layers
 
         public override void CleanupLayer(int layerID) => DetachOverlay(layerID);
 
-        private ListLedGroup GetOrCreateOverlay(int layerID, Led[] ledArray)
+        private EffectLedGroup GetOrCreateOverlay(int layerID, Led[] ledArray)
         {
             if (_overlays.TryGetValue(layerID, out var existing))
             {
@@ -100,7 +100,7 @@ namespace Chromatics.Layers
                 return existing;
             }
 
-            var group = new ListLedGroup(surface, ledArray) { ZIndex = RaidHighlightZIndex };
+            var group = new EffectLedGroup(surface, ledArray) { ZIndex = RaidHighlightZIndex };
             group.Detach();
             _overlays[layerID] = group;
             return group;
