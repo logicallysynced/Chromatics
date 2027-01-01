@@ -198,15 +198,32 @@ namespace Chromatics.Core.Providers
         public static Task Unload(DeviceProviderEntry entry)
         {
             var unload = Task.CompletedTask;
-            AssemblyLoadGuard.TryRun(entry.Name, () => unload = RGBController.Devices.RemoveAsync(entry.Name));
+            AssemblyLoadGuard.TryRun(entry.Name, () => unload = UnloadAsync(entry));
             return unload;
         }
+
+        // Dynamic Lighting takes the devices over, but not before they are free.
+        private static async Task UnloadAsync(DeviceProviderEntry entry)
+        {
+            await RGBController.Devices.RemoveAsync(entry.Name).ConfigureAwait(false);
+            await RGBController.Devices.SearchAgainAsync(DynamicLighting.Name).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Lets Dynamic Lighting decide again which devices are its own. Call it
+        /// after a change to a setting that decides who controls a device.
+        /// </summary>
+        public static void ShareDevicesAgain() =>
+            AssemblyLoadGuard.TryRun(DynamicLighting.Name, () => _ = RGBController.Devices.SearchAgainAsync(DynamicLighting.Name));
 
         public static void SaveEnabled(DeviceProviderEntry entry, bool enabled)
         {
             var settings = AppSettings.GetSettings();
             entry.SetEnabled(settings, enabled);
             AppSettings.SaveSettings(settings);
+
+            // One that is turned off still has its devices until it is unloaded.
+            if (enabled) ShareDevicesAgain();
         }
 
         private static Task<ProviderLoad> LoadGuarded(DeviceProviderEntry entry, Func<SettingsModel, bool> isWanted)

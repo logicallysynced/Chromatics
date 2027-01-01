@@ -53,6 +53,8 @@ Nanoleaf is the best one to copy. Simulators for it and the other smart lights a
 - **A provider object is used once.** Turning it on again creates another, so keep nothing static.
 - **The device closes its own connection** in `Close`. The base class calls it after the restore.
 - **Look for missing devices again.** Override `IsAnyMissing`, skip devices that `IsKeyOpen` finds, and report a missing one with `ReportMissing`. Call `LoseConnection` when a connection dies, so the device is opened again.
+- **RGB.NET does not search on a schedule.** `OwnDeviceProvider` does, every 30 seconds while `IsAnyMissing` or `KeepsSearching` is true. Call `TryAgainLater` for a device that is there but could not be opened.
+- **Nobody may drop a task that can still fail.** Call `OnLateFailure` on one you stop waiting for, or its error closes Chromatics with the crash dialog.
 - **Expect devices to vanish.** Bulbs sleep and cables get pulled. Report it once in the console with `forwardToSentry: false` and keep the other devices running.
 - **Discovery must not throw** to signal that nothing answered. Return null or an empty list.
 - **Respect the device's rate.** LAN lights and HID firmware drop commands or lag when flooded, so each provider sets `MinUpdateInterval` on its loop.

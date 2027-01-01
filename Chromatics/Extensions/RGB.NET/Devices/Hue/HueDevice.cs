@@ -1,4 +1,5 @@
 using Chromatics.Extensions.RGB.NET.ColorCorrections;
+using HueApi;
 using RGB.NET.Core;
 using System;
 using System.Linq;
@@ -14,6 +15,8 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
         updateQueue.SliderBrightness = SliderBrightness;
         return updateQueue.CaptureOriginalStateAsync();
     }
+
+    public LocalHueApi Bridge => updateQueue.Bridge;
 
     /// <summary>The bridge's id for the bulb. The light is one part of it.</summary>
     public Guid OwnerId => updateQueue.OwnerId;

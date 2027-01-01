@@ -95,6 +95,24 @@ public sealed class DeviceHost
     }
 
     /// <summary>
+    /// Lets a provider look for devices again, after a change it cannot see. One
+    /// that is still starting does it afterwards.
+    /// </summary>
+    public Task SearchAgainAsync(string name)
+    {
+        lock (_lock)
+        {
+            if (_closed || !_slots.TryGetValue(name, out var slot)) return Task.CompletedTask;
+
+            return slot.Enqueue(() =>
+            {
+                slot.Provider?.RequestRescan();
+                return Task.FromResult(true);
+            });
+        }
+    }
+
+    /// <summary>
     /// Gives every device back to its own app, or takes them all back. Providers
     /// that start meanwhile follow.
     /// </summary>
@@ -201,6 +219,7 @@ public sealed class DeviceHost
         catch (TimeoutException)
         {
             Logger.WriteConsole(LoggerTypes.Devices, $"[{slot.Name}] is taking a long time to let go of its devices.");
+            release.OnLateFailure(ex => Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] could not give its devices back: {ex.Message}", forwardToSentry: false));
         }
     }
 

@@ -229,7 +229,6 @@ public class AlienwareProviderTests : ProviderTest
         Assert.Empty(Devices);
 
         device.IsBlocked = false;
-        _usb.Plug();
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
 }

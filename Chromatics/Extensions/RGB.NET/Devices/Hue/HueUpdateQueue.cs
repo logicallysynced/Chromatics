@@ -193,6 +193,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         /// <summary>The brightness sliders in percent. The bridge takes brightness apart from the colour.</summary>
         public Func<double> SliderBrightness { get; set; } = () => 100;
 
+        public LocalHueApi Bridge => _client;
+
         public Guid OwnerId => _light.Owner?.Rid ?? Guid.Empty;
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)

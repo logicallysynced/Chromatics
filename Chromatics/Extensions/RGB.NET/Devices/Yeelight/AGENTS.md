@@ -19,6 +19,7 @@ Drives Yeelight bulbs and strips over the LAN, one colour per light element. Gen
 
 - Without Music Mode a bulb accepts about 60 commands a minute. Treat new commands as costly. The keep-alive runs once a minute.
 - Read the original state once per session. After a power cut the light can show our own colours.
+- Switching on and putting back wait for each other, or quick clicks mix their commands. A light that is already put back is left alone, because the user can have chosen another colour.
 - A light that is off refuses colours. Switch it on first, then send the colour again.
 - A failed send or a closed socket calls `OnLost`, and the provider then opens the light again.
 - Send results arrive on continuations. Update the sent-colour cache under `_lock`, and only after success.

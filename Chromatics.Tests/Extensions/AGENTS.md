@@ -19,10 +19,11 @@ Parent: [tests guide](../AGENTS.md). Child guides: [DynamicLighting](DynamicLigh
 - `CompatTests.cs`: effect stepping, blending, clamping and draw order.
 - `ConsoleLoggerFactoryTests.cs`: which RGB.NET messages reach the console tab.
 - `DeviceHostTests.cs`: plugging, unplugging, disabled devices, vendor app restarts, slow and failing providers, quick toggling and closing.
-- `OwnDeviceProviderTests.cs`: what our own providers share: restoring lights, ids, replugging, retries, searching again and pausing.
+- `OwnDeviceProviderTests.cs`: what our own providers share: restoring lights, ids, replugging, retries, when they search again, repeated messages and pausing.
 - `ProviderTest.cs`: base class that starts a provider, paints, and turns a device off and on.
 
 ## Rules
 
 - Tests that check every console line use `ConsoleLog` and `[Collection("Console")]`.
+- Never start a search by hand to see a device come back. Shorten `SearchInterval` or `RetryInterval`, or the test passes while the app never searches.
 - No test starts a capture, so none needs a display. Keep it that way.

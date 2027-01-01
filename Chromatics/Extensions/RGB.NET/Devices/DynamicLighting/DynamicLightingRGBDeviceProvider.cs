@@ -16,7 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
     /// <param name="windows">Where the devices come from. This PC if left out.</param>
     /// <param name="findOwner">The name of the Chromatics provider that already paints devices of a USB vendor, or null.</param>
     public class DynamicLightingRGBDeviceProvider(WindowsLamps? windows = null, Func<int, string?>? findOwner = null)
-        : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting", new RGBDeviceProviderOptions { Watch = { Debounce = (windows ??= new WindowsLamps()).SettleTime } })
+        : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting", CreateOptions(windows ??= new WindowsLamps()))
     {
         private readonly WindowsLamps _windows = windows!;
         private readonly Func<int, string?> _findOwner = findOwner ?? FindOwner;
@@ -66,7 +66,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         {
             try
             {
-                if (await _windows.OpenAsync(path).ConfigureAwait(false) is not { Count: > 0 } lamps) return null;
+                if (await _windows.OpenAsync(path).ConfigureAwait(false) is not { } lamps)
+                {
+                    TryAgainLater();
+                    return null;
+                }
+                if (lamps.Count <= 0) return null;
 
                 _vendorIds[path] = lamps.VendorId;
                 if (IsOwned(path, name, lamps.VendorId)) return null;
@@ -107,6 +112,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     forwardToSentry: false);
             return true;
         }
+
+        private static RGBDeviceProviderOptions CreateOptions(WindowsLamps windows) =>
+            new() { Watch = { Debounce = windows.SettleTime, FallbackPollInterval = windows.RetryInterval } };
 
         private static string? FindOwner(int vendorId)
         {

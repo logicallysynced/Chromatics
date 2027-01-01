@@ -77,6 +77,44 @@ public class DeviceProvidersTests
         Assert.Equal(["silence Registry Board", "restore Registry Board", "close Registry Board"], provider.Steps);
     }
 
+    // It takes over devices from vendor providers, and no Windows event says when it may.
+    [Fact]
+    public async Task ChangingAVendorProvider_LetsDynamicLightingSearchAgain()
+    {
+        var lamps = new FakeProvider("Lamps", TimeSpan.Zero, ["Lamps"]);
+        var dynamicLighting = new DeviceProviderEntry
+        {
+            Name = DeviceProviders.DynamicLighting.Name,
+            IsEnabled = _ => true,
+            SetEnabled = (_, _) => { },
+            Prepare = _ => lamps,
+        };
+        var vendorProvider = new FakeProvider("Vendor Board");
+        var vendor = new FakeEntry(vendorProvider).Entry;
+        await DeviceProviders.Load(dynamicLighting);
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded, 1), await DeviceProviders.Load(vendor));
+        try
+        {
+            Assert.Equal(1, lamps.Searches);
+
+            DeviceProviders.SaveEnabled(vendor, true);
+            await Wait.UntilAsync(() => lamps.Searches == 2);
+
+            // Until it is unloaded it still has the devices.
+            DeviceProviders.SaveEnabled(vendor, false);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            Assert.Equal(2, lamps.Searches);
+
+            await DeviceProviders.Unload(vendor);
+            Assert.Contains("close Vendor Board", vendorProvider.Steps);
+            await Wait.UntilAsync(() => lamps.Searches == 3);
+
+            DeviceProviders.ShareDevicesAgain();
+            await Wait.UntilAsync(() => lamps.Searches == 4);
+        }
+        finally { await DeviceProviders.Unload(dynamicLighting); }
+    }
+
     // For example G HUB, started after Chromatics.
     [Fact]
     public async Task AProviderThatCannotConnect_StaysAndKeepsTrying()

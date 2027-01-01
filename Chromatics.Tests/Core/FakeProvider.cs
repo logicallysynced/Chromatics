@@ -35,10 +35,15 @@ internal sealed class FakeProvider : OwnDeviceProvider<FakeDevice>
     private readonly ConcurrentDictionary<string, string> _plugged = new();
 
     /// <param name="boards">Each is plugged into a port with the same name as the board.</param>
-    public FakeProvider(params string[] boards) : base("Fake", new RGBDeviceProviderOptions
+    public FakeProvider(params string[] boards) : this(TimeSpan.FromMilliseconds(10), boards) { }
+
+    public FakeProvider(TimeSpan settle, params string[] boards) : this("Fake", settle, boards) { }
+
+    /// <param name="name">Two providers with one name cannot run together.</param>
+    public FakeProvider(string name, TimeSpan settle, string[] boards) : base(name, new RGBDeviceProviderOptions
     {
         SessionRetry = { InitialDelay = TimeSpan.FromMilliseconds(20), MaxDelay = TimeSpan.FromMilliseconds(20) },
-        Watch = { Debounce = TimeSpan.FromMilliseconds(10) },
+        Watch = { Debounce = settle },
     })
     {
         foreach (var board in boards) _plugged[board] = board;
@@ -54,6 +59,14 @@ internal sealed class FakeProvider : OwnDeviceProvider<FakeDevice>
 
     /// <summary>Makes the port part of the id, as RGB.NET does for game controllers.</summary>
     public bool IdIsPort { get; init; }
+
+    /// <summary>Something the user picked is not there.</summary>
+    public volatile bool IsIncomplete;
+
+    /// <summary>Said in every search that runs into it.</summary>
+    public volatile string? Trouble;
+
+    public TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(30);
 
     public Action<FakeDevice> OnOpened { get; init; } = _ => { };
 
@@ -84,6 +97,10 @@ internal sealed class FakeProvider : OwnDeviceProvider<FakeDevice>
 
     protected override TimeSpan RestoreLimit => Limit;
 
+    protected override bool IsAnyMissing => IsIncomplete;
+
+    protected override TimeSpan SearchInterval => Interval;
+
     protected override void OnConnecting()
     {
         if (StartError is { } error) throw error;
@@ -95,6 +112,7 @@ internal sealed class FakeProvider : OwnDeviceProvider<FakeDevice>
     protected override async IAsyncEnumerable<FakeDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref Searches);
+        if (Trouble is { } trouble) ReportMissing(trouble);
         foreach (var (port, board) in _plugged.OrderBy(p => p.Key))
         {
             if (OpenDevices.Any(d => d.DevicePath == port)) continue;

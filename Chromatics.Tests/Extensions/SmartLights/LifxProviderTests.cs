@@ -90,11 +90,10 @@ public sealed class LifxProviderTests : ProviderTest
     public async Task ABulbThatIsOffAtTheStart_IsFoundLater()
     {
         using var bulb = new LifxSimulator { IsUnplugged = true };
-        var provider = await StartAsync(bulb);
+        await StartAsync(bulb);
         Assert.Empty(Devices);
 
         bulb.IsUnplugged = false;
-        provider.RequestRescan();
 
         await Wait.UntilAsync(() => Devices.Count == 1);
         Paint(Rgb.Of(255, 0, 0));
@@ -140,6 +139,8 @@ public sealed class LifxProviderTests : ProviderTest
 
     private sealed class Provider : LifxRGBDeviceProvider
     {
+        protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
+
         protected override TimeSpan Heartbeat => TimeSpan.FromMilliseconds(200);
 
         // The real search would find the lights of whoever runs the tests.

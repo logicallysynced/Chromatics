@@ -1,5 +1,6 @@
 using Chromatics.Core;
 using Chromatics.Enums;
+using Chromatics.Helpers;
 using HueApi;
 using HueApi.Models;
 using HueApi.Models.Exceptions;
@@ -19,7 +20,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         public List<HueClientDefinition> ClientDefinitions { get; } = [];
 
         private readonly Dictionary<HueClientDefinition, LocalHueApi> _bridges = [];
+        private readonly HashSet<LocalHueApi> _silentBridges = [];
         private HashSet<Guid> _withoutPower = [];
+
+        // To ask for bulbs that lost their power.
+        protected override bool KeepsSearching => true;
+
+        protected override bool IsAnswering(HueDevice device) => !_silentBridges.Contains(device.Bridge);
 
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !_bridges.ContainsKey(d));
@@ -27,6 +34,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         protected override void OnDisconnected()
         {
             _bridges.Clear();
+            _silentBridges.Clear();
             _withoutPower = [];
         }
 
@@ -38,7 +46,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             foreach (var definition in ClientDefinitions)
             {
                 if (_bridges.ContainsKey(definition)) continue;
-                if (await ConnectAsync(definition).ConfigureAwait(false) is not var (bridge, lights, modelIds)) continue;
+                if (await ConnectAsync(definition, cancellationToken).ConfigureAwait(false) is not var (bridge, lights, modelIds)) continue;
 
                 _bridges[definition] = bridge;
 
@@ -55,17 +63,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
         {
             var withoutPower = new HashSet<Guid>();
+            _silentBridges.Clear();
             foreach (var bridge in _bridges.Values)
             {
                 try
                 {
-                    foreach (var state in (await bridge.ZigbeeConnectivity.GetAllAsync().WaitAsync(cancellationToken).ConfigureAwait(false)).Data)
+                    foreach (var state in (await AskAsync(bridge.ZigbeeConnectivity.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data)
                         if (state.Status != ConnectivityStatus.connected && state.Owner != null) withoutPower.Add(state.Owner.Rid);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    // The bridge itself is away. Painting reports that.
-                    return;
+                    _silentBridges.Add(bridge);
+                    withoutPower.UnionWith(OpenDevices.Where(d => d.Bridge == bridge).Select(d => d.OwnerId).Where(_withoutPower.Contains));
                 }
             }
 
@@ -74,7 +83,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             _withoutPower = withoutPower;
         }
 
-        private async Task<(LocalHueApi Bridge, List<Light> Lights, Dictionary<Guid, string> ModelIds)?> ConnectAsync(HueClientDefinition definition)
+        private async Task<(LocalHueApi Bridge, List<Light> Lights, Dictionary<Guid, string> ModelIds)?> ConnectAsync(HueClientDefinition definition, CancellationToken cancellationToken)
         {
             try
             {
@@ -98,31 +107,38 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 }
 
                 var bridge = CreateBridge(definition.Ip, settings.deviceHueBridgeClientKey);
-                var modelIds = await ReadModelIdsAsync(bridge).ConfigureAwait(false);
-                var lights = (await bridge.Light.GetAllAsync().ConfigureAwait(false)).Data;
+                var modelIds = await ReadModelIdsAsync(bridge, cancellationToken).ConfigureAwait(false);
+                var lights = (await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data;
                 Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.");
 
                 // An empty list is from before lights could be picked, and means all of them.
                 var adopted = (settings.deviceHueAdoptedDevices ?? []).Select(a => a.LightId).ToHashSet();
                 return (bridge, lights.Where(l => adopted.Count == 0 || adopted.Contains(l.Id)).ToList(), modelIds);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 ReportFailure($"could not load the lights of the bridge at {definition.Ip}", ex);
                 return null;
             }
         }
 
+        // HueApi cannot cancel a request, and one to a bridge that is off takes minutes.
+        private static async Task<T> AskAsync<T>(Task<T> request, CancellationToken cancellationToken)
+        {
+            request.OnLateFailure(ex => System.Diagnostics.Debug.WriteLine($"[Hue] late answer: {ex.Message}"));
+            return await request.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+        }
+
         // The model decides the layout and the colours a light can show. The
         // bridge keeps it on the device that owns the light. Without it the
         // light still works, with less accurate colours.
-        private async Task<Dictionary<Guid, string>> ReadModelIdsAsync(LocalHueApi bridge)
+        private async Task<Dictionary<Guid, string>> ReadModelIdsAsync(LocalHueApi bridge, CancellationToken cancellationToken)
         {
             try
             {
-                return (await bridge.Device.GetAllAsync().ConfigureAwait(false)).Data.ToDictionary(d => d.Id, d => d.ProductData?.ModelId ?? "");
+                return (await AskAsync(bridge.Device.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data.ToDictionary(d => d.Id, d => d.ProductData?.ModelId ?? "");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 ReportFailure("could not read the models of the lights", ex);
                 return [];

@@ -29,6 +29,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `SizeHelper.cs`: resizes a size while keeping its aspect ratio.
 - `SystemHelpers.cs`: reads the Windows dark mode setting.
 - `SystemMonitorHelper.cs`: reads total CPU usage.
+- `TaskHelper.cs`: looks at the error of a task that nobody waits for any longer.
 - `TextHelper.cs`: fills `{name}` placeholders in layer help text.
 - `UpdateService.cs`: checks and applies Velopack updates. Portable builds skip it.
 - `VersionHelper.cs`: the version string shown to users.

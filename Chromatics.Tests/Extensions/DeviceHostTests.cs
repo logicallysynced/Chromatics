@@ -738,6 +738,40 @@ public sealed class DeviceHostTests : IDisposable
         await host.CloseAsync(Wait.Patience);
     }
 
+    // The app shows its crash dialog for an error in a task that no code looks at.
+    [Fact]
+    public async Task ProviderThatFailsAfterTheHandoverLimit_IsOneLineInTheConsole()
+    {
+        using var surface = TestBoard.Surface();
+        var host = new DeviceHost(surface, _ => { }, _ => false, _settle, TimeSpan.FromMilliseconds(100));
+        var releasing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await host.AddAsync("Slow", () => new TestProvider("Slow") { CanHandOff = true, Release = () => releasing.Task });
+        await Wait.For(host.SetReleasedAsync(true));
+
+        releasing.SetException(new InvalidOperationException("The vendor app did not answer."));
+
+        await Wait.UntilAsync(() => _log.Lines.Contains("[Slow] could not give its devices back: The vendor app did not answer."));
+        await host.CloseAsync(Wait.Patience);
+    }
+
+    [Fact]
+    public async Task SearchingAgain_WaitsForTheStartAndIgnoresStrangers()
+    {
+        var connecting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new TestProvider("Slow") { Connect = _ => connecting.Task };
+        var start = _host.AddAsync("Slow", () => provider);
+        await Wait.For(provider.Connecting.Task);
+
+        await Wait.For(_host.SearchAgainAsync("Nobody"));
+        var search = _host.SearchAgainAsync("Slow");
+        await Task.Delay(100, Cancel);
+        Assert.False(search.IsCompleted);
+
+        connecting.SetResult();
+        await Wait.For(start);
+        await Wait.For(search);
+    }
+
     // Devices with the same name are numbered in the order they arrive.
     [Fact]
     public async Task ProvidersThatStartAgain_TakeTurns()
@@ -821,7 +855,9 @@ public sealed class DeviceHostTests : IDisposable
 
         public bool CanHandOff { get; init; }
         public Exception? ResumeError { get; init; }
+        public Func<Task> Release { get; init; } = () => Task.CompletedTask;
         public override bool SupportsControlHandoff => CanHandOff;
+        protected override async ValueTask ReleaseControlCoreAsync(CancellationToken cancellationToken) => await Release();
         protected override ValueTask ResumeControlCoreAsync(CancellationToken cancellationToken) =>
             ResumeError == null ? ValueTask.CompletedTask : ValueTask.FromException(ResumeError);
 

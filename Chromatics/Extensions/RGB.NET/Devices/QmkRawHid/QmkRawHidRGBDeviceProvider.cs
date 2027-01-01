@@ -21,13 +21,24 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         /// <summary>The keyboards the user chose to control.</summary>
         public List<QmkRawHidAdoptedDeviceFilter> AdoptedDevices { get; } = [];
 
+        // By USB path, and kept while the keyboard stays plugged in. One that is
+        // opened again after an error still shows our colours.
+        private readonly Dictionary<string, QmkOwnLighting> _ownLighting = new(StringComparer.OrdinalIgnoreCase);
+
+        protected override void OnDisconnected()
+        {
+            base.OnDisconnected();
+            _ownLighting.Clear();
+        }
+
 #pragma warning disable CS1998 // the base class searches asynchronously, USB does not need to
         protected override async IAsyncEnumerable<QmkRawHidDevice> OpenNewUsbDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
 #pragma warning restore CS1998
         {
             if (AdoptedDevices.Count == 0) yield break;
 
-            var candidates = QmkRawHidDiscovery.Discover(Bus, hid => !IsOpen(hid.DevicePath) && AdoptedDevices.Any(a => a.Matches(hid)), isQuiet: !IsFirstSearch);
+            ForgetUnplugged();
+            var candidates = QmkRawHidDiscovery.Discover(Bus, hid => !IsOpen(hid.DevicePath) && AdoptedDevices.Any(a => a.Matches(hid)), isQuiet: !IsFirstSearch, onSilent: TryAgainLater);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[QMK] No QMK Raw HID keyboards detected on the USB bus. " +
@@ -39,6 +50,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 if (Open(candidate) is { } device) yield return device;
         }
 
+        private void ForgetUnplugged()
+        {
+            if (_ownLighting.Count == 0) return;
+
+            HashSet<string> present;
+            try { present = new(Bus.List().Select(hid => hid.DevicePath), StringComparer.OrdinalIgnoreCase); }
+            catch { return; }
+            foreach (var path in _ownLighting.Keys.Except(present, StringComparer.OrdinalIgnoreCase).ToList()) _ownLighting.Remove(path);
+        }
+
         private QmkRawHidDevice Open(QmkRawHidDiscovery.Candidate c)
         {
             var product = UsbBus.ReadName(c.Hid.GetProductName);
@@ -47,6 +68,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             {
                 if (!c.Hid.TryOpen(out stream))
                 {
+                    TryAgainLater();
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Error,
                             $"[QMK] Could not open {product} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
@@ -72,8 +94,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / 30.0);
 
+                if (!_ownLighting.TryGetValue(c.Hid.DevicePath, out var own)) _ownLighting[c.Hid.DevicePath] = own = new QmkOwnLighting();
                 var info = new QmkRawHidDeviceInfo(def);
-                var device = new QmkRawHidDevice(MakeId(def.VendorId, def.ProductId, info.DeviceName), info, new QmkRawHidUpdateQueue(loop, def, link), def, stream, c.Hid.DevicePath);
+                var device = new QmkRawHidDevice(MakeId(def.VendorId, def.ProductId, info.DeviceName), info, new QmkRawHidUpdateQueue(loop, def, link, own), def, stream, c.Hid.DevicePath);
                 PauseIfDisabled(device);
                 return device;
             }
@@ -101,13 +124,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             {
                 var first = leds.Count;
                 var asked = Math.Min(perPacket, count - first);
-                if (!TryReadPage(link, first, asked, leds))
-                {
-                    // Half a layout would give the keys other ids and lose their
-                    // layers. The next search tries again.
-                    if (first > 0) throw new TimeoutException("The keyboard stopped answering.");
-                    break;
-                }
+
+                // Without the whole layout the keys get other ids and lose their
+                // layers. A later search tries again.
+                if (!TryReadPage(link, first, asked, leds)) throw new TimeoutException("The keyboard stopped answering.");
                 if (leds.Count < first + asked) break;
             }
             return leds;

@@ -33,14 +33,17 @@ public sealed class NanoleafProviderTests : ProviderTest
         var definition = Definition(panels);
         var endpoint = definition.Endpoint;
         definition.Endpoint = new IPEndPoint(IPAddress.Loopback, 1);
-        var provider = new NanoleafRGBDeviceProvider { ClientDefinitions = { definition } };
-        await StartAsync(provider);
+        await StartAsync(new QuickProvider { ClientDefinitions = { definition } });
         Assert.Empty(Devices);
 
         definition.Endpoint = endpoint;
-        provider.RequestRescan();
 
         await Wait.UntilAsync(() => Devices.Count == 1);
+    }
+
+    private sealed class QuickProvider : NanoleafRGBDeviceProvider
+    {
+        protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
     }
 
     [Fact]

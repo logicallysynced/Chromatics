@@ -23,4 +23,4 @@ Drives any device Windows exposes as a `LampArray`. General provider rules and t
 - Do not release a device by setting `LampArray.IsEnabled = false`. It broke re-enabling in the same session.
 - `Show` gets the whole buffers. Keep padding the unused tail, or stale entries repaint lamps with old colours.
 - Windows drops our colours while another app has the lights. The queue paints everything again once they are ours.
-- Vendor providers win unless the user sets `dynamicLightingBypassConflictCheck`.
+- Vendor providers win unless the user sets `dynamicLightingBypassConflictCheck`. Call `DeviceProviders.ShareDevicesAgain` after a change to that choice, because Windows does not report one.

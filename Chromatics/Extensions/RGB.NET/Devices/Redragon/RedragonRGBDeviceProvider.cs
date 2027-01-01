@@ -35,6 +35,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
             {
                 if (!hid.TryOpen(out stream))
                 {
+                    TryAgainLater();
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Devices,
                             $"[Redragon] Could not open {name} ({hid.VendorID:X4}:{hid.ProductID:X4}). " +

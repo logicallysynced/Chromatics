@@ -176,6 +176,7 @@ namespace Chromatics.ViewModels
                     var s = AppSettings.GetSettings();
                     s.dynamicLightingBypassConflictCheck = value;
                     AppSettings.SaveSettings(s);
+                    Chromatics.Core.Providers.DeviceProviders.ShareDevicesAgain();
                 }
             }
         }

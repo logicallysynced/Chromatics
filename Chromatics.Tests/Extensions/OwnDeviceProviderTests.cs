@@ -1,3 +1,8 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using Chromatics.Core;
+using Chromatics.Models;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Tests.Core;
 using Chromatics.Tests.Effects;
@@ -127,6 +132,137 @@ public sealed class OwnDeviceProviderTests : IDisposable
 
         Assert.Equal(1, provider.Searches);
         Assert.Equal(DeviceConnectionState.Connected, device.ConnectionState);
+    }
+
+    [Fact]
+    public async Task ALightThatIsMissing_IsLookedForUntilItIsFound()
+    {
+        var provider = await StartAsync(new FakeProvider { FollowsPlugs = false, IsIncomplete = true, Interval = TimeSpan.FromMilliseconds(50) });
+        await Wait.UntilAsync(() => provider.Searches >= 4);
+
+        provider.IsIncomplete = false;
+        await Task.Delay(150, Cancel);
+        var searches = provider.Searches;
+        await Task.Delay(300, Cancel);
+        Assert.Equal(searches, provider.Searches);
+    }
+
+    [Fact]
+    public async Task StoppingTheProvider_EndsTheSearches()
+    {
+        var provider = await StartAsync(new FakeProvider { FollowsPlugs = false, IsIncomplete = true, Interval = TimeSpan.FromMilliseconds(50) });
+        await Wait.UntilAsync(() => provider.Searches >= 2);
+
+        await provider.StopAsync(Cancel);
+        var searches = provider.Searches;
+        await Task.Delay(300, Cancel);
+        Assert.Equal(searches, provider.Searches);
+    }
+
+    // Windows reports one plug several times, and a device opened too early fails its first write.
+    [Fact]
+    public async Task ABurstOfChanges_IsOneSearchOnceTheDevicesHaveSettled()
+    {
+        var settle = TimeSpan.FromMilliseconds(400);
+        var provider = await StartAsync(new FakeProvider(settle));
+        for (var i = 0; i < 4; i++)
+        {
+            provider.Plug($"board {i}");
+            await Task.Delay(50, Cancel);
+        }
+        var sinceLast = Stopwatch.StartNew();
+        provider.SearchAgain();
+
+        await Wait.UntilAsync(() => provider.Searches == 2);
+        Assert.InRange(sinceLast.ElapsedMilliseconds, settle.TotalMilliseconds - 50, 5000);
+        await Wait.UntilAsync(() => provider.Devices.Length == 4);
+        await Task.Delay(600, Cancel);
+        Assert.Equal(2, provider.Searches);
+    }
+
+    // RGB.NET searches by itself after failed frames.
+    [Fact]
+    public async Task ASearchRightAfterAPlug_WaitsForTheDeviceToo()
+    {
+        var provider = await StartAsync(new FakeProvider(TimeSpan.FromMilliseconds(400)));
+        var sincePlug = Stopwatch.StartNew();
+        provider.Plug("a");
+        provider.RequestRescan();
+
+        await Wait.UntilAsync(() => provider.Searches >= 2);
+        Assert.InRange(sincePlug.ElapsedMilliseconds, 350, 5000);
+    }
+
+    [Fact]
+    public async Task AMessage_IsSaidAgainOnlyAfterTheTroubleWasGone()
+    {
+        var trouble = $"Lamp {Guid.NewGuid()} is away.";
+        var lines = new ConcurrentQueue<string>();
+        void Listen(object? _, OnConsoleLoggedEventArgs e) { if (e.Message.Contains(trouble)) lines.Enqueue(e.Message); }
+        Logger.OnConsoleLogged += Listen;
+        try
+        {
+            var provider = await StartAsync(new FakeProvider { Trouble = trouble });
+
+            // Another device that arrives does not end this one's trouble.
+            provider.Plug("a");
+            await Wait.UntilAsync(() => provider.Devices.Length == 1);
+            await SearchAsync(provider);
+            Assert.Single(lines);
+
+            provider.Trouble = null;
+            await SearchAsync(provider);
+            provider.Trouble = trouble;
+            await SearchAsync(provider);
+            await Wait.UntilAsync(() => lines.Count == 2);
+        }
+        finally { Logger.OnConsoleLogged -= Listen; }
+    }
+
+    private static async Task SearchAsync(FakeProvider provider)
+    {
+        var before = provider.Searches;
+        provider.SearchAgain();
+        await Wait.UntilAsync(() => provider.Searches > before);
+        await Task.Delay(50, Cancel);
+    }
+
+    // The app shows its crash dialog for an error in a task that no code looks at.
+    [Fact]
+    public async Task ALightThatFailsAfterTheLimit_DoesNotCrashTheApp()
+    {
+        const string error = "The lamp answered too late.";
+        var isUnobserved = false;
+        void Listen(object? _, UnobservedTaskExceptionEventArgs e) => isUnobserved |= e.Exception.ToString().Contains(error);
+        TaskScheduler.UnobservedTaskException += Listen;
+        try
+        {
+            await StopWithLateFailureAsync(error);
+            for (var i = 0; i < 5; i++)
+            {
+                await Task.Delay(50, Cancel);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            Assert.False(isUnobserved);
+        }
+        finally { TaskScheduler.UnobservedTaskException -= Listen; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private async Task StopWithLateFailureAsync(string error)
+    {
+        var provider = await StartAsync(new FakeProvider("a")
+        {
+            Limit = TimeSpan.FromMilliseconds(50),
+            OnOpened = device => device.Restore = async () =>
+            {
+                await Task.Delay(200, CancellationToken.None);
+                throw new IOException(error);
+            },
+        });
+        await provider.StopAsync(Cancel);
+        await Task.Delay(300, Cancel);
     }
 
     [Fact]

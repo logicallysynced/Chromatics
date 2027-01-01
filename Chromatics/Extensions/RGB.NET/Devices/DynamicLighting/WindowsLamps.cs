@@ -24,6 +24,9 @@ public class WindowsLamps
     /// <summary>How long to wait after a change, because Windows can report one cable several times.</summary>
     public virtual TimeSpan SettleTime => TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How long until a device that could not be opened is tried again.</summary>
+    public virtual TimeSpan RetryInterval => TimeSpan.FromSeconds(30);
+
     public virtual void StartWatching()
     {
         try

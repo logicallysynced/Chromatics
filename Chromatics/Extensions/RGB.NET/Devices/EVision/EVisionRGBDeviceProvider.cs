@@ -37,6 +37,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
             {
                 if (!hid.TryOpen(out stream))
                 {
+                    TryAgainLater();
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Devices,
                             $"[EVision] Could not open {name} ({hid.VendorID:X4}:{hid.ProductID:X4}). " +

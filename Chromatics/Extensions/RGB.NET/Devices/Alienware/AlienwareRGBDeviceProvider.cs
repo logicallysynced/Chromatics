@@ -81,6 +81,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             {
                 if (!hid.TryOpen(out stream))
                 {
+                    TryAgainLater();
                     if (IsFirstSearch) ReportBlocked(def);
                     return null;
                 }

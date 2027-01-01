@@ -67,8 +67,9 @@ public sealed class YeelightProviderTests : ProviderTest
 
         lamp.CutPower();
         await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Disconnected);
+        // RGB.NET searches once after a second. This is longer.
+        await Task.Delay(1500, Cancel);
         lamp.ReturnPower();
-        provider.RequestRescan();
 
         await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Connected);
         Paint(Rgb.Of(0, 0, 255));
@@ -83,11 +84,10 @@ public sealed class YeelightProviderTests : ProviderTest
     {
         using var lamp = new YeelightSimulator();
         lamp.CutPower();
-        var provider = await StartAsync(lamp);
+        await StartAsync(lamp);
         Assert.Empty(Devices);
 
         lamp.ReturnPower();
-        provider.RequestRescan();
 
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
@@ -123,6 +123,77 @@ public sealed class YeelightProviderTests : ProviderTest
     }
 
     [Fact]
+    public async Task AColourChosenWhileTheLampIsOffInMappings_IsKept()
+    {
+        using var lamp = new YeelightSimulator();
+        var provider = await StartAsync(lamp);
+        var device = Assert.IsType<YeelightDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => lamp["rgb"] == Red);
+        await TurnOffAsync(device);
+        await Wait.UntilAsync(() => lamp["color_mode"] == "2");
+
+        (lamp["color_mode"], lamp["rgb"]) = ("1", "1234");
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal(("1", "1234"), (lamp["color_mode"], lamp["rgb"]));
+    }
+
+    // The restore runs in the background, so a quick second click can overtake it.
+    [Fact]
+    public async Task RestoreAfterTurningOnAgain_DoesNothing()
+    {
+        using var lamp = new YeelightSimulator();
+        await StartAsync(lamp);
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => lamp["rgb"] == Red && lamp["bright"] == "100");
+
+        await ((YeelightDevice)Devices.Single()).RestoreAsync();
+        await Task.Delay(200, Cancel);
+
+        Assert.Equal(("1", "100"), (lamp["color_mode"], lamp["bright"]));
+    }
+
+    // Both run in the background, so two quick clicks overlap.
+    [Fact]
+    public async Task TurningALampOffAndRightBackOn_LeavesItPainted()
+    {
+        using var lamp = new YeelightSimulator { ["power"] = "off" };
+        await StartAsync(lamp);
+        var device = Assert.IsType<YeelightDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => lamp["rgb"] == Red);
+
+        device.Pause();
+        var restore = device.RestoreAsync();
+        device.Resume();
+        var wake = device.WakeAsync();
+        await Task.WhenAll(restore, wake);
+        NextFrame();
+
+        await Wait.UntilAsync(() => lamp["power"] == "on" && lamp["color_mode"] == "1" && lamp["bright"] == "100");
+        await Task.Delay(300, Cancel);
+        Assert.Equal(("on", "1", Red), (lamp["power"], lamp["color_mode"], lamp["rgb"]));
+    }
+
+    // After a power cut it can say what it shows, but that is not what the user had.
+    [Fact]
+    public async Task ALampThatDoesNotSayWhatItShows_IsAskedOnlyOnce()
+    {
+        using var lamp = new YeelightSimulator { IsMute = true };
+        await StartAsync(lamp);
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => lamp["rgb"] == Red);
+
+        lamp.CutPower();
+        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Disconnected);
+        lamp.ReturnPower();
+        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Connected);
+
+        Assert.Single(lamp.Commands, command => command == "get_prop");
+    }
+
+    [Fact]
     public async Task ALampThatDoesNotSayWhatItShows_IsStillPainted()
     {
         using var lamp = new YeelightSimulator { IsMute = true };
@@ -144,6 +215,8 @@ public sealed class YeelightProviderTests : ProviderTest
 
     private sealed class Provider : YeelightRGBDeviceProvider
     {
+        protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
+
         // The real search would find the lights of whoever runs the tests.
         protected override Task RefreshEndpointsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

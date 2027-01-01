@@ -76,10 +76,20 @@ public class RedragonProviderTests : ProviderTest
         Paint(Rgb.Of(200, 0, 0));
         await Wait.UntilAsync(() => Devices[0].ConnectionState == DeviceConnectionState.Disconnected);
 
-        _usb.Plug();
         await Wait.UntilAsync(() => Devices is [{ ConnectionState: DeviceConnectionState.Connected }]);
         await PaintAsync(200, 0, 0);
         Assert.Equal(1, _mouse.OpenNow);
+    }
+
+    [Fact]
+    public async Task BlockedMouse_IsPickedUpOnceTheOtherAppCloses()
+    {
+        _mouse.IsBlocked = true;
+        await StartAsync(_mouse);
+        Assert.Empty(Devices);
+
+        _mouse.IsBlocked = false;
+        await Wait.UntilAsync(() => Devices.Count == 1);
     }
 
     [Fact]

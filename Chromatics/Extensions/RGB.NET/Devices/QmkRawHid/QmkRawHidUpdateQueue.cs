@@ -26,7 +26,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         // cannot land in the middle of a frame.
         private readonly Lock _lock = new();
 
-        private Lighting? _original;
+        private readonly QmkOwnLighting _own;
         private bool _isReady;
 
         private (byte Hue, byte Sat, byte Val)? _sentColor;
@@ -37,19 +37,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         private readonly int _ledsPerPacket;
         private readonly Dictionary<LedId, int> _indexes;
 
-        internal QmkRawHidUpdateQueue(DeviceUpdateLoop loop, QmkRawHidClientDefinition def, QmkRawHidLink link)
+        internal QmkRawHidUpdateQueue(DeviceUpdateLoop loop, QmkRawHidClientDefinition def, QmkRawHidLink link, QmkOwnLighting own)
             : base(loop)
         {
             _def = def;
             _link = link;
+            _own = own;
             _ledsPerPacket = Math.Max(1, OpenRgbQmkProtocol.MaxLedsPerSetLeds(link.PayloadBytes));
             _indexes = def.Layout.ToDictionary(led => led.PreferredLedId, led => led.FirmwareIndex);
             _leds = new byte[def.LedCount * 3];
             _unsent = new bool[(def.LedCount + _ledsPerPacket - 1) / _ledsPerPacket];
         }
-
-        /// <summary>Effect, speed and colour as the firmware stores them.</summary>
-        private readonly record struct Lighting(byte Mode, byte Speed, byte Hue, byte Sat, byte Val);
 
         private bool IsPerKey => _def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk;
 
@@ -59,7 +57,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             lock (_lock)
             {
                 // Turned on again before this ran, so Chromatics is painting.
-                if (!IsSilent || _original is not { } original) return;
+                if (!IsSilent) return;
+                if (_own.Lighting is not { } original) return;
 
                 if (IsPerKey) SetMode(original);
                 else
@@ -72,7 +71,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 }
 
                 // The user can change the effect before Chromatics takes over again.
-                _original = null;
+                _own.Forget();
             }
         });
 
@@ -109,11 +108,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         private void TakeOver()
         {
-            try { _original ??= ReadLighting(); }
-            catch (TimeoutException) { /* said below */ }
-            if (_original == null)
-                Logger.WriteConsole(LoggerTypes.Devices,
-                    $"[QMK] {_def.Product} did not say which effect it shows. It keeps its last Chromatics colours until you unplug it or change its effect.", forwardToSentry: false);
+            if (!_own.IsRead)
+            {
+                try { _own.Set(ReadLighting()); }
+                catch (TimeoutException) { _own.Set(null); }
+                if (_own.Lighting == null)
+                    Logger.WriteConsole(LoggerTypes.Devices,
+                        $"[QMK] {_def.Product} did not say which effect it shows. It keeps its last Chromatics colours until you unplug it or change its effect.", forwardToSentry: false);
+            }
 
             if (IsPerKey)
             {
@@ -125,19 +127,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             _isReady = true;
         }
 
-        private Lighting? ReadLighting()
+        private QmkLighting? ReadLighting()
         {
             if (IsPerKey)
             {
                 var reply = _link.Ask(1, OpenRgbQmkProtocol.BuildGetModeInfo);
-                return new Lighting(Mode: reply[1], Speed: reply[2], Hue: reply[3], Sat: reply[4], Val: reply[5]);
+                return new QmkLighting(Mode: reply[1], Speed: reply[2], Hue: reply[3], Sat: reply[4], Val: reply[5]);
             }
 
             if (Read(ViaProtocol.ValueId_RgbMatrixEffect) is { } mode
                 && Read(ViaProtocol.ValueId_RgbMatrixEffectSpeed) is { } speed
                 && Read(ViaProtocol.ValueId_RgbMatrixColor) is { } color
                 && Read(ViaProtocol.ValueId_RgbMatrixBrightness) is { } brightness)
-                return new Lighting(mode.First, speed.First, color.First, color.Second, brightness.First);
+                return new QmkLighting(mode.First, speed.First, color.First, color.Second, brightness.First);
             return null;
 
             (byte First, byte Second)? Read(byte valueId)
@@ -147,37 +149,24 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
             }
         }
 
-        // Keys painted from a PC only show while the firmware runs the effect
-        // made for it. OpenRGB expects that at 1. Some builds add it at the end.
+        // Keys painted from a PC only show while the firmware runs the effect made
+        // for it. That is number 1, as in OpenRGB. Firmware that has it at another
+        // number accepts 1 as well, so there is no way to notice.
         private void TurnOnDirectMode()
         {
-            if (TryDirectMode(1)) return;
-
-            byte last = 0;
             try
             {
-                foreach (var mode in _link.Ask(1, OpenRgbQmkProtocol.BuildGetEnabledModes)[1..^1])
-                {
-                    if (mode == 0) break;
-                    last = Math.Max(last, mode);
-                }
+                if (SetMode(new QmkLighting(1, 0, 0, 0, 255))) return;
             }
             catch (TimeoutException) { /* said below */ }
-            if (last > 0 && TryDirectMode((byte)(last + 1))) return;
 
             Logger.WriteConsole(LoggerTypes.Devices,
                 $"[QMK] {_def.Product} refused the OpenRGB direct effect, so its own effect hides the Chromatics colours. " +
                 "Press the RGB mode key on the keyboard until the keys follow Chromatics.", forwardToSentry: false);
-
-            bool TryDirectMode(byte mode)
-            {
-                try { return SetMode(new Lighting(mode, 0, 0, 0, 255)); }
-                catch (TimeoutException) { return false; }
-            }
         }
 
         // The answer is always read, or the next question would find it first.
-        private bool SetMode(Lighting lighting)
+        private bool SetMode(QmkLighting lighting)
         {
             var reply = _link.Ask(1, payload => OpenRgbQmkProtocol.BuildSetMode(payload,
                 hue: lighting.Hue, sat: lighting.Sat, val: lighting.Val, mode: lighting.Mode, speed: lighting.Speed, save: false));

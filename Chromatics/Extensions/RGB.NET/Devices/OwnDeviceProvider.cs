@@ -26,11 +26,26 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     // Only the device search and the end of a session use it, and those never overlap.
     private readonly List<TDevice> _open = [];
     private readonly HashSet<string> _reported = [];
+    private readonly HashSet<string> _stillWrong = [];
+    private readonly TimeSpan _settleTime;
+    private readonly Timer _afterChange;
+    private readonly Timer _nextSearch;
+    private long _settledAt;
     private bool _hasSearched;
+    private bool _isRetryWanted;
     private ChannelWatcher<ReadyDevice<TDevice>>? _watcher;
 
+    /// <param name="options">The debounce is how long devices get to settle before they are opened.</param>
     protected OwnDeviceProvider(string name, RGBDeviceProviderOptions? options = null)
-        : base(name, options ?? new RGBDeviceProviderOptions(), new ConsoleLoggerFactory()) { }
+        : base(name, options ?? new RGBDeviceProviderOptions(), new ConsoleLoggerFactory())
+    {
+        // RGB.NET would wait after the search, when the devices are already open.
+        _settleTime = Options.Watch.Debounce;
+        Options.Watch.Debounce = TimeSpan.Zero;
+
+        _afterChange = new Timer(_ => _watcher?.RequestSnapshot());
+        _nextSearch = new Timer(_ => _watcher?.RequestSnapshot());
+    }
 
     /// <summary>The devices opened so far in this session.</summary>
     protected IReadOnlyList<TDevice> OpenDevices => _open;
@@ -45,11 +60,22 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     /// </summary>
     protected virtual ValueTask<IReadOnlyCollection<string>?> ListPresentAsync(CancellationToken cancellationToken) => new((IReadOnlyCollection<string>?)null);
 
-    /// <summary>Called before every search, about every 30 seconds.</summary>
+    /// <summary>Called before every search. Override <see cref="KeepsSearching"/> too if it has to run on a schedule.</summary>
     protected virtual Task CheckOpenDevicesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Whether something the user picked is not open. It is then looked for about every 30 seconds.</summary>
+    /// <summary>Whether something the user picked is not open. It is then looked for every <see cref="SearchInterval"/>.</summary>
     protected virtual bool IsAnyMissing => false;
+
+    /// <summary>Whether to search every <see cref="SearchInterval"/> even when nothing is missing.</summary>
+    protected virtual bool KeepsSearching => false;
+
+    protected virtual TimeSpan SearchInterval => Options.Watch.FallbackPollInterval;
+
+    /// <summary>
+    /// Whether a light that stopped taking frames answers again. Until then it
+    /// stays lost, or every attempt tells the user that it is back.
+    /// </summary>
+    protected virtual bool IsAnswering(TDevice device) => true;
 
     /// <summary>The wait between two lights that are put back, for those that drop requests sent at once.</summary>
     protected virtual TimeSpan RestorePacing => TimeSpan.Zero;
@@ -63,8 +89,15 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
     /// <summary>Called once every device is closed.</summary>
     protected virtual void OnDisconnected() { }
 
-    /// <summary>Searches again. Changes that come in a burst are handled as one.</summary>
-    protected void DevicesMayHaveChanged() => _watcher?.RequestSnapshot();
+    /// <summary>Searches again once the devices had time to settle. Changes that come in a burst are handled as one.</summary>
+    protected void DevicesMayHaveChanged()
+    {
+        Volatile.Write(ref _settledAt, Environment.TickCount64 + (long)_settleTime.TotalMilliseconds);
+        _afterChange.Change(_settleTime, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Searches again after <see cref="SearchInterval"/>, for a device that is there but could not be opened.</summary>
+    protected void TryAgainLater() => _isRetryWanted = true;
 
     /// <summary>Whether the device with this key is open.</summary>
     protected bool IsKeyOpen(string? hardwareKey)
@@ -104,18 +137,22 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
         return true;
     }
 
-    /// <summary>Tells the user that a device is missing. The next searches stay quiet about it until one is found.</summary>
+    /// <summary>Tells the user that a device is missing. The next searches stay quiet about it while that lasts.</summary>
     protected void ReportMissing(string message)
     {
+        _stillWrong.Add(message);
         if (_reported.Add(message)) Core.Logger.WriteConsole(LoggerTypes.Devices, $"[{Name}] {message}", forwardToSentry: false);
     }
 
     /// <summary>
     /// Like <see cref="ReportMissing"/>, for an error. A light or bridge that does
-    /// not answer is the user's network, so that stays out of Sentry.
+    /// not answer is the user's network, so that stays out of Sentry. What failed
+    /// is tried again later.
     /// </summary>
     protected void ReportFailure(string what, Exception ex)
     {
+        TryAgainLater();
+        _stillWrong.Add(what);
         if (!_reported.Add(what)) return;
 
         var unreachable = NetworkFailureHelper.IsUnreachable(ex);
@@ -132,6 +169,10 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
     private async ValueTask<ImmutableArray<ReadyDevice<TDevice>>> SearchAsync(CancellationToken cancellationToken)
     {
+        await WaitUntilSettledAsync(cancellationToken).ConfigureAwait(false);
+        _isRetryWanted = false;
+        _stillWrong.Clear();
+
         await CheckOpenDevicesAsync(cancellationToken).ConfigureAwait(false);
         var present = await ListPresentAsync(cancellationToken).ConfigureAwait(false);
 
@@ -143,20 +184,33 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
         {
             // Kept one by one, because a stop can interrupt the search and still has to put back the ones already opened.
             await foreach (var device in OpenNewDevicesAsync(cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false))
-            {
                 _open.Add(device);
-                _reported.Clear();
-            }
 
             _hasSearched = true;
         }
 
-        return Describe(_open);
+        // After failed frames RGB.NET searches once, when its wait for the device is
+        // over. Its timer can run out a few milliseconds early, and then it ignores
+        // the device and never asks again.
+        if (Devices.Any(d => d.ConnectionState == DeviceConnectionState.Disconnected))
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+
+        _reported.IntersectWith(_stillWrong);
+        if (_isRetryWanted || IsAnyMissing || KeepsSearching) _nextSearch.Change(SearchInterval, Timeout.InfiniteTimeSpan);
+        return Describe(_open.Where(d => d.ConnectionState != DeviceConnectionState.Disconnected || IsAnswering(d)));
+    }
+
+    // A search can also come from the timer or from RGB.NET after failed frames,
+    // in the moment a device is plugged in.
+    private async Task WaitUntilSettledAsync(CancellationToken cancellationToken)
+    {
+        while (Volatile.Read(ref _settledAt) - Environment.TickCount64 is > 0 and var left)
+            await Task.Delay((int)left, cancellationToken).ConfigureAwait(false);
     }
 
     // Without the signature, a device replugged before the search counts as the
     // one that is still connected, and its new connection is never used.
-    private static ImmutableArray<ReadyDevice<TDevice>> Describe(List<TDevice> devices) =>
+    private static ImmutableArray<ReadyDevice<TDevice>> Describe(IEnumerable<TDevice> devices) =>
         [.. devices.Select(d => new ReadyDevice<TDevice>(d) { LedSignature = LedSetSignature.From(new LedMapping<TDevice> { { LedId.Invalid, d } }) })];
 
     protected sealed override RGBDevice CreateDevice(ReadyDevice<TDevice> descriptor) => descriptor.Device;
@@ -183,12 +237,15 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
     private async Task RestoreAsync(TDevice device)
     {
+        var restore = Task.CompletedTask;
         try
         {
-            await device.RestoreAsync().WaitAsync(RestoreLimit).ConfigureAwait(false);
+            restore = device.RestoreAsync();
+            await restore.WaitAsync(RestoreLimit).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
+            restore.OnLateFailure(ex => Core.Logger.WriteVerbose($"[{Name}] {device.DeviceInfo.DeviceName} could not go back to how it was: {ex.Message}"));
             Core.Logger.WriteConsole(LoggerTypes.Devices, $"[{Name}] {device.DeviceInfo.DeviceName} took too long to go back to how it was.");
         }
         catch (Exception ex)

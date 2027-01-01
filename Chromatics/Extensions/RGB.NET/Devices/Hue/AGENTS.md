@@ -19,7 +19,9 @@ Drives bulbs through a Hue bridge using HueApi and CLIP v2. Each bulb is one LED
 ## Rules
 
 - The bridge allows about 10 requests a second. Keep the 100 ms loop limit and never add per-tick requests.
-- The bridge does not repaint a bulb that lost its power. `CheckOpenDevicesAsync` asks it about every 30 seconds which bulbs are back.
+- The bridge does not repaint a bulb that lost its power. `CheckOpenDevicesAsync` asks it every 30 seconds which bulbs are back.
+- Judge each bridge by itself. Bulbs behind one that does not answer stay as they are, and lost ones stay lost until it does.
+- HueApi cannot cancel a request. Ask through `AskAsync`, which stops waiting after 10 seconds.
 - Restore bulbs one at a time with a pause. The bridge drops parallel writes.
 - Send brightness as `Dimming`. Scaling RGB does not change the colour point the bulb receives.
 - Send black as `On = false`, and keep brightness between 1 and 100.

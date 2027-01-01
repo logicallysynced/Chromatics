@@ -61,11 +61,10 @@ public sealed class HueProviderTests : ProviderTest
     public async Task ABridgeThatIsAwayAtTheStart_IsFoundLater()
     {
         _bridge.IsAway = true;
-        var provider = await StartAsync();
+        await StartAsync();
         Assert.Empty(Devices);
 
         _bridge.IsAway = false;
-        provider.RequestRescan();
 
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
@@ -78,13 +77,10 @@ public sealed class HueProviderTests : ProviderTest
         await Wait.UntilAsync(() => _bridge.X > 0.6);
 
         _bridge.IsBulbConnected = false;
-        var asked = provider.Checks;
-        provider.RequestRescan();
-        await Wait.UntilAsync(() => provider.Checks > asked);
+        await provider.CheckedTwiceAsync();
         _bridge.ShowOwnColour();
         _bridge.IsBulbConnected = true;
-        provider.RequestRescan();
-        await Wait.UntilAsync(() => provider.Checks > asked + 1);
+        await provider.CheckedTwiceAsync();
         NextFrame();
 
         await Wait.UntilAsync(() => _bridge.X > 0.6);
@@ -97,12 +93,58 @@ public sealed class HueProviderTests : ProviderTest
         Paint(Rgb.Of(255, 0, 0));
         await Wait.UntilAsync(() => _bridge.X > 0.6);
 
-        provider.RequestRescan();
-        await Wait.UntilAsync(() => provider.Checks > 1);
+        await provider.CheckedTwiceAsync();
         NextFrame();
         await Task.Delay(300, Cancel);
 
         Assert.Single(_bridge.Writes);
+    }
+
+    // A bulb can lose its power while the bridge is busy, and come back after.
+    [Fact]
+    public async Task ABridgeThatIsAwayForAMoment_StillKnowsWhichBulbLostItsPower()
+    {
+        var provider = await StartAsync();
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+        _bridge.IsBulbConnected = false;
+        await provider.CheckedTwiceAsync();
+
+        _bridge.IsAway = true;
+        await provider.CheckedTwiceAsync();
+        Assert.Equal(DeviceConnectionState.Connected, Devices.Single().ConnectionState);
+        _bridge.ShowOwnColour();
+        _bridge.IsBulbConnected = true;
+        _bridge.IsAway = false;
+        await provider.CheckedTwiceAsync();
+        NextFrame();
+
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+    }
+
+    // RGB.NET tries a lost light again after a second, and each time it is listed the user is told it is back.
+    [Fact]
+    public async Task ABridgeThatIsGone_KeepsItsLightsLostUntilItAnswers()
+    {
+        await StartAsync();
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+
+        _bridge.IsAway = true;
+        Paint(Rgb.Of(0, 0, 255));
+        var bulb = Devices.Single();
+        await Wait.UntilAsync(() => bulb.ConnectionState == DeviceConnectionState.Disconnected);
+        var end = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < end)
+        {
+            Assert.Equal(DeviceConnectionState.Disconnected, bulb.ConnectionState);
+            await Task.Delay(10, Cancel);
+        }
+
+        _bridge.IsAway = false;
+        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Connected);
+        NextFrame();
+        await Wait.UntilAsync(() => _bridge.X < 0.3);
     }
 
     [Fact]
@@ -128,6 +170,15 @@ public sealed class HueProviderTests : ProviderTest
     {
         /// <summary>How often it asked which bulbs have power.</summary>
         public volatile int Checks;
+
+        /// <summary>The second check began after the call, so it sees what the test changed.</summary>
+        public async Task CheckedTwiceAsync()
+        {
+            var before = Checks;
+            await Wait.UntilAsync(() => Checks >= before + 2);
+        }
+
+        protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
 
         protected override LocalHueApi CreateBridge(string ip, string key) => new(ip, key, new HttpClient(bridge, disposeHandler: false));
 

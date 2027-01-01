@@ -15,6 +15,11 @@ internal sealed class FakeWindowsLamps : WindowsLamps
 
     public override TimeSpan SettleTime => TimeSpan.FromMilliseconds(20);
 
+    public override TimeSpan RetryInterval => TimeSpan.FromMilliseconds(300);
+
+    /// <summary>Windows lists the devices but does not open them.</summary>
+    public volatile bool IsRefusing;
+
     public override void StartWatching() => IsWatching = true;
 
     public override void StopWatching() => IsWatching = false;
@@ -26,6 +31,8 @@ internal sealed class FakeWindowsLamps : WindowsLamps
 
     public override Task<ILamps?> OpenAsync(string id)
     {
+        if (IsRefusing) return Task.FromResult<ILamps?>(null);
+
         lock (_devices)
         {
             var device = _devices.Single(d => d.Path == id);
@@ -34,7 +41,6 @@ internal sealed class FakeWindowsLamps : WindowsLamps
         }
     }
 
-    /// <summary>Plugs devices in. Without one, Windows only reports a change.</summary>
     public void Plug(params FakeLamps[] devices)
     {
         lock (_devices) _devices.AddRange(devices);

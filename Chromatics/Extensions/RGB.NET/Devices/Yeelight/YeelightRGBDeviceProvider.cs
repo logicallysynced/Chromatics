@@ -17,12 +17,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         public List<YeelightClientDefinition> ClientDefinitions { get; } = [];
 
         // Kept while the provider runs. A light that comes back after a power
-        // cut can show our colours, and those are not the ones to put back.
+        // cut can show our colours, and those are not the ones to put back. Null for
+        // one that did not say.
         private readonly Dictionary<string, YeelightOriginalState> _originals = [];
+        private readonly HashSet<string> _withoutMusic = [];
 
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !IsKeyOpen(d.Id));
 
-        protected override void OnDisconnected() => _originals.Clear();
+        protected override void OnDisconnected()
+        {
+            _originals.Clear();
+            _withoutMusic.Clear();
+        }
 
         protected override async IAsyncEnumerable<YeelightDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -90,18 +96,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             if (_originals.TryGetValue(def.Id, out var known)) return known;
 
             var values = await connection.GetPropertiesAsync(YeelightOriginalState.Properties, TimeSpan.FromSeconds(1.5), cancellationToken).ConfigureAwait(false);
-            if (YeelightOriginalState.Parse(values, def.HasBackgroundLight) is { } original) return _originals[def.Id] = original;
-
-            Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Yeelight] {def.Label} did not say what it shows, so Chromatics cannot put that back later.", forwardToSentry: false);
-            return null;
+            var original = _originals[def.Id] = YeelightOriginalState.Parse(values, def.HasBackgroundLight);
+            if (original == null)
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Yeelight] {def.Label} did not say what it shows, so Chromatics cannot put that back later.", forwardToSentry: false);
+            return original;
         }
 
-        private static async Task TryEnterMusicModeAsync(YeelightClientDefinition def, YeelightConnection connection)
+        private async Task TryEnterMusicModeAsync(YeelightClientDefinition def, YeelightConnection connection)
         {
             if (FindLocalAddress(def.Endpoint.Address) is not { } localIp) return;
 
             bool ok = await connection.EnterMusicModeAsync(localIp, TimeSpan.FromMilliseconds(1500)).ConfigureAwait(false);
-            if (!ok)
+            if (!ok && _withoutMusic.Add(def.Id))
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     $"[Yeelight] {def.Label}: Music Mode handshake failed (firewall blocking reverse TCP?); falling back to outbound (rate-capped).",
                     forwardToSentry: false);

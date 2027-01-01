@@ -76,10 +76,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         // custom effect — the firmware writes SET_LEDS payload bytes into
         // g_openrgb_direct_mode_colors[] regardless of active mode, but those
         // colors only reach the hardware when OPENRGB_DIRECT is the active
-        // mode. The mode index for OPENRGB_DIRECT depends on which other
-        // built-in effects are compiled in; callers must discover it via
-        // Cmd_GetEnabledModes (it's the highest index not in the enabled-modes
-        // list) or set it indirectly via the firmware's keymap.
+        // mode.
         public static void BuildSetMode(Span<byte> payload, byte hue, byte sat, byte val, byte mode, byte speed, bool save)
         {
             payload.Clear();
@@ -105,12 +102,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[1] = firstLed;
             payload[2] = count;
             rgbBytes.CopyTo(payload.Slice(3, count * 3));
-        }
-
-        public static void BuildGetEnabledModes(Span<byte> payload)
-        {
-            payload.Clear();
-            payload[0] = Cmd_GetEnabledModes;
         }
 
         // ── Reply parsers ─────────────────────────────────────────────

@@ -88,8 +88,10 @@ internal sealed class OpenRgbQmkSimulator(string path = "openrgb", int vendorId 
     : QmkSimulator(path, vendorId, "Key Board", 64)
 {
     /// <summary>The effect that shows the colours from the PC.</summary>
-    public byte DirectMode { get; init; } = 1;
-    public byte[] RefusedModes { get; init; } = [];
+    private const byte DirectMode = 1;
+
+    /// <summary>How many effects the firmware has. It refuses higher numbers.</summary>
+    public int Effects { get; init; } = 45;
 
     /// <summary>Questions about the keys that get no answer, one each.</summary>
     public Queue<bool> LostPages { get; } = new();
@@ -125,7 +127,7 @@ internal sealed class OpenRgbQmkSimulator(string path = "openrgb", int vendorId 
             case 0x06: (reply[1], reply[2], reply[3]) = (1, 2, 3); break;
             case 0x07:
                 Assert.Equal(0, data[6]); // saving wears out the memory of the keyboard
-                var isRefused = RefusedModes.Contains(data[4]);
+                var isRefused = data[4] >= Effects;
                 if (!isRefused) (Hue, Sat, Val, Mode, Speed) = (data[1], data[2], data[3], data[4], data[5]);
                 reply[^2] = (byte)(isRefused ? 25 : 50);
                 break;

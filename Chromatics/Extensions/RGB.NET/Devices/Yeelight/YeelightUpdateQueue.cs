@@ -19,6 +19,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         private readonly YeelightOriginalState _original;
         private readonly Lock _lock = new();
 
+        // Switching on and putting back both take several commands. Mixed up, the
+        // light would end on the wrong colour.
+        private readonly SemaphoreSlim _switching = new(1, 1);
+
+        // Whether the light may show something else than the user last chose.
+        private volatile bool _isTaken;
+
         // Latches after the first failed send is surfaced so a bulb that
         // stays unreachable doesn't repeat the device error every retry
         // interval. Cleared by the next successful send.
@@ -71,31 +78,52 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         /// <summary>A light that is off refuses every colour, so the last one goes out again.</summary>
         public async Task SwitchOnAsync()
         {
-            if (IsSilent) return;
+            await _switching.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (IsSilent) return;
 
-            await _connection.SetPowerAsync(true).ConfigureAwait(false);
-            if (_def.HasBackgroundLight) await _connection.SetBackgroundPowerAsync(true).ConfigureAwait(false);
-            ResetCache();
-            RequestResend();
+                _isTaken = true;
+                await _connection.SetPowerAsync(true).ConfigureAwait(false);
+                if (_def.HasBackgroundLight) await _connection.SetBackgroundPowerAsync(true).ConfigureAwait(false);
+                ResetCache();
+                RequestResend();
+            }
+            finally { _switching.Release(); }
         }
 
-        /// <summary>Shows what the light showed before Chromatics, and switches it off if it was off.</summary>
+        /// <summary>
+        /// Shows what the light showed before Chromatics, and switches it off if it
+        /// was off. Does nothing to a light that is already put back, because the
+        /// user can have chosen another colour since.
+        /// </summary>
         public async Task RestoreAsync()
         {
-            if (_original == null || IsLost) return;
-
-            await _connection.ShowAsync(_original.Main, isBackground: false).ConfigureAwait(false);
-            if (!_original.Main.IsOn) await _connection.SetPowerAsync(false).ConfigureAwait(false);
-
-            if (_original.Background is { } background)
+            await _switching.WaitAsync().ConfigureAwait(false);
+            try
             {
-                await _connection.ShowAsync(background, isBackground: true).ConfigureAwait(false);
-                if (!background.IsOn) await _connection.SetBackgroundPowerAsync(false).ConfigureAwait(false);
-            }
+                if (_original == null || IsLost || !_isTaken) return;
 
-            // The connection can close right after this, and a bulb may drop
-            // what it has not read by then.
-            await Task.Delay(100).ConfigureAwait(false);
+                if (!await PutBackAsync(_original.Main, isBackground: false).ConfigureAwait(false)) return;
+                if (_original.Background is { } background && !await PutBackAsync(background, isBackground: true).ConfigureAwait(false)) return;
+                _isTaken = false;
+
+                // The connection can close right after this, and a bulb may drop
+                // what it has not read by then.
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+            finally { _switching.Release(); }
+        }
+
+        // False once the user turned the light on again, so Chromatics is painting.
+        private async Task<bool> PutBackAsync(YeelightLightState state, bool isBackground)
+        {
+            if (!IsSilent) return false;
+            await _connection.ShowAsync(state, isBackground).ConfigureAwait(false);
+
+            if (!IsSilent) return false;
+            if (!state.IsOn) await (isBackground ? _connection.SetBackgroundPowerAsync(false) : _connection.SetPowerAsync(false)).ConfigureAwait(false);
+            return true;
         }
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
@@ -103,6 +131,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             lock (_lock)
             {
                 if (IsSilent) return true;
+                _isTaken = true;
 
                 // One colour per channel, the brightest if several LEDs share one.
                 Color? mainColor = null;

@@ -60,5 +60,5 @@ public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null
 
     private void OnDeviceListChanged(object? sender, DeviceListChangedEventArgs e) => DevicesMayHaveChanged();
 
-    private static RGBDeviceProviderOptions CreateOptions(UsbBus bus) => new() { Watch = { Debounce = bus.SettleTime } };
+    private static RGBDeviceProviderOptions CreateOptions(UsbBus bus) => new() { Watch = { Debounce = bus.SettleTime, FallbackPollInterval = bus.RetryInterval } };
 }

@@ -184,19 +184,31 @@ public class DynamicLightingProviderTests : ProviderTest
     {
         var keyboard = new FakeLamps("razer", "Huntsman", Razer, 2);
         _owned.Add(Razer);
-        await StartAsync(keyboard, _mouse);
+        var provider = await StartAsync(keyboard, _mouse);
         Assert.Single(Devices);
 
-        _windows.Plug();
+        // What the app does when a vendor provider is turned on or off.
+        provider.RequestRescan();
         await Task.Delay(150, Cancel);
         Assert.Equal(1, keyboard.Opens);
 
         _owned.Clear();
-        _windows.Plug();
+        provider.RequestRescan();
         await Wait.UntilAsync(() => Devices.Count == 2);
 
         _owned.Add(Razer);
-        _windows.Plug();
+        provider.RequestRescan();
         await Wait.UntilAsync(() => Devices.Count(d => d.ConnectionState == DeviceConnectionState.Connected) == 1);
+    }
+
+    [Fact]
+    public async Task DeviceThatWindowsDoesNotOpen_IsTriedAgain()
+    {
+        _windows.IsRefusing = true;
+        await StartAsync(_mouse);
+        Assert.Empty(Devices);
+
+        _windows.IsRefusing = false;
+        await Wait.UntilAsync(() => Devices.Count == 1);
     }
 }

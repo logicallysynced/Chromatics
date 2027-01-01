@@ -118,7 +118,6 @@ public class EVisionProviderTests : ProviderTest
         Paint(Rgb.Of(200, 0, 0));
         await Wait.UntilAsync(() => Devices[0].ConnectionState == DeviceConnectionState.Disconnected);
 
-        _usb.Plug(); // Windows reports a change
         await Wait.UntilAsync(() => Devices is [{ ConnectionState: DeviceConnectionState.Connected }]);
         Paint(Rgb.Of(200, 0, 0));
         await Wait.UntilAsync(() => _keyboard.Shows(200, 0, 0));
@@ -179,7 +178,6 @@ public class EVisionProviderTests : ProviderTest
         Assert.Empty(Devices);
 
         _keyboard.IsBlocked = false;
-        _usb.Plug();
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
 }

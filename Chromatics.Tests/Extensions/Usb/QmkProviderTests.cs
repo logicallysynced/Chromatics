@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using Chromatics.Core;
+using Chromatics.Models;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.QmkRawHid;
 using RGB.NET.Core;
@@ -228,18 +231,19 @@ public class QmkProviderTests : ProviderTest
     }
 
     // Other ids for the same keys would lose the user's layers.
-    [Fact]
-    public async Task LayoutThatStopsHalfway_IsNotUsed()
+    // Three tries for the first page of eight, or for the second.
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true, true)]
+    public async Task LayoutThatIsNotWhole_IsNotUsed(params bool[] pages)
     {
-        // Three tries for the second page of eight.
-        foreach (var isLost in new[] { false, true, true, true }) _perKey.LostPages.Enqueue(isLost);
+        foreach (var isLost in pages) _perKey.LostPages.Enqueue(isLost);
         await StartAsync(_perKey);
         Assert.Empty(Devices);
         Assert.Equal(0, _perKey.OpenNow);
 
-        _usb.Plug(_via);
-        await Wait.UntilAsync(() => Devices.Count == 2);
-        Assert.Contains(Devices, device => device.Leds.Count() == _keys.Length);
+        await Wait.UntilAsync(() => Devices.Count == 1);
+        Assert.Equal(_keys.Length, Devices[0].Leds.Count());
     }
 
     [Fact]
@@ -252,13 +256,69 @@ public class QmkProviderTests : ProviderTest
     }
 
     [Fact]
-    public async Task FirmwareWithTheDirectEffectLast_IsSwitchedToIt()
+    public async Task FirmwareThatRefusesTheDirectEffect_TellsTheUser()
     {
-        var other = new OpenRgbQmkSimulator(keys: _keys) { DirectMode = 4, RefusedModes = [1] };
-        await StartAsync(other);
-        Paint(Rgb.Of(200, 0, 0));
+        var other = new OpenRgbQmkSimulator(keys: _keys) { Effects = 1, Mode = 0 };
+        var lines = new ConcurrentQueue<string>();
+        void Listen(object? _, OnConsoleLoggedEventArgs e) => lines.Enqueue(e.Message);
+        Logger.OnConsoleLogged += Listen;
+        try
+        {
+            await StartAsync(other);
+            Paint(Rgb.Of(200, 0, 0));
+            await Wait.UntilAsync(() => lines.Any(line => line.Contains("Key Board refused the OpenRGB direct effect")));
+        }
+        finally { Logger.OnConsoleLogged -= Listen; }
 
-        await Wait.UntilAsync(() => other.Shown?.All(color => color == Red) == true);
+        Assert.Null(other.Shown);
+        Assert.Single(Devices);
+    }
+
+    // RGB.NET gives up after three failed frames and the keyboard is opened again, still showing our colours.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OpenedAgainAfterErrors_StillGetsItsOwnEffectBack(bool isPerKey)
+    {
+        QmkSimulator keyboard = isPerKey ? _perKey : _via;
+        var before = keyboard.Lighting;
+        var provider = await StartAsync(keyboard);
+        Paint(Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => keyboard.Mode == 1);
+        await Task.Delay(100, Cancel);
+        var first = Devices[0];
+
+        lock (keyboard.WriteErrors)
+            for (var i = 0; i < 1000; i++) keyboard.WriteErrors.Enqueue(new TimeoutException("busy"));
+        Paint(Rgb.Of(0, 200, 0));
+        await Wait.UntilAsync(() => keyboard.OpenNow == 0);
+        lock (keyboard.WriteErrors) keyboard.WriteErrors.Clear();
+        await Wait.UntilAsync(() => Devices is [{ ConnectionState: DeviceConnectionState.Connected } device] && device != first);
+        Paint(Rgb.Of(0, 0, 200));
+        await Wait.UntilAsync(() => isPerKey ? _perKey.Shown?.All(color => color == (0, 0, 200)) == true : _via.Hue == 170);
+
+        await provider.StopAsync(Cancel);
+        Assert.Equal(before, keyboard.Lighting);
+    }
+
+    // The port can have another keyboard the next time, or this one with another effect.
+    [Fact]
+    public async Task PulledOut_IsAskedForItsEffectAgain()
+    {
+        var provider = await StartAsync(_via);
+        Paint(Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => _via.Mode == 1);
+
+        _usb.Unplug(_via);
+        await Wait.UntilAsync(() => Devices.All(d => d.ConnectionState == DeviceConnectionState.Disconnected));
+        var again = new ViaSimulator { Mode = 12 };
+        _usb.Plug(again);
+        await Wait.UntilAsync(() => Devices is [{ ConnectionState: DeviceConnectionState.Connected }]);
+        Paint(Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => again.Mode == 1);
+
+        await provider.StopAsync(Cancel);
+        Assert.Equal(12, again.Mode);
     }
 
     [Fact]
@@ -280,7 +340,6 @@ public class QmkProviderTests : ProviderTest
         Assert.Empty(Devices);
 
         _perKey.IsBlocked = false;
-        _usb.Plug(_via);
-        await Wait.UntilAsync(() => Devices.Count == 2);
+        await Wait.UntilAsync(() => Devices.Count == 1);
     }
 }

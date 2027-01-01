@@ -11,6 +11,8 @@ internal sealed class FakeUsbBus(FakeUsbBus.Ports ports) : UsbBus(ports)
 
     public override TimeSpan SettleTime => TimeSpan.FromMilliseconds(20);
 
+    public override TimeSpan RetryInterval => TimeSpan.FromMilliseconds(300);
+
     public void Plug(params FakeUsbDevice[] devices) => ports.Change(list => list.AddRange(devices));
 
     public void Unplug(FakeUsbDevice device)

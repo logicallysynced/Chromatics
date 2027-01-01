@@ -25,7 +25,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 
         /// <param name="wanted">Which devices to ask. Asking opens a keyboard for a moment, so leave out the ones in use.</param>
         /// <param name="isQuiet">For searches that repeat. Leaves out what the first one already said.</param>
-        public static IReadOnlyList<Candidate> Discover(UsbBus bus, Func<HidDevice, bool> wanted = null, bool isQuiet = false)
+        /// <param name="onSilent">Called for each keyboard that could not be opened or did not answer.</param>
+        public static IReadOnlyList<Candidate> Discover(UsbBus bus, Func<HidDevice, bool> wanted = null, bool isQuiet = false, Action onSilent = null)
         {
             IReadOnlyList<HidDevice> all;
             try { all = bus.List(); }
@@ -48,8 +49,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
                 {
                     Logger.WriteVerbose($"[QMK] {name}: {found.Protocol}, {found.LedCount} LEDs.");
                     results.Add(found);
+                    continue;
                 }
-                else if (!isQuiet && isOpen)
+
+                onSilent?.Invoke();
+                if (!isQuiet && isOpen)
                     Logger.WriteConsole(LoggerTypes.Devices,
                         $"[QMK] {name} did not answer as VIA or OpenRGB-QMK: {problem} " +
                         "If you build the firmware yourself, its RAW_EPSIZE has to be the same everywhere. Add OPT_DEFS += -DRAW_EPSIZE=64 to rules.mk.",

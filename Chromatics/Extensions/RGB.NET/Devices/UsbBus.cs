@@ -21,6 +21,9 @@ public partial class UsbBus(DeviceList devices)
     /// </summary>
     public virtual TimeSpan SettleTime => TimeSpan.FromMilliseconds(1500);
 
+    /// <summary>How long until a device that could not be opened is tried again. Another app closing it is not reported.</summary>
+    public virtual TimeSpan RetryInterval => TimeSpan.FromSeconds(30);
+
     public event EventHandler<DeviceListChangedEventArgs> Changed
     {
         add => devices.Changed += value;
