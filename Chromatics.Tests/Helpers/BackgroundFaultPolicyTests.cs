@@ -83,4 +83,10 @@ public class BackgroundFaultPolicyTests
         Assert.False(BackgroundFaultPolicy.IsBenign(
             new InvalidOperationException("top", inner)));
     }
+
+    // CHROMATICS-1Y: a light or server that was not listening.
+    [Fact]
+    public void AnUnobservedRefusedConnectionIsBenign()
+        => Assert.True(BackgroundFaultPolicy.IsBenign(
+            new AggregateException(new SocketException((int)SocketError.ConnectionRefused))));
 }
