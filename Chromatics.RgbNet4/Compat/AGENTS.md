@@ -21,6 +21,8 @@ Gives effects on RGB.NET 4.0 the behaviour they had on 3.2, plus the few classes
 
 ## Rules
 
+- `DeviceHost` owns its providers, not the surface. Call `CloseAsync` before disposing the surface, or smart lights are not put back.
+- A provider in the `Ready` state has not listed its devices yet, and can still fail. Do not tell the user it is connected on that alone.
 - Add and remove providers through `DeviceHost`. RGB.NET throws on the blocking calls inside provider events.
 - `DeviceHost` events come from provider threads. Move to the UI thread before touching a view model.
 - On 3.2 the same names are aliases in [RgbNetCompat.cs](../../Chromatics/Extensions/RGB.NET/AGENTS.md). Change both together.

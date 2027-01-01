@@ -7,8 +7,10 @@ namespace Chromatics.Extensions.RGB.NET;
 /// <summary>Sends RGB.NET's warnings to the console tab and its other messages to verbose.log.</summary>
 public sealed class ConsoleLoggerFactory : ILoggerFactory, ILogger
 {
-    // A failed connect and a lost session. DeviceHost reports both in plainer words.
-    private static readonly int[] _reportedByHost = [2011, 2014];
+    // DeviceHost reports these in plainer words: a slow start, a failed connect,
+    // a lost session, a device list that failed, and failed writes. A failed
+    // write is retried, and the device counts as lost if that does not help.
+    private static readonly int[] _reportedByHost = [2002, 2011, 2014, 2020, 3010, 3011];
 
     public ILogger CreateLogger(string categoryName) => this;
 

@@ -9,6 +9,8 @@ namespace Chromatics.Tests.Core;
 [Collection("MappingLayers")]
 public class DeviceProvidersTests
 {
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
+
     private static readonly PropertyInfo[] _enabledSettings = typeof(SettingsModel).GetProperties()
         .Where(p => p.PropertyType == typeof(bool) && p.Name.StartsWith("device") && p.Name.EndsWith("Enabled"))
         .ToArray();
@@ -61,18 +63,18 @@ public class DeviceProvidersTests
     }
 
     [Fact]
-    public void LightsThatArePutBack_CloseTogether() =>
+    public async Task LightsThatArePutBack_CloseTogether() =>
         Assert.Equal(["Hue", "LIFX", "Nanoleaf"], DeviceProviders.All.Where(e => e.RestoresLights).Select(e => e.Name));
 
     [Fact]
-    public void Load_RegistersTheDevicesOnce_AndUnloadReleasesThem()
+    public async Task Load_RegistersTheDevicesOnce_AndUnloadReleasesThem()
     {
         var provider = new FakeProvider("Registry Board");
-        var entry = Entry(provider);
+        var entry = new FakeEntry(provider).Entry;
 
-        var load = DeviceProviders.Load(entry);
+        var load = await DeviceProviders.Load(entry);
         Assert.Equal(new ProviderLoad(ProviderLoadState.Loaded, 1), load);
-        DeviceProviders.Load(entry);
+        await DeviceProviders.Load(entry);
         Assert.Equal(1, provider.Starts);
         Assert.Contains(RGBController.GetLiveDevices().Values, d => d.DeviceInfo.DeviceName == "Registry Board");
 
@@ -81,95 +83,95 @@ public class DeviceProvidersTests
         Assert.DoesNotContain(RGBController.GetLiveDevices().Values, d => d.DeviceInfo.DeviceName == "Registry Board");
         Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
 
-        DeviceProviders.Unload(entry);
+        await DeviceProviders.Unload(entry);
         Assert.Equal(1, provider.Disposals);
     }
 
     [Fact]
-    public void Load_ReportsAProviderThatFailsToStart()
+    public async Task Load_ReportsAProviderThatFailsToStart()
     {
-        var entry = Entry(new FakeProvider("Broken Board") { StartError = new InvalidOperationException("no service") });
+        var entry = new FakeEntry(new FakeProvider("Broken Board") { StartError = new InvalidOperationException("no service") }).Entry;
 
-        var load = DeviceProviders.Load(entry);
+        var load = await DeviceProviders.Load(entry);
 
         Assert.Equal(ProviderLoadState.Failed, load.State);
         Assert.Contains("no service", load.Error.Message);
         Assert.Equal(0, load.Devices);
-        DeviceProviders.Unload(entry);
+        await DeviceProviders.Unload(entry);
     }
 
     [Fact]
-    public void Unload_ReleasesAProviderThatNeverRegistered()
+    public async Task Unload_ReleasesAProviderThatNeverRegistered()
     {
         var device = new FakeDevice("Shared Board");
-        var first = Entry(new FakeProvider("Shared Board") { Device = device });
+        var first = new FakeEntry(new FakeProvider("Shared Board") { Device = device }).Entry;
         var provider = new FakeProvider("Shared Board") { Device = device };
-        var second = Entry(provider);
-        DeviceProviders.Load(first);
+        var second = new FakeEntry(provider).Entry;
+        await DeviceProviders.Load(first);
 
-        Assert.Equal(ProviderLoadState.Failed, DeviceProviders.Load(second).State);
+        Assert.Equal(ProviderLoadState.Failed, (await DeviceProviders.Load(second)).State);
         Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
 
-        DeviceProviders.Unload(second);
+        await DeviceProviders.Unload(second);
         Assert.Equal(1, provider.Disposals);
-        DeviceProviders.Unload(first);
+        await DeviceProviders.Unload(first);
     }
 
     // With no lights adopted, LIFX loads without touching the network.
     [Fact]
-    public void RestoresLights_KnowsTheLoadedProvider()
+    public async Task RestoresLights_KnowsTheLoadedProvider()
     {
         Assert.Empty(AppSettings.GetSettings().deviceLifxAdoptedDevices);
-        DeviceProviders.Load(DeviceProviders.Lifx);
+        await DeviceProviders.Load(DeviceProviders.Lifx);
         var provider = Chromatics.Extensions.RGB.NET.Devices.LIFX.LifxRGBDeviceProvider.Instance;
 
         Assert.True(DeviceProviders.RestoresLights(provider));
         Assert.False(DeviceProviders.RestoresLights(new object()));
 
-        DeviceProviders.Unload(DeviceProviders.Lifx);
+        await DeviceProviders.Unload(DeviceProviders.Lifx);
         Assert.False(DeviceProviders.RestoresLights(provider));
     }
 
     [Fact]
-    public void Load_ReportsAProblemTheProviderKeptToItself()
+    public async Task Load_ReportsAProblemTheProviderKeptToItself()
     {
         var hidden = new IOException("refused");
-        var entry = Entry(new FakeProvider("Quiet Board"), findProblem: () => hidden);
+        var entry = new FakeEntry(new FakeProvider("Quiet Board"), findProblem: () => hidden).Entry;
 
-        Assert.Equal(new ProviderLoad(ProviderLoadState.Failed, 1, hidden), DeviceProviders.Load(entry));
-        DeviceProviders.Unload(entry);
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Failed, 1, hidden), await DeviceProviders.Load(entry));
+        await DeviceProviders.Unload(entry);
     }
 
     [Fact]
-    public void Load_SurvivesABlockedLibrary()
+    public async Task Load_SurvivesABlockedLibrary()
     {
-        var entry = Entry(() => throw new FileLoadException("blocked"));
+        var entry = new FakeEntry(() => throw new FileLoadException("blocked")).Entry;
 
-        Assert.Equal(ProviderLoadState.Blocked, DeviceProviders.Load(entry).State);
+        Assert.Equal(ProviderLoadState.Blocked, (await DeviceProviders.Load(entry)).State);
         Assert.True(DeviceProviders.Unload(entry).IsCompleted);
     }
 
     [Fact]
-    public void Load_SkipsAProviderThatIsNotSetUp()
+    public async Task Load_SkipsAProviderThatIsNotSetUp()
     {
         var hinted = false;
-        var entry = Entry(() => null, afterLoad: () => hinted = true);
+        var entry = new FakeEntry(() => null, afterLoad: () => hinted = true).Entry;
 
-        Assert.Equal(ProviderLoadState.NotSetUp, DeviceProviders.Load(entry).State);
+        Assert.Equal(ProviderLoadState.NotSetUp, (await DeviceProviders.Load(entry)).State);
         Assert.False(hinted);
     }
 
     [Fact]
-    public void AfterLoad_RunsOnceTheDevicesAreKnown()
+    public async Task AfterLoad_RunsOnceTheDevicesAreKnown()
     {
         var provider = new FakeProvider("Hinted Board");
         var seen = -1;
-        var entry = Entry(() => provider, afterLoad: () => seen = provider.Devices.Count);
+        var entry = new FakeEntry(() => provider, afterLoad: () => seen = provider.Devices.Count).Entry;
 
-        DeviceProviders.Load(entry);
+        await DeviceProviders.Load(entry);
 
         Assert.Equal(1, seen);
-        DeviceProviders.Unload(entry);
+        await DeviceProviders.Unload(entry);
     }
 
     [Fact]
@@ -177,7 +179,7 @@ public class DeviceProvidersTests
     {
         using var connected = new ManualResetEventSlim();
         var provider = new FakeProvider("Slow Bulb") { WaitFor = connected };
-        var entry = Entry(provider);
+        var entry = new FakeEntry(provider).Entry;
 
         var loading = DeviceProviders.LoadInBackground(entry);
         var unloading = DeviceProviders.Unload(entry);
@@ -191,6 +193,103 @@ public class DeviceProvidersTests
         Assert.Equal(1, provider.Starts);
         Assert.Equal(1, provider.Disposals);
         Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
+    }
+
+    // Launch loads on its own thread, so a tile can be clicked meanwhile.
+    [Fact]
+    public async Task TurningOffDuringALaunchLoad_LeavesNothingBehind()
+    {
+        using var ready = new ManualResetEventSlim();
+        var provider = new FakeProvider("Launch Board") { WaitFor = ready };
+        var entry = new FakeEntry(provider).Entry;
+
+        var launching = Task.Run(() => DeviceProviders.Load(entry).Wait(_patience), TestContext.Current.CancellationToken);
+        Assert.True(provider.Started.Wait(_patience, TestContext.Current.CancellationToken));
+        var unloading = DeviceProviders.Unload(entry);
+        Assert.False(unloading.IsCompleted);
+        Assert.Equal(0, provider.Disposals);
+
+        ready.Set();
+        await unloading.WaitAsync(_patience, TestContext.Current.CancellationToken);
+        Assert.True(await launching);
+
+        Assert.Equal(1, provider.Disposals);
+        Assert.DoesNotContain(provider, RGBController.GetDeviceProviders());
+    }
+
+    [Fact]
+    public async Task LoadIfEnabled_ReadsTheSettingWhenItsTurnComes()
+    {
+        using var ready = new ManualResetEventSlim();
+        var provider = new FakeProvider("Turned Off Board") { WaitFor = ready };
+        var fake = new FakeEntry(provider);
+
+        _ = DeviceProviders.LoadInBackground(fake.Entry);
+        _ = DeviceProviders.Unload(fake.Entry);
+        var launch = DeviceProviders.LoadIfEnabled(fake.Entry);
+        fake.IsOn = false;
+        ready.Set();
+
+        Assert.Equal(ProviderLoadState.NotSetUp, (await launch.WaitAsync(_patience, TestContext.Current.CancellationToken)).State);
+        Assert.Equal(1, provider.Starts);
+
+        var on = new FakeEntry(new FakeProvider("Turned On Board")).Entry;
+        Assert.Equal(ProviderLoadState.Loaded, (await DeviceProviders.LoadIfEnabled(on)).State);
+        await DeviceProviders.Unload(on);
+    }
+
+    // Some vendor libraries expect to stay on the thread that started them.
+    [Fact]
+    public void Load_StaysOnTheCallersThread_WhenNothingIsRunning()
+    {
+        var thread = 0;
+        var entry = new FakeEntry(() => { thread = Environment.CurrentManagedThreadId; return null; }).Entry;
+
+        Assert.True(DeviceProviders.Load(entry).IsCompleted);
+
+        Assert.Equal(Environment.CurrentManagedThreadId, thread);
+    }
+
+    [Fact]
+    public async Task LoadingAgain_KeepsTheRunningSetupAndItsError()
+    {
+        var setups = 0;
+        var provider = new FakeProvider("Running Board");
+        var hidden = new IOException("refused");
+        var entry = new FakeEntry(() => { setups++; return provider; }, () => hidden).Entry;
+
+        await DeviceProviders.Load(entry);
+        var again = await DeviceProviders.Load(entry);
+
+        Assert.Equal(1, setups);
+        Assert.Equal(new ProviderLoad(ProviderLoadState.Failed, 1, hidden), again);
+        await DeviceProviders.Unload(entry);
+    }
+
+    [Fact]
+    public async Task Exit_WaitsForALightThatIsStillConnecting()
+    {
+        using var ready = new ManualResetEventSlim();
+        var provider = new FakeProvider("Late Bulb") { WaitFor = ready };
+        var entry = new FakeEntry(provider).Entry;
+        var idle = new FakeEntry(() => null).Entry;
+        var loading = DeviceProviders.LoadInBackground(entry);
+
+        Assert.False(DeviceProviders.FinishPending([idle, entry], TimeSpan.FromMilliseconds(50)));
+        var exiting = Task.Run(() => DeviceProviders.FinishPending([idle, entry], _patience), TestContext.Current.CancellationToken);
+        ready.Set();
+
+        Assert.True(await exiting);
+        Assert.True(loading.IsCompleted);
+        Assert.Contains(provider, RGBController.GetDeviceProviders());
+        await DeviceProviders.Unload(entry);
+    }
+
+    [Fact]
+    public void HiddenChecks_BelongToTheProvidersThatNeedThem()
+    {
+        Assert.Equal(ProviderSetup.FindOpenRgbProblem, DeviceProviders.OpenRgb.FindProblem);
+        Assert.Equal(["PlayStation"], DeviceProviders.All.Where(e => e.AfterLoad != null).Select(e => e.Name));
     }
 
     [Theory]
@@ -208,68 +307,5 @@ public class DeviceProvidersTests
         var settings = new SettingsModel();
         foreach (var property in _enabledSettings) property.SetValue(settings, false);
         return settings;
-    }
-
-    private static DeviceProviderEntry Entry(FakeProvider provider, Func<Exception>? findProblem = null) =>
-        Entry(() => provider, findProblem);
-
-    private static DeviceProviderEntry Entry(Func<object?> prepare, Func<Exception>? findProblem = null, Action? afterLoad = null) => new()
-    {
-        Name = "Fake",
-        IsEnabled = _ => true,
-        SetEnabled = (_, _) => { },
-        Prepare = _ => prepare()!,
-        FindProblem = findProblem,
-        AfterLoad = afterLoad,
-    };
-
-    private sealed class FakeProvider(string deviceName) : AbstractRGBDeviceProvider
-    {
-        public Exception? StartError { get; init; }
-        public ManualResetEventSlim? WaitFor { get; init; }
-        public IRGBDevice? Device { get; init; }
-        public int Starts { get; private set; }
-        public int Disposals { get; private set; }
-
-        protected override void InitializeSDK()
-        {
-            Starts++;
-            WaitFor?.Wait(TimeSpan.FromSeconds(10));
-            if (StartError != null) throw StartError;
-        }
-
-        protected override IEnumerable<IRGBDevice> LoadDevices() => [Device ?? new FakeDevice(deviceName)];
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) Disposals++;
-            base.Dispose(disposing);
-        }
-    }
-
-    private sealed class FakeDevice : AbstractRGBDevice<FakeDeviceInfo>
-    {
-        public FakeDevice(string name) : base(new FakeDeviceInfo(name), new NullQueue()) =>
-            AddLed(LedId.Custom1, new Point(0, 0), new Size(10));
-    }
-
-    private sealed class FakeDeviceInfo(string name) : IRGBDeviceInfo
-    {
-        public RGBDeviceType DeviceType => RGBDeviceType.LedMatrix;
-        public string DeviceName => name;
-        public string Manufacturer => "Test";
-        public string Model => name;
-        public object? LayoutMetadata { get; set; }
-    }
-
-    private sealed class NullQueue : IUpdateQueue
-    {
-        public bool RequiresFlush => false;
-        public int ActiveReferenceCount => 0;
-        public void AddReferencingObject(object obj) { }
-        public void RemoveReferencingObject(object obj) { }
-        public void SetData(ReadOnlySpan<(object, Color)> dataSet) { }
-        public void Reset() { }
-        public void Dispose() { }
     }
 }

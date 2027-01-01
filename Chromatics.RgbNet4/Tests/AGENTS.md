@@ -11,7 +11,7 @@ Parent: [side project](../AGENTS.md).
 - `BrightnessCorrectionTests.cs`: brightness scales colour, keeps alpha and clamps.
 - `CompatTests.cs`: effect stepping, blending, clamping and draw order.
 - `ConsoleLoggerFactoryTests.cs`: which RGB.NET messages reach the console tab.
-- `DeviceHostTests.cs`: plugging, unplugging, disabled devices, vendor app restarts, quick toggling and closing.
+- `DeviceHostTests.cs`: plugging, unplugging, disabled devices, vendor app restarts, slow and failing providers, quick toggling and closing.
 - `EffectStage.cs`: plays an effect on a 4.0 surface for the recorder.
 - `ManualClock.cs`: a clock the recorder moves by fixed steps.
 - `TestBoard.cs`: a virtual device, and a surface with the settings the app needs.

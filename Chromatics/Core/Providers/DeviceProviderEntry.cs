@@ -36,9 +36,11 @@ namespace Chromatics.Core.Providers
 
         internal object Current { get; set; }
 
+        internal ProviderLoad LastLoad { get; set; }
+
         internal Lock Gate { get; } = new();
 
-        internal Task Background { get; set; } = Task.CompletedTask;
+        internal Task LastChange { get; set; } = Task.CompletedTask;
     }
 
     public enum ProviderLoadState

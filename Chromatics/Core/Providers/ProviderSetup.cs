@@ -85,6 +85,9 @@ namespace Chromatics.Core.Providers
         public static string OpenRgbAddress(SettingsModel settings) =>
             string.IsNullOrWhiteSpace(settings.openRgbServerIp) ? "127.0.0.1" : settings.openRgbServerIp.Trim();
 
+        /// <summary>The same server as the console names it.</summary>
+        public static string OpenRgbServer(SettingsModel settings) => $"{OpenRgbAddress(settings)}:{OpenRgbPort}";
+
         public static object OpenRgb(SettingsModel settings)
         {
             var provider = OpenRGBDeviceProvider.Instance;

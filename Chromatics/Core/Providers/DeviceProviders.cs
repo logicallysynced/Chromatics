@@ -1,3 +1,4 @@
+using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.PlayStation;
 using Chromatics.Helpers;
 using RGB.NET.Core;
@@ -186,33 +187,48 @@ namespace Chromatics.Core.Providers
             Hue, PlayStation, Lifx, Nanoleaf, Yeelight, Qmk, Alienware, DynamicLighting, Redragon, EVision,
         ];
 
-        public static ProviderLoad Load(DeviceProviderEntry entry)
-        {
-            var load = new ProviderLoad(ProviderLoadState.Blocked);
-            AssemblyLoadGuard.TryRun(entry.Name, () => load = LoadNow(entry));
-            return load;
-        }
+        /// <summary>
+        /// Loads on the calling thread, or queues behind a change to the same
+        /// provider that is still running. Loading a loaded provider does nothing.
+        /// </summary>
+        public static Task<ProviderLoad> Load(DeviceProviderEntry entry) =>
+            TakeTurn(entry, () => LoadGuarded(entry));
+
+        /// <summary>
+        /// For launch. The setting is read when the turn comes, so a provider the
+        /// user turns off while others are loading stays off.
+        /// </summary>
+        public static Task<ProviderLoad> LoadIfEnabled(DeviceProviderEntry entry) =>
+            TakeTurn(entry, () => entry.IsEnabled(AppSettings.GetSettings())
+                ? LoadGuarded(entry)
+                : new ProviderLoad(ProviderLoadState.NotSetUp));
 
         /// <summary>For providers that search the network or talk to each light in turn.</summary>
-        public static Task LoadInBackground(DeviceProviderEntry entry)
-        {
-            lock (entry.Gate)
-                return entry.Background = After(entry.Background, () => Load(entry));
-        }
+        public static Task<ProviderLoad> LoadInBackground(DeviceProviderEntry entry) =>
+            TakeTurn(entry, () => LoadGuarded(entry), alwaysQueue: true);
 
-        /// <summary>Waits its turn if the provider is still loading in the background.</summary>
-        public static Task Unload(DeviceProviderEntry entry)
+        /// <summary>Waits its turn, like <see cref="Load"/>. Save the setting first, or launch can load it again.</summary>
+        public static Task Unload(DeviceProviderEntry entry) =>
+            TakeTurn(entry, () => AssemblyLoadGuard.TryRun(entry.Name, () => UnloadNow(entry)));
+
+        /// <summary>
+        /// For exit. A light that connects after the others were put back would
+        /// keep the colour Chromatics gave it.
+        /// </summary>
+        public static bool FinishPending(IEnumerable<DeviceProviderEntry> entries, TimeSpan limit)
         {
-            lock (entry.Gate)
+            var pending = new List<(string Name, Task Change)>();
+            foreach (var entry in entries)
             {
-                if (!entry.Background.IsCompleted)
-                    return entry.Background = After(entry.Background, UnloadGuarded);
+                lock (entry.Gate)
+                    if (!entry.LastChange.IsCompleted) pending.Add((entry.Name, entry.LastChange));
             }
 
-            UnloadGuarded();
-            return Task.CompletedTask;
+            if (Task.WhenAll(pending.Select(p => p.Change)).Wait(limit)) return true;
 
-            void UnloadGuarded() => AssemblyLoadGuard.TryRun(entry.Name, () => UnloadNow(entry));
+            var late = string.Join(", ", pending.Where(p => !p.Change.IsCompleted).Select(p => p.Name));
+            Logger.WriteConsole(LoggerTypes.Devices, $"Gave up waiting for {late} to finish connecting. Some lights may keep their last colour.");
+            return false;
         }
 
         public static void SaveEnabled(DeviceProviderEntry entry, bool enabled)
@@ -229,11 +245,45 @@ namespace Chromatics.Core.Providers
         public static bool IsGHubMissing(Exception error) =>
             error?.Message.Contains("Failed to initialize Logitech-SDK", StringComparison.OrdinalIgnoreCase) == true;
 
-        private static Task After(Task previous, Action work) =>
-            previous.ContinueWith(_ => work(), TaskScheduler.Default);
+        // Two changes to one provider at once can dispose it halfway through a
+        // load, and it then stays registered without working.
+        private static Task<T> TakeTurn<T>(DeviceProviderEntry entry, Func<T> change, bool alwaysQueue = false)
+        {
+            var turn = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (entry.Gate)
+            {
+                var previous = entry.LastChange;
+                entry.LastChange = turn.Task;
+                if (alwaysQueue || !previous.IsCompleted)
+                {
+                    previous.ContinueWith(_ => Run(), TaskScheduler.Default);
+                    return turn.Task;
+                }
+            }
+
+            Run();
+            return turn.Task;
+
+            void Run()
+            {
+                try { turn.SetResult(change()); }
+                catch (Exception ex) { turn.SetException(ex); }
+            }
+        }
+
+        private static ProviderLoad LoadGuarded(DeviceProviderEntry entry)
+        {
+            var load = new ProviderLoad(ProviderLoadState.Blocked);
+            AssemblyLoadGuard.TryRun(entry.Name, () => load = LoadNow(entry));
+            return load;
+        }
 
         private static ProviderLoad LoadNow(DeviceProviderEntry entry)
         {
+            // Setting up again would replace the connections a running provider uses.
+            if (entry.Current is IRGBDeviceProvider running && RGBController.GetDeviceProviders().Contains(running))
+                return entry.LastLoad with { Devices = running.Devices.Count() };
+
             if (entry.Prepare(AppSettings.GetSettings()) is not IRGBDeviceProvider provider)
                 return new ProviderLoad(ProviderLoadState.NotSetUp);
 
@@ -242,7 +292,7 @@ namespace Chromatics.Core.Providers
             error ??= entry.FindProblem?.Invoke();
             entry.AfterLoad?.Invoke();
 
-            return new ProviderLoad(error == null ? ProviderLoadState.Loaded : ProviderLoadState.Failed,
+            return entry.LastLoad = new ProviderLoad(error == null ? ProviderLoadState.Loaded : ProviderLoadState.Failed,
                 provider.Devices.Count(), error);
         }
 

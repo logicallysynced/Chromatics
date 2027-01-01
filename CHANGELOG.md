@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.17
+## 4.5.18
 
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
@@ -15,6 +15,7 @@ All notable changes to Chromatics are documented here.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
 - Turning on OpenRGB now tells you when its server isn't running, instead of saying it has no devices.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.
+- Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
 - Added support for FFXIV patch 7.58.
 - Updated backend dependencies.

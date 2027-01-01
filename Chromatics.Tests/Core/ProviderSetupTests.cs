@@ -13,6 +13,9 @@ namespace Chromatics.Tests.Core;
 
 // Creates the real providers but never starts one, so nothing is contacted.
 // Each setup runs twice, because Settings repeats what launch already did.
+// Shares a collection with DeviceProvidersTests, which loads LIFX. With lights
+// set up here at the same time, that load would search the real network.
+[Collection("MappingLayers")]
 public class ProviderSetupTests
 {
     [Fact]

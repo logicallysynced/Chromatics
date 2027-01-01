@@ -15,6 +15,8 @@ namespace Chromatics.ViewModels
         private readonly string _tooltipKey;
         private bool _isEnabled;
         private bool _suspendCommit;
+        private int _version;
+        private Task _lastChange = Task.CompletedTask;
 
         public string Label { get; }
         public string Tooltip => LocalizationService.Instance[_tooltipKey];
@@ -47,7 +49,7 @@ namespace Chromatics.ViewModels
                 // until the toggle was re-realised (e.g. tab navigation).
                 _isEnabled = value;
                 OnPropertyChanged();
-                _ = SetIsEnabledAsync(value);
+                _lastChange = SetIsEnabledAsync(value, ++_version, _lastChange);
             }
         }
 
@@ -69,17 +71,18 @@ namespace Chromatics.ViewModels
                 OnPropertyChanged(nameof(Tooltip));
         }
 
-        private async Task SetIsEnabledAsync(bool value)
+        private async Task SetIsEnabledAsync(bool value, int version, Task previous)
         {
+            // Without this, a slow enable finishes after the disable and saves
+            // the provider as on. It never throws, see below.
+            await previous;
+            if (version != _version) return;
+
             try
             {
-                if (value)
-                    Commit(await _enableAsync());
-                else
-                {
-                    _disable();
-                    Commit(false);
-                }
+                var state = value && await _enableAsync();
+                if (!value) _disable();
+                if (version == _version) Commit(state);
             }
             catch (Exception ex)
             {
@@ -101,7 +104,7 @@ namespace Chromatics.ViewModels
                 // Guarded: a subscriber throwing on the property-changed
                 // notification would escape this catch and land right back in
                 // the unobserved-task crash the method exists to prevent.
-                try { Commit(!value); }
+                try { if (version == _version) Commit(!value); }
                 catch (Exception commitEx)
                 {
                     Core.Logger.WriteConsole(Enums.LoggerTypes.Error,

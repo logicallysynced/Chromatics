@@ -51,8 +51,12 @@ namespace Chromatics.Helpers
         // clobber the user's real .chromatics4 files when `dotnet test` runs.
         private static string _configDirectoryOverride;
 
+        //
+        // There is no way back to the real folder. A test that went back while
+        // another one was still saving replaced the developer's own settings.
         public static void SetConfigDirectoryOverride(string path)
         {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
             _configDirectoryOverride = path;
         }
 

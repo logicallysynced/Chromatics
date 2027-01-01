@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Tests.Effects;
+using Microsoft.Extensions.Logging;
 using RGB.NET.Core;
 using RGB.NET.Core.Provider;
 using RGB.NET.Devices.Debug;
@@ -13,6 +15,7 @@ namespace Chromatics.Tests.Extensions;
 public sealed class DeviceHostTests : IDisposable
 {
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _settle = TimeSpan.FromMilliseconds(300);
 
     private readonly ConcurrentQueue<string> _events = new();
     private readonly HashSet<string> _disabled = [];
@@ -25,7 +28,7 @@ public sealed class DeviceHostTests : IDisposable
     public DeviceHostTests()
     {
         Logger.Clear();
-        _host = new DeviceHost(_surface, d => Record("prepared", d, d.Surface != null), d => _disabled.Contains(Key(d)));
+        _host = new DeviceHost(_surface, d => Record("prepared", d, d.Surface != null), d => _disabled.Contains(Key(d)), _settle);
         _host.Added += d => Record("added", d, d.Surface != null);
         _host.Lost += d => Record("lost", d, d.Surface != null);
         _host.Returned += d => Record("returned", d, d.Surface != null);
@@ -231,7 +234,7 @@ public sealed class DeviceHostTests : IDisposable
     [Fact]
     public async Task TurningOffWhileStarting_CancelsTheStart()
     {
-        var slow = new SlowProvider("Slow");
+        var slow = new TestProvider("Slow") { Connect = token => Task.Delay(Timeout.Infinite, token) };
         var starting = _host.AddAsync("Slow", () => slow);
         await slow.Connecting.Task.WaitAsync(_patience, Cancel);
 
@@ -348,8 +351,8 @@ public sealed class DeviceHostTests : IDisposable
     [Fact]
     public async Task Close_GivesUpOnAProviderThatHangs()
     {
-        var hanging = new SlowProvider("Hanging");
-        hanging.Connected.SetResult();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hanging = new TestProvider("Hanging") { Disconnect = () => release.Task };
         await _host.AddAsync("Hanging", () => hanging);
         await _host.AddAsync("Debug", () => _provider);
 
@@ -357,16 +360,207 @@ public sealed class DeviceHostTests : IDisposable
 
         Assert.Contains("Gave up waiting for Hanging to close", Logger.Console.Last());
         Assert.Equal(ProviderState.Stopped, _provider.State);
-        hanging.Disconnected.SetResult();
+        release.SetResult();
     }
 
-    private static DebugDeviceProvider Provider(string name) => new(new DebugDeviceProviderOptions
+    // Turning it off used to stop waiting after five seconds.
+    [Fact]
+    public async Task Close_WaitsForLightsThatTakeLongToPutBack()
+    {
+        var bulbs = new TestProvider("Bulbs", new ConsoleLoggerFactory()) { Disconnect = async () => await Task.Delay(TimeSpan.FromSeconds(6)) };
+        await _host.AddAsync("Bulbs", () => bulbs);
+
+        Assert.True(await _host.CloseAsync(TimeSpan.FromSeconds(30)));
+
+        Assert.True(bulbs.Disconnected);
+        Assert.Empty(Logger.Console);
+        Assert.Equal(ProviderState.Stopped, bulbs.State);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => bulbs.StartAsync(Cancel));
+    }
+
+    [Fact]
+    public async Task Close_StopsListeningToTheSurface()
+    {
+        await _host.CloseAsync(_patience);
+
+        _provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _surface.AddProviderAsync(_provider, cancellationToken: Cancel);
+
+        Assert.Single(_surface.Devices);
+        Assert.Empty(_events);
+    }
+
+    [Fact]
+    public async Task TurningOffAfterAddingTwice_StillCancelsTheFirstStart()
+    {
+        var slow = new TestProvider("Slow") { Connect = token => Task.Delay(Timeout.Infinite, token) };
+        var starting = _host.AddAsync("Slow", () => slow);
+        await slow.Connecting.Task.WaitAsync(_patience, Cancel);
+        _ = _host.AddAsync("Slow", () => slow);
+
+        await _host.RemoveAsync("Slow").WaitAsync(_patience, Cancel);
+
+        Assert.Null(await starting);
+        Assert.Empty(_surface.Providers);
+    }
+
+    [Fact]
+    public async Task ThrowingSubscriber_HidesNothingFromTheOthers()
+    {
+        using var surface = TestBoard.Surface();
+        var host = new DeviceHost(surface, _ => { }, _ => throw new InvalidOperationException("no layers yet"), _settle);
+        host.Added += _ => throw new InvalidOperationException("no window yet");
+        host.Added += d => _events.Enqueue($"added {Key(d)}");
+        host.Removed += _ => throw new InvalidOperationException("no window yet");
+        host.Removed += d => _events.Enqueue($"removed {Key(d)}");
+        _provider.SimulateArrive(TestBoard.OneKey(), "a");
+        _provider.SimulateArrive(TestBoard.OneKey(), "b");
+
+        await host.AddAsync("Debug", () => _provider);
+        await host.CloseAsync(_patience);
+
+        Assert.Equal(["added a", "added b", "removed a", "removed b"], _events.Order());
+        Assert.Contains("Could not handle a change to Test Board: no window yet", Logger.Console);
+        Assert.Contains("Could not read whether Test Board is turned off: no layers yet", Logger.Console);
+    }
+
+    [Fact]
+    public async Task ReturningWhileControlIsReleased_CountsAsReturned()
+    {
+        var id = _provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Debug", () => _provider);
+
+        await _provider.ReleaseControlAsync(Cancel);
+        await ExpectEventsAsync("prepared a off", "added a on");
+        _provider.SimulateDepart(id);
+        await WaitAsync(() => _events.Count == 3);
+        _provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await WaitAsync(() => _events.Count == 4);
+        await _provider.ResumeControlAsync(Cancel);
+        await WaitAsync(() => _provider.Devices[0].ConnectionState == DeviceConnectionState.Connected);
+        await Task.Delay(100, Cancel);
+
+        await ExpectEventsAsync("prepared a off", "added a on", "lost a on", "returned a on");
+    }
+
+    [Fact]
+    public async Task ReplacedDevice_LeavesTheSurfaceBeforeRemovedIsRaised()
+    {
+        var id = _provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await _host.AddAsync("Debug", () => _provider);
+        _provider.SimulateDepart(id);
+        await WaitAsync(() => _events.Contains("lost a on"));
+
+        var old = _provider.Devices[0];
+        bool? stillListed = null;
+        _host.Removed += d => stillListed = _surface.Devices.Contains(old);
+        _provider.SimulateArrive(TestBoard.OneKey(RGBDeviceType.Keypad), "a");
+        await WaitAsync(() => _events.Count(e => e.StartsWith("added")) == 2);
+
+        Assert.False(stillListed);
+        Assert.Equal(1, Logger.Console.Count(line => line.StartsWith("Lost ")));
+    }
+
+    [Fact]
+    public async Task DeviceThatStaysAwayAfterARestart_IsNamedOnce()
+    {
+        var a = _provider.SimulateArrive(TestBoard.OneKey(RGBDeviceType.Keypad), "a");
+        _provider.SimulateArrive(TestBoard.OneKey(), "b");
+        await _host.AddAsync("Debug", () => _provider);
+        await WaitAsync(() => _events.Count == 4);
+        Logger.Clear();
+
+        _provider.SimulateSessionLost();
+        await WaitAsync(() => _provider.State == ProviderState.Unavailable);
+        _provider.SimulateDepart(a);
+        _provider.SimulateSessionRestored();
+        await WaitAsync(() => Logger.Console.Count >= 3);
+        _provider.SimulateArrive(TestBoard.OneKey(RGBDeviceType.Keypad), "a");
+        await WaitAsync(() => Logger.Console.Count >= 4);
+
+        Assert.Equal(
+        [
+            "[Debug] stopped responding. Its devices come back when it does.",
+            "[Debug] is connected.",
+            "Lost Test Keypad: Test Board.",
+            "Reconnected Test Keypad: Test Board.",
+        ], Logger.Console);
+    }
+
+    // It connects each time and then fails, so Ready alone proves nothing.
+    [Fact]
+    public async Task ProviderThatNeverListsItsDevices_IsReportedOnceWithTheReason()
+    {
+        var provider = new TestProvider("NoList", new ConsoleLoggerFactory()) { ListError = new IOException("the service refused") };
+        await _host.AddAsync("NoList", () => provider);
+        await WaitAsync(() => provider.Connects >= 6);
+
+        var line = Assert.Single(Logger.Console);
+        Assert.StartsWith("[NoList] is not available yet: ", line);
+        Assert.EndsWith("the service refused", line);
+    }
+
+    [Fact]
+    public async Task ConnectError_IsNotRepeatedInItsOwnLine()
+    {
+        var provider = new TestProvider("Down") { Connect = _ => throw new IOException("port closed") };
+        await _host.AddAsync("Down", () => provider);
+
+        Assert.Equal(2, Assert.Single(Logger.Console).Split("port closed").Length);
+    }
+
+    [Fact]
+    public async Task SlowStart_SaysSoAndReportsTheConnection()
+    {
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new TestProvider("Late", new ConsoleLoggerFactory(), TimeSpan.FromMilliseconds(100)) { Connect = answer.Task.WaitAsync };
+
+        var result = await _host.AddAsync("Late", () => provider);
+        Assert.Contains(result!.Problems, p => p.Kind == ProviderProblemKind.Timeout);
+        Assert.Equal(["[Late] is slow to answer. Its devices appear when it does."], Logger.Console);
+
+        answer.SetResult();
+        await WaitAsync(() => Logger.Console.Count == 2);
+        Assert.Equal("[Late] is connected.", Logger.Console[1]);
+    }
+
+    [Fact]
+    public async Task FailingWrites_AreOneLineAboutTheDevice()
+    {
+        var logger = new ConsoleLoggerFactory();
+        using var surface = new RGBSurface(new SurfaceOptions { ClearAfterCommit = false, CompositeOverBlack = false }, logger);
+        var host = new DeviceHost(surface, _ => { }, _ => false, _settle);
+        var lost = false;
+        host.Lost += _ => lost = true;
+        var provider = Provider("Debug", logger);
+        var id = provider.SimulateArrive(TestBoard.OneKey(), "a");
+        await host.AddAsync("Debug", () => provider);
+        var group = new EffectLedGroup(surface, surface.Devices[0].Leds);
+        Logger.Clear();
+
+        provider.FailNextWrites(id, 50);
+        var shade = 0;
+        await WaitAsync(() =>
+        {
+            group.Brush = new SolidColorBrush(Rgb.Of(200, shade++ % 200, 0));
+            surface.Update(UpdateFlags.FlushLeds);
+            return lost;
+        });
+
+        Assert.Equal("Lost Test Keyboard: Test Board.", Logger.Console[0]);
+        Assert.DoesNotContain(Logger.Console, line => line.Contains("Failed to write"));
+        Assert.Contains(Logger.Verbose, line => line.Contains("Failed to write"));
+        await host.CloseAsync(_patience);
+    }
+
+    private static DebugDeviceProvider Provider(string name, ILoggerFactory? logger = null) => new(new DebugDeviceProviderOptions
     {
         Name = name,
         RecordWrites = true,
+        SupportsControlHandoff = true,
         Watch = { Debounce = TimeSpan.FromMilliseconds(10) },
         SessionRetry = { InitialDelay = TimeSpan.FromMilliseconds(20), MaxDelay = TimeSpan.FromMilliseconds(20) },
-    });
+    }, logger);
 
     private static string Key(IRGBDevice device) => device.Id.ToString().Split(':')[1];
 
@@ -395,24 +589,52 @@ public sealed class DeviceHostTests : IDisposable
         if (orFail) Assert.True(condition(), "Timed out waiting.");
     }
 
-    // Connects and disconnects only when told to.
-    private sealed class SlowProvider(string name)
-        : RGBDeviceProvider<RGBDeviceProviderOptions, DeviceDescriptor>(name, new RGBDeviceProviderOptions(), null)
+    // A provider without devices whose every step a test can hold up or fail.
+    private sealed class TestProvider(string name, ILoggerFactory? logger = null, TimeSpan? startTimeout = null)
+        : RGBDeviceProvider<RGBDeviceProviderOptions, DeviceDescriptor>(name, new RGBDeviceProviderOptions
+        {
+            StartTimeout = startTimeout ?? TimeSpan.FromSeconds(10),
+            SessionRetry = { InitialDelay = TimeSpan.FromMilliseconds(20), MaxDelay = TimeSpan.FromMilliseconds(20) },
+        }, logger)
     {
+        private volatile int _connects;
+
+        public Func<CancellationToken, Task> Connect { get; init; } = _ => Task.CompletedTask;
+        public Func<Task> Disconnect { get; init; } = () => Task.CompletedTask;
+        public Exception? ListError { get; init; }
+
         public TaskCompletionSource Connecting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Connected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Disconnected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Connects => _connects;
+        public bool Disconnected { get; private set; }
 
         protected override async ValueTask ConnectSessionAsync(CancellationToken cancellationToken)
         {
+            Interlocked.Increment(ref _connects);
             Connecting.TrySetResult();
-            await Connected.Task.WaitAsync(cancellationToken);
+            await Connect(cancellationToken);
         }
 
-        protected override async ValueTask DisconnectSessionAsync(CancellationToken cancellationToken) => await Disconnected.Task;
+        protected override async ValueTask DisconnectSessionAsync(CancellationToken cancellationToken)
+        {
+            await Disconnect();
+            Disconnected = true;
+        }
 
-        protected override IDeviceWatcher<DeviceDescriptor> CreateWatcher() => new StaticWatcher<DeviceDescriptor>([]);
+        protected override IDeviceWatcher<DeviceDescriptor> CreateWatcher() =>
+            ListError == null ? new StaticWatcher<DeviceDescriptor>([]) : new FailingWatcher(ListError);
 
         protected override RGBDevice CreateDevice(DeviceDescriptor descriptor) => throw new NotSupportedException();
+    }
+
+    private sealed class FailingWatcher(Exception error) : IDeviceWatcher<DeviceDescriptor>
+    {
+        public async IAsyncEnumerable<DeviceEvent<DeviceDescriptor>> WatchAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            if (error != null) throw error;
+            yield break;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

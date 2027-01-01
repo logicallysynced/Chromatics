@@ -278,7 +278,7 @@ namespace Chromatics.Views.Dialogs
             // just produce zero devices), so this probe is Logitech-only.
             if (TileLogitech.IsChecked == true)
             {
-                var load = DeviceProviders.Load(DeviceProviders.Logitech);
+                var load = await DeviceProviders.Load(DeviceProviders.Logitech);
 
                 // A blocked library has already been explained in the console.
                 // Saving it as enabled would only repeat that on every launch.
@@ -360,7 +360,7 @@ namespace Chromatics.Views.Dialogs
                 // path shows on first enable.
                 try
                 {
-                    await ViewModels.DeviceToggleList.ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
+                    await new ViewModels.DeviceToggleList().ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
                 }
                 catch { /* advisory popup; never block first-run completion */ }
 

@@ -26,7 +26,8 @@ namespace Chromatics.Core
 
         private static bool _loaded;
 
-        private static List<IRGBDeviceProvider> loadedDeviceProviders = new List<IRGBDeviceProvider>();
+        // Immutable because providers load side by side, and exit walks the list.
+        private static System.Collections.Immutable.ImmutableList<IRGBDeviceProvider> loadedDeviceProviders = [];
 
         private static readonly System.Threading.Lock _devicesLock = new();
         private static Dictionary<Guid, IRGBDevice> _devices = new Dictionary<Guid, IRGBDevice>();
@@ -72,6 +73,9 @@ namespace Chromatics.Core
         private static List<ListLedGroup> _runningEffects = new List<ListLedGroup>();
 
         private static bool _baseLayerEffectRunning;
+
+        private static volatile bool _closing;
+        private static readonly System.Threading.ManualResetEventSlim _setupIdle = new(true);
 
         private static RGBSurface.ExceptionEventHandler surfaceExceptionEventHandler;
 
@@ -119,6 +123,7 @@ namespace Chromatics.Core
 
         public static void Setup()
         {
+            _setupIdle.Reset();
             try
             {
                 //Bind to console
@@ -148,7 +153,8 @@ namespace Chromatics.Core
 
                 foreach (var entry in DeviceProviders.All)
                 {
-                    if (entry.IsEnabled(appSettings)) DeviceProviders.Load(entry);
+                    if (_closing) break;
+                    DeviceProviders.LoadIfEnabled(entry).Wait();
                 }
 
                 if (appSettings.rgbRefreshRate <= 0) appSettings.rgbRefreshRate = 0.05;
@@ -202,6 +208,10 @@ namespace Chromatics.Core
                         Logger.WriteConsole(Enums.LoggerTypes.Error, $"Provider teardown after Setup failure also failed: {teardownEx.Message}");
                     }
                 }
+            }
+            finally
+            {
+                _setupIdle.Set();
             }
         }
 
@@ -688,17 +698,21 @@ namespace Chromatics.Core
                     Logger.WriteConsole(Enums.LoggerTypes.Devices, "Smart-light restore hit the 30s shutdown ceiling; remaining restores were abandoned.");
             }
 
-            loadedDeviceProviders.Clear();
+            loadedDeviceProviders = [];
         }
 
         public static void Unload()
         {
+            // The window can close while launch is still loading. Without the wait
+            // nothing counts as loaded yet, and lights that are on stay that way.
+            _closing = true;
+            DeviceProviders.FinishPending(DeviceProviders.All, TimeSpan.FromSeconds(10));
+            _setupIdle.Wait(TimeSpan.FromSeconds(5));
+
             if (!_loaded) return;
 
             try
             {
-                var appSettings = AppSettings.GetSettings();
-
                 TeardownLoadedProviders();
 
                 // Stop and dispose of the update trigger. Previously this only called
@@ -782,7 +796,7 @@ namespace Chromatics.Core
                     if (showErrors)
                         provider.Exception += deviceExceptionEventHandler;
 
-                    loadedDeviceProviders.Add(provider);
+                    System.Collections.Immutable.ImmutableInterlocked.Update(ref loadedDeviceProviders, loaded => loaded.Add(provider));
 
                     if (initError != null)
                         loadError ??= initError;
@@ -1061,7 +1075,7 @@ namespace Chromatics.Core
                     provider.DevicesChanged -= DevicesChanged;
 
                     if (removeFromList)
-                        loadedDeviceProviders.Remove(provider);
+                        System.Collections.Immutable.ImmutableInterlocked.Update(ref loadedDeviceProviders, loaded => loaded.Remove(provider));
 
                     if (disposeProvider)
                         provider.Dispose();
@@ -1502,7 +1516,7 @@ namespace Chromatics.Core
                 return new Dictionary<IRGBDevice, bool>(_activeDevices);
         }
 
-        public static List<IRGBDeviceProvider> GetDeviceProviders()
+        public static IReadOnlyList<IRGBDeviceProvider> GetDeviceProviders()
         {
             return loadedDeviceProviders;
         }

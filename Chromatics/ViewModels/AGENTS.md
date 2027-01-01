@@ -12,7 +12,7 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `ConsoleEntry.cs`: one console line, keeping its raw colour so a theme change can repaint it.
 - `ConsoleViewModel.cs`: takes log lines from `Logger`, including ones buffered before it existed, and trims old ones.
 - `CopyLayersDialogViewModel.cs`: source, destination and key mapping for layer copying. Unplugged devices can only be sources.
-- `DeviceToggleItem.cs`: provider tile. It flips at once and reverts if enabling returns false or throws.
+- `DeviceToggleItem.cs`: provider tile. It flips at once and reverts if enabling returns false or throws. Quick clicks run in order, and the last one wins.
 - `DeviceToggleList.cs`: builds the provider tiles and shows each provider's pairing, hint and error windows.
 - `EffectToggleItem.cs`: effect tile. Saves through a callback and translates its label and tooltip keys on each read.
 - `EffectsViewModel.cs`: builds the Effects tab tiles. The startup and title toggles also start or stop their animation.

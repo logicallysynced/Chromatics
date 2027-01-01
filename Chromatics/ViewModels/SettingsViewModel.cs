@@ -53,7 +53,7 @@ namespace Chromatics.ViewModels
                 KeyboardLayoutOptions.Add(new KeyboardLayoutOption(k, k.ToString().ToUpper()));
             _selectedKeyboardLayout = KeyboardLayoutOptions.First(o => o.Value == s.keyboardLayout);
 
-            foreach (var toggle in DeviceToggleList.Build())
+            foreach (var toggle in new DeviceToggleList().Build())
                 DeviceToggles.Add(toggle);
         }
 

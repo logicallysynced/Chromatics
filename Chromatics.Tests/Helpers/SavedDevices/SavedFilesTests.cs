@@ -10,13 +10,13 @@ namespace Chromatics.Tests.Helpers.SavedDevices;
 [Collection("MappingLayers")]
 public class SavedFilesTests : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("chromatics-test").FullName;
+    private readonly TestConfigFolder _config = new();
+    private string _folder => _config.Path;
     private readonly Guid _device = Guid.NewGuid();
     private readonly int _layer;
 
     public SavedFilesTests()
     {
-        FileOperationsHelper.SetConfigDirectoryOverride(_folder);
         ForgetUpgrades();
         _layer = MappingLayers.AddLayer(0, LayerType.DynamicLayer, _device, RGBDeviceType.LedMatrix, 0, 1, true,
             new Dictionary<int, LedId> { [0] = LedId.Custom1, [1] = LedId.Custom2, [2] = LedId.Custom9 }, false, LayerModes.None);
@@ -33,8 +33,7 @@ public class SavedFilesTests : IDisposable
         MappingLayers.ReplaceDisabledDevices(null);
         MappingLayers.LiveDeviceTypes = MappingLayers.GetLiveDeviceTypes;
         ForgetUpgrades();
-        FileOperationsHelper.SetConfigDirectoryOverride(null);
-        Directory.Delete(_folder, true);
+        _config.Dispose();
     }
 
     private static void ForgetUpgrades()

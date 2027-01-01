@@ -9,7 +9,8 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 
 ## Files
 
-- `DeviceProvidersTests.cs`: the provider registry covers every setting, reports load errors and survives blocked libraries.
+- `DeviceProvidersTests.cs`: the provider registry covers every setting, runs changes in order, reports load errors and survives blocked libraries.
+- `FakeProvider.cs`: a provider, device and registry entry that need no hardware.
 - `GameControllerTests.cs`: exit and getters are safe when the game loop was never set up.
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice.
 - `ProviderSetupTests.cs`: saved settings reach each provider, and setting one up twice changes nothing.
@@ -17,4 +18,5 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 
 ## Rules
 
+- Mark a class that loads or sets up providers `[Collection("MappingLayers")]`. They are shared, and two classes at once can send real network traffic.
 - The controllers are static and shared by the whole test run. A test that calls `Setup` breaks the "before setup" tests, and needs hooks or a game.

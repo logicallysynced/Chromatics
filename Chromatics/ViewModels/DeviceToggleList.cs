@@ -20,12 +20,15 @@ namespace Chromatics.ViewModels
     /// The provider tiles in Settings. Loading belongs to
     /// <see cref="DeviceProviders"/>; this adds the windows each one shows.
     /// </summary>
-    public static class DeviceToggleList
+    /// <param name="showMessage">Shows a translated title and body.</param>
+    public sealed class DeviceToggleList(Func<string, string, Task> showMessage)
     {
-        public static IEnumerable<DeviceToggleItem> Build() =>
+        public DeviceToggleList() : this(DialogService.ShowAsync) { }
+
+        public IEnumerable<DeviceToggleItem> Build() =>
         [
             Toggle(DeviceProviders.Razer, "Razer", "Enable/disable Razer device library. Default: Enabled"),
-            Toggle(DeviceProviders.Logitech, "Logitech", "Enable/disable Logitech device library. Requires Logitech G HUB to be running. Default: Enabled", TurnOnLogitech),
+            Toggle(DeviceProviders.Logitech, "Logitech", "Enable/disable Logitech device library. Requires Logitech G HUB to be running. Default: Enabled", () => TurnOnLogitech(DeviceProviders.Logitech)),
             Toggle(DeviceProviders.Corsair, "Corsair", "Enable/disable Corsair device library. Default: Enabled"),
             Toggle(DeviceProviders.CoolerMaster, "CoolerMaster", "Enable/disable Coolermaster device library. Default: Enabled"),
             Toggle(DeviceProviders.SteelSeries, "SteelSeries", "Enable/disable SteelSeries device library. Default: Enabled"),
@@ -33,7 +36,7 @@ namespace Chromatics.ViewModels
             Toggle(DeviceProviders.Msi, "MSI", "Enable/disable MSI device library. Default: Enabled"),
             Toggle(DeviceProviders.Wooting, "Wooting", "Enable/disable Wooting device library. Default: Enabled"),
             Toggle(DeviceProviders.Novation, "Novation", "Enable/disable Novation device library. Default: Enabled"),
-            Toggle(DeviceProviders.OpenRgb, "OpenRGB", "Enable/disable OpenRGB device library. Requires the OpenRGB SDK server to be running (OpenRGB -> Settings -> SDK Server -> Start at Application Start). Default: Disabled", TurnOnOpenRgb),
+            Toggle(DeviceProviders.OpenRgb, "OpenRGB", "Enable/disable OpenRGB device library. Requires the OpenRGB SDK server to be running (OpenRGB -> Settings -> SDK Server -> Start at Application Start). Default: Disabled", () => TurnOnOpenRgb(DeviceProviders.OpenRgb)),
             Toggle(DeviceProviders.PlayStation, "PlayStation", "Enable/disable PlayStation controller lighting (DualShock 4 / DualSense over USB or Bluetooth). Default: Disabled"),
             Toggle(DeviceProviders.Hue, "Hue", "Enable/disable Philips HUE device library. Default: Disabled", TurnOnHue),
             Toggle(DeviceProviders.Lifx, "LIFX", "Enable/disable LIFX device library (LAN protocol). Default: Disabled", TurnOnLifx),
@@ -48,28 +51,28 @@ namespace Chromatics.ViewModels
                 isAvailable: OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)),
         ];
 
-        private static DeviceToggleItem Toggle(DeviceProviderEntry provider, string label, string tooltip,
+        public DeviceToggleItem Toggle(DeviceProviderEntry provider, string label, string tooltip,
             Func<Task<bool>> turnOn = null, bool isAvailable = true)
         {
             return new DeviceToggleItem(label, tooltip, provider.IsEnabled(AppSettings.GetSettings()),
                 async () =>
                 {
                     await ShowOverlapWarningAsync(label);
-                    return turnOn == null ? TurnOn(provider) : await turnOn();
+                    return await (turnOn?.Invoke() ?? TurnOn(provider));
                 },
                 () =>
                 {
-                    DeviceProviders.Unload(provider);
-                    DeviceProviders.SaveEnabled(provider, false);
+                    TurnBackOff(provider);
+                    Logger.WriteConsole(LoggerTypes.Devices, $"[{provider.Name}] Provider disabled");
                 },
                 isAvailable);
         }
 
         // A provider that reports an error stays on, so it loads next launch once
         // the user has started the vendor app. A blocked library never will.
-        private static bool TurnOn(DeviceProviderEntry provider)
+        private static async Task<bool> TurnOn(DeviceProviderEntry provider)
         {
-            if (DeviceProviders.Load(provider).State == ProviderLoadState.Blocked) return false;
+            if ((await DeviceProviders.Load(provider)).State == ProviderLoadState.Blocked) return false;
 
             DeviceProviders.SaveEnabled(provider, true);
             return true;
@@ -77,39 +80,39 @@ namespace Chromatics.ViewModels
 
         private static bool TurnBackOff(DeviceProviderEntry provider)
         {
-            DeviceProviders.Unload(provider);
             DeviceProviders.SaveEnabled(provider, false);
+            _ = DeviceProviders.Unload(provider);
             return false;
         }
 
-        private static async Task<bool> TurnOnLogitech()
+        public async Task<bool> TurnOnLogitech(DeviceProviderEntry provider)
         {
-            var load = DeviceProviders.Load(DeviceProviders.Logitech);
+            var load = await DeviceProviders.Load(provider);
             if (load.State == ProviderLoadState.Blocked) return false;
 
             if (DeviceProviders.IsGHubMissing(load.Error))
             {
-                TurnBackOff(DeviceProviders.Logitech);
+                TurnBackOff(provider);
                 await ShowAsync("Logitech G HUB not detected",
                     "Chromatics couldn't load the Logitech LightSync SDK. The SDK only loads while Logitech G HUB is running. Open G HUB on this machine, then re-enable the Logitech provider. If G HUB is already open, try restarting it.");
                 return false;
             }
 
-            DeviceProviders.SaveEnabled(DeviceProviders.Logitech, true);
+            DeviceProviders.SaveEnabled(provider, true);
             return true;
         }
 
-        private static async Task<bool> TurnOnOpenRgb()
+        public async Task<bool> TurnOnOpenRgb(DeviceProviderEntry provider)
         {
-            var server = ProviderSetup.OpenRgbAddress(AppSettings.GetSettings());
+            var server = ProviderSetup.OpenRgbServer(AppSettings.GetSettings());
             Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connecting to SDK server at {server}...");
 
-            var load = DeviceProviders.Load(DeviceProviders.OpenRgb);
+            var load = await DeviceProviders.Load(provider);
             if (load.State == ProviderLoadState.Blocked) return false;
 
             if (load.Error != null)
             {
-                TurnBackOff(DeviceProviders.OpenRgb);
+                TurnBackOff(provider);
                 Logger.WriteConsole(LoggerTypes.Error, $"[OpenRGB] Connection to {server} failed: {load.Error.Message}", forwardToSentry: false);
                 await ShowAsync("OpenRGB SDK server unreachable",
                     "Chromatics couldn't reach the OpenRGB SDK server. Open OpenRGB on the host machine, go to Settings -> SDK Server, and enable 'Start at Application Start'. To target a remote server, set openRgbServerIp in settings.chromatics4 (Chromatics %AppData% folder).");
@@ -118,7 +121,7 @@ namespace Chromatics.ViewModels
 
             if (load.Devices == 0)
             {
-                TurnBackOff(DeviceProviders.OpenRgb);
+                TurnBackOff(provider);
                 Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connected to {server} but no devices are configured in OpenRGB. Add devices in OpenRGB before enabling this provider.");
                 await ShowAsync("No OpenRGB devices found",
                     "Chromatics connected to the OpenRGB SDK server but it reports no devices. Open OpenRGB on the host machine, confirm at least one device shows up there, then enable this provider again.");
@@ -126,11 +129,11 @@ namespace Chromatics.ViewModels
             }
 
             Logger.WriteConsole(LoggerTypes.Devices, $"[OpenRGB] Connected to {server} - {load.Devices} device(s) adopted");
-            DeviceProviders.SaveEnabled(DeviceProviders.OpenRgb, true);
+            DeviceProviders.SaveEnabled(provider, true);
             return true;
         }
 
-        private static async Task<bool> TurnOnHue()
+        private async Task<bool> TurnOnHue()
         {
             var settings = AppSettings.GetSettings();
 
@@ -155,7 +158,7 @@ namespace Chromatics.ViewModels
             return ConnectInBackground(DeviceProviders.Hue);
         }
 
-        private static async Task<bool> TurnOnLifx()
+        private async Task<bool> TurnOnLifx()
         {
             var settings = AppSettings.GetSettings();
             var adopted = (settings.deviceLifxAdoptedDevices ?? [])
@@ -170,7 +173,7 @@ namespace Chromatics.ViewModels
             return ConnectInBackground(DeviceProviders.Lifx);
         }
 
-        private static async Task<bool> TurnOnYeelight()
+        private async Task<bool> TurnOnYeelight()
         {
             var settings = AppSettings.GetSettings();
             var adopted = (settings.deviceYeelightAdoptedDevices ?? [])
@@ -185,7 +188,7 @@ namespace Chromatics.ViewModels
             return ConnectInBackground(DeviceProviders.Yeelight);
         }
 
-        private static async Task<bool> TurnOnNanoleaf()
+        private async Task<bool> TurnOnNanoleaf()
         {
             var settings = AppSettings.GetSettings();
 
@@ -198,24 +201,24 @@ namespace Chromatics.ViewModels
         }
 
         // Connecting to every light takes seconds, so the tile does not wait for it.
-        private static bool ConnectInBackground(DeviceProviderEntry provider)
+        public static bool ConnectInBackground(DeviceProviderEntry provider)
         {
             DeviceProviders.SaveEnabled(provider, true);
             _ = DeviceProviders.LoadInBackground(provider);
             return true;
         }
 
-        private static async Task<bool> TurnOnQmk()
+        private async Task<bool> TurnOnQmk()
         {
             Logger.WriteConsole(LoggerTypes.Devices, "[QMK] Scanning for QMK-compatible keyboards on the USB bus...");
 
-            var turnedOn = await Task.Run(() =>
+            var turnedOn = await Task.Run(async () =>
             {
                 var found = ProviderSetup.FindQmkKeyboards();
                 if (found.Count == 0) return false;
 
                 AppSettings.GetSettings().deviceQmkRawHidAdoptedDevices = found;
-                return TurnOn(DeviceProviders.Qmk);
+                return await TurnOn(DeviceProviders.Qmk);
             });
 
             if (!turnedOn)
@@ -230,11 +233,11 @@ namespace Chromatics.ViewModels
             return true;
         }
 
-        private static async Task<bool> TurnOnAlienware()
+        private async Task<bool> TurnOnAlienware()
         {
             Logger.WriteConsole(LoggerTypes.Devices, "[Alienware] Scanning for AlienFX devices on the HID bus...");
 
-            var turnedOn = await Task.Run(() =>
+            var turnedOn = await Task.Run(async () =>
             {
                 var found = ProviderSetup.FindAlienware();
                 if (found.Count == 0) return false;
@@ -243,7 +246,7 @@ namespace Chromatics.ViewModels
                 var present = HidSharp.DeviceList.Local.GetHidDevices().Select(h => h.DevicePath).ToList();
                 settings.deviceAlienwareAdoptedDevices =
                     AlienwareDeviceMatcher.Merge(settings.deviceAlienwareAdoptedDevices, found, present);
-                return TurnOn(DeviceProviders.Alienware);
+                return await TurnOn(DeviceProviders.Alienware);
             });
 
             if (!turnedOn)
@@ -252,13 +255,13 @@ namespace Chromatics.ViewModels
             return turnedOn;
         }
 
-        private static async Task<bool> TurnOnRedragon()
+        private async Task<bool> TurnOnRedragon()
         {
             Logger.WriteConsole(LoggerTypes.Devices, "[Redragon] Scanning for Redragon mice on the HID bus...");
 
-            var turnedOn = await Task.Run(() =>
+            var turnedOn = await Task.Run(async () =>
                 Extensions.RGB.NET.Devices.Redragon.Protocol.RedragonDiscovery.Discover().Count > 0
-                && TurnOn(DeviceProviders.Redragon));
+                && await TurnOn(DeviceProviders.Redragon));
 
             if (!turnedOn)
                 await ShowAsync("No Redragon Devices Found",
@@ -266,13 +269,13 @@ namespace Chromatics.ViewModels
             return turnedOn;
         }
 
-        private static async Task<bool> TurnOnEVision()
+        private async Task<bool> TurnOnEVision()
         {
             Logger.WriteConsole(LoggerTypes.Devices, "[EVision] Scanning for EVision-family keyboards on the HID bus...");
 
-            var turnedOn = await Task.Run(() =>
+            var turnedOn = await Task.Run(async () =>
                 Extensions.RGB.NET.Devices.EVision.Protocol.EVisionDiscovery.Discover().Count > 0
-                && TurnOn(DeviceProviders.EVision));
+                && await TurnOn(DeviceProviders.EVision));
 
             if (!turnedOn)
             {
@@ -286,7 +289,7 @@ namespace Chromatics.ViewModels
             return true;
         }
 
-        private static async Task<bool> TurnOnDynamicLighting()
+        private async Task<bool> TurnOnDynamicLighting()
         {
             // Windows gives a process its identity when it starts, so background
             // lighting begins after the next restart. Turning the provider off
@@ -297,7 +300,7 @@ namespace Chromatics.ViewModels
             if (!AppSettings.GetSettings().dynamicLightingHintShown)
                 await ShowHintAsync(() => new DynamicLightingHintDialog());
 
-            var load = DeviceProviders.Load(DeviceProviders.DynamicLighting);
+            var load = await DeviceProviders.Load(DeviceProviders.DynamicLighting);
             if (load.State == ProviderLoadState.Blocked) return false;
 
             if (load.Devices == 0)
@@ -316,7 +319,7 @@ namespace Chromatics.ViewModels
         /// Warns when a vendor provider and Dynamic Lighting can drive the same
         /// hardware. Does nothing for any other provider.
         /// </summary>
-        public static async Task ShowOverlapWarningAsync(string label)
+        public async Task ShowOverlapWarningAsync(string label)
         {
             try
             {
@@ -324,7 +327,7 @@ namespace Chromatics.ViewModels
                 if (conflicts.Count == 0) return;
 
                 var body = LocalizationService.Instance["{0} overlaps with {1}. Both providers may try to control the same physical devices on this PC. To prevent flickering, the existing vendor SDK takes priority on overlapping devices and Dynamic Lighting silently skips them; you can override per device from the Mappings tab."];
-                await DialogService.ShowAsync(LocalizationService.Instance["Provider conflict"],
+                await showMessage(LocalizationService.Instance["Provider conflict"],
                     string.Format(body, label, string.Join(", ", conflicts)));
             }
             catch { /* only advice, so it never stops a provider turning on */ }
@@ -340,8 +343,8 @@ namespace Chromatics.ViewModels
                 : [];
         }
 
-        private static Task ShowAsync(string title, string body) =>
-            DialogService.ShowAsync(LocalizationService.Instance[title], LocalizationService.Instance[body]);
+        private Task ShowAsync(string title, string body) =>
+            showMessage(LocalizationService.Instance[title], LocalizationService.Instance[body]);
 
         private static async Task ShowWindowAsync(Window window)
         {

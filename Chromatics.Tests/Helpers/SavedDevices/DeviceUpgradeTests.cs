@@ -12,7 +12,8 @@ public class DeviceUpgradeTests : IDisposable
 {
     private const LedId F13 = (LedId)86;
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("chromatics-test").FullName;
+    private readonly TestConfigFolder _config = new();
+    private string _folder => _config.Path;
 
     private static readonly FoundDevice _keyboard =
         new("OpenRGB", "location:1", RGBDeviceType.Keyboard, "Maker", "Board", "Maker Board");
@@ -20,15 +21,13 @@ public class DeviceUpgradeTests : IDisposable
 
     public DeviceUpgradeTests()
     {
-        FileOperationsHelper.SetConfigDirectoryOverride(_folder);
         Forget();
     }
 
     public void Dispose()
     {
         Forget();
-        FileOperationsHelper.SetConfigDirectoryOverride(null);
-        Directory.Delete(_folder, true);
+        _config.Dispose();
     }
 
     private static void Forget()

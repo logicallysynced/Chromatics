@@ -16,10 +16,15 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 [Core](Core/AGENTS.md), [Docs](Docs/AGENTS.md), [Effects](Effects/AGENTS.md), [Extensions](Extensions/AGENTS.md), [Helpers](Helpers/AGENTS.md), [Localization](Localization/AGENTS.md), [Mapping](Mapping/AGENTS.md), [Models](Models/AGENTS.md), [ViewModels](ViewModels/AGENTS.md).
 
+## Files
+
+- `TestConfigFolder.cs`: sends everything the tests save to a temporary folder.
+- `TestConfigFolderTests.cs`: the real settings folder is out of reach.
+
 ## Rules
 
 - A bug fix comes with a test that fails without it. Mention the Sentry id if there is one.
-- Never touch the user's real files. Call `FileOperationsHelper.SetConfigDirectoryOverride` with a temp folder, and set it back to null afterwards.
+- Never touch the user's real files. Every run already saves to a temporary folder. A test that reads back what it saved uses its own `TestConfigFolder`. Nothing may point the app at the real folder again, not even at the end of a test, because other saves can still be running.
 - Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time.
 - Pass `TestContext.Current.CancellationToken` to async calls that accept a token.
 - Tests must pass with no game, no RGB hardware and no internet. Use a local simulator for network devices, as `NanoleafSimulator` does.

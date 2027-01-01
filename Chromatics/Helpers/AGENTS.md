@@ -44,7 +44,7 @@ These files hold hours of a user's work:
 - Load files from every earlier version. Missing fields get defaults.
 - A newer file opened in an older build must not crash it. Reset values the build does not know.
 - Call `BackUpUserFiles` before any one-way migration, and only when there is something to convert. Stop if it returns null.
-- Tests call `SetConfigDirectoryOverride` so they never touch real user files.
+- `SetConfigDirectoryOverride` is for tests, and cannot be undone. The test project calls it before the first test, so no test reaches real user files.
 
 ## Layer file schema
 
