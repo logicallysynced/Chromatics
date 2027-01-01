@@ -22,7 +22,7 @@ Child guides:
 
 ## Rules
 
-- `ScreenCaptureExtension` runs its own thread and raises `ColorGenerated` on it. Marshal to the UI thread before touching UI.
-- `Stop` signals that thread but does not wait for it. `GetScreenColours` returns null while stopped.
+- `ScreenCaptureExtension` captures on its own thread while someone keeps calling `GetScreenColours`, and ends by itself 5 seconds after the last call.
+- `GetScreenColours` returns null until the first sample is in.
 - It skips near-black pixels and doubles saturation. Keep both, or the ambient layer changes look.
 - `GraphicsExtension.cs` is Ms-PL code. Keep its header.

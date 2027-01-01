@@ -1,4 +1,5 @@
-﻿using Chromatics.Enums;
+﻿using Chromatics.Core;
+using Chromatics.Enums;
 using Chromatics.Layers.DynamicLayers;
 using System;
 using System.Collections.Generic;
@@ -115,6 +116,25 @@ namespace Chromatics.Layers
         }
 
         public IEnumerable<LayerProcessor> GetActiveDynamicProcessors() => _dynamicProcessors.Values;
+
+        private HashSet<int> _lastLayers = [];
+
+        /// <summary>Takes the lights of deleted layers off the devices. Call once per tick with the layers that exist.</summary>
+        public void ForgetDeletedLayers(IEnumerable<int> layerIds)
+        {
+            var current = layerIds.ToHashSet();
+            foreach (var id in _lastLayers.Except(current))
+            {
+                RGBController.RemoveLayerGroup(id);
+                foreach (var processor in _baseProcessors.Values.Concat(_dynamicProcessors.Values)
+                    .Concat(EffectLayerProcessorFactory.GetProcessors().Values)
+                    .Append(RaidEffectProcessor.Instance).Append(RaidEffectHighlightProcessor.Instance))
+                {
+                    processor.CleanupLayer(id);
+                }
+            }
+            _lastLayers = current;
+        }
 
         public void DisposeProcessor(BaseLayerType type)
         {

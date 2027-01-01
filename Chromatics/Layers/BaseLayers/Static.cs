@@ -37,7 +37,7 @@ namespace Chromatics.Layers
         {
             if (_disposed) return;
 
-            if (RGBController.IsBaseLayerEffectRunning()) return;
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
             // Static Base Layer Implementation
             var _colorPalette = RGBController.GetActivePalette();

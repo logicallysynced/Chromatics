@@ -69,6 +69,7 @@ namespace Chromatics.Layers
             {
                 layergroup?.RemoveAllDecorators();
                 layergroup?.Detach();
+                RGBController.RemoveRunningEffect(layergroup);
                 layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.Cutscene,
@@ -158,7 +159,7 @@ namespace Chromatics.Layers
                 bool inCutscene = gameStateResult.WatchingCutscene && !gameStateResult.IsTeleporting;
                 bool inInstance = gameStateResult.InInstance;
 
-                if (model._inCutscene != inCutscene || model._inInstance != inInstance || model.wasDisabled || layer.requestUpdate)
+                if (model._inCutscene != inCutscene || model._inInstance != inInstance || model.wasDisabled || !groupRegistered)
                 {
                     if (inCutscene && !inInstance)
                     {

@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.35
+## 4.5.36
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -42,6 +42,14 @@ All notable changes to Chromatics are documented here.
 - Fixed raid effects starting over and over when effects were turned off for one of your devices.
 - Fixed raid effects changing with the music on only one device. All of them now change together.
 - Fixed the raid effect in Recollection never getting past its first moment.
+- Fixed Keybinds layers on two keyboards turning each other off.
+- Fixed Sprint, Teleport and other commands all showing the same colour in the Keybinds layer. Each now has its own colour from the Palette tab.
+- Fixed keys staying lit in the Keybinds layer after you let go of Ctrl, Alt or Shift.
+- Fixed the Target Castbar layer freezing when you no longer have a target. It now shows an empty bar.
+- Fixed Job Gauge layers going dark after you changed them in Fade mode, and keeping the old gauge after you switched to a job without one.
+- Fixed deleted layers staying lit on your devices.
+- Fixed Screen Capture still running in the background after you chose another layer.
+- Fixed the cutscene animation and the Duty Finder Bell stopping early when you changed a layer or plugged in a device.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.

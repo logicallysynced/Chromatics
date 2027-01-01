@@ -40,7 +40,7 @@ namespace Chromatics.Layers
         {
             if (_disposed) return;
 
-            if (RGBController.IsBaseLayerEffectRunning()) return;
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray = GetLedArray(layer);

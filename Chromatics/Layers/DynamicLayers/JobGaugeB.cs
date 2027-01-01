@@ -90,11 +90,15 @@ namespace Chromatics.Layers
 
                 var jobGauge = ReturnJobGauge(getCurrentPlayer, getJobResources, _colorPalette);
 
+                // A new job can land on the same value, and still needs its own colours.
+                var job = getCurrentPlayer.Entity.Job;
+                bool repaint = layer.requestUpdate || job != model._currentJob;
+                model._currentJob = job;
+
                 if (jobGauge == null)
                 {
-                    model.highlight_brush = model.empty_brush = layer.allowBleed
-                        ? new SolidColorBrush(Color.Transparent)
-                        : new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
+                    DetachAndClearGroups(model._localgroups);
+                    model._currentJob = Actor.Job.Unknown;
                 }
                 else
                 {
@@ -111,7 +115,7 @@ namespace Chromatics.Layers
                         var currentVal_Interpolate = LinearInterpolation.Interpolate<double>(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, 0, countKeys + jobGauge.offset);
 
                         // Only rebuild groups when the interpolated position or a forced update changes
-                        if (currentVal_Interpolate != model._interpolateValue || layer.requestUpdate)
+                        if (currentVal_Interpolate != model._interpolateValue || repaint)
                         {
                             var ledGroups = new List<EffectLedGroup>();
 
@@ -138,7 +142,7 @@ namespace Chromatics.Layers
                         // Fade implementation
                         var currentVal_Fader = ColorHelper.GetInterpolatedColor(jobGauge.currentValue, jobGauge.minValue, jobGauge.maxValue, model.empty_brush.Color, model.highlight_brush.Color);
 
-                        if (currentVal_Fader != model._faderValue)
+                        if (currentVal_Fader != model._faderValue || repaint)
                         {
                             var ledGroup = new EffectLedGroup(surface, ledArray)
                             {

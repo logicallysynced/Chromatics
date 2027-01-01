@@ -670,6 +670,7 @@ namespace Chromatics.Core
 
                 //Process All Layers
                 var _layers = MappingLayers.GetLayers();
+                _layerProcessorFactory.ForgetDeletedLayers(_layers.Keys);
 
                 foreach (IMappingLayer layer in _layers.Values.OrderBy(x => x.zindex, comparer))
                 {

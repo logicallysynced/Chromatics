@@ -213,10 +213,7 @@ namespace Chromatics.Views.Mapping
                 // Let the Mappings tab pick up the freshly-created layers
                 // on the destination device. The layer list view binds
                 // off MappingLayers.GetLayers and rebuilds on RefreshLayers.
-                if (owner.DataContext is Chromatics.ViewModels.Mapping.MappingViewModel mvm)
-                {
-                    try { mvm.RefreshLayers(); } catch { /* best-effort */ }
-                }
+                (owner.DataContext as Chromatics.ViewModels.MainWindowViewModel)?.Mapping.RefreshLayers();
             }
         }
 

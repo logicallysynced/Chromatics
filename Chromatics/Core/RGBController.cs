@@ -80,7 +80,7 @@ namespace Chromatics.Core
         private static readonly System.Threading.Lock _runningEffectsLock = new();
         private static List<EffectLedGroup> _runningEffects = new List<EffectLedGroup>();
 
-        private static bool _baseLayerEffectRunning;
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, bool> _baseLayerEffects = new();
 
         private static volatile bool _closing;
         private static readonly System.Threading.ManualResetEventSlim _setupIdle = new(true);
@@ -806,14 +806,13 @@ namespace Chromatics.Core
             }
         }
 
-        public static bool IsBaseLayerEffectRunning()
-        {
-            return _baseLayerEffectRunning;
-        }
+        /// <summary>Whether an effect has taken the place of this device's background.</summary>
+        public static bool IsBaseLayerEffectRunning(Guid deviceGuid) => _baseLayerEffects.ContainsKey(deviceGuid);
 
-        public static void SetBaseLayerEffect(bool toggle)
+        public static void SetBaseLayerEffect(Guid deviceGuid, bool running)
         {
-            _baseLayerEffectRunning = toggle;
+            if (running) _baseLayerEffects[deviceGuid] = true;
+            else _baseLayerEffects.TryRemove(deviceGuid, out _);
         }
 
         // Registration API for the effect processors (ReactiveWeather,

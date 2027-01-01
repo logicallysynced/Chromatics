@@ -70,6 +70,7 @@ namespace Chromatics.Layers
                 layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.DutyFinderBell,
+                    Brush = model.layergroup?.Brush,
                 };
                 layergroup.Detach();
                 model.layergroup = layergroup;

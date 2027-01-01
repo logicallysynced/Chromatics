@@ -66,7 +66,7 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
-            if (RGBController.IsBaseLayerEffectRunning())
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid))
             {
                 return;
             }

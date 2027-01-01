@@ -41,7 +41,7 @@ namespace Chromatics.Layers
             var activeSurface = surface;
             if (activeSurface == null) return;
 
-            if (RGBController.IsBaseLayerEffectRunning()) return;
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
             var _layergroups = RGBController.GetLiveLayerGroups();
             var ledArray     = GetLedArray(layer);
@@ -61,14 +61,13 @@ namespace Chromatics.Layers
 
             if (!layer.Enabled)
             {
-                _screenCapture?.Stop();
                 layergroup.Brush = new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
             }
             else
             {
-                EnsureCaptureRunning();
+                _screenCapture ??= new ScreenCaptureExtension();
 
-                var screenColours = _screenCapture?.GetScreenColours();
+                var screenColours = _screenCapture.GetScreenColours();
                 layergroup.Brush = screenColours != null
                     ? BuildGradientBrush(screenColours)
                     : new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
@@ -77,13 +76,6 @@ namespace Chromatics.Layers
             layergroup.Attach(activeSurface);
             _init = true;
             layer.requestUpdate = false;
-        }
-
-        private static void EnsureCaptureRunning()
-        {
-            if (_screenCapture == null)
-                _screenCapture = new ScreenCaptureExtension();
-            _screenCapture.Start();
         }
 
         // Builds a horizontal LinearGradient from the left-to-right column samples.
@@ -120,7 +112,6 @@ namespace Chromatics.Layers
         {
             if (disposing)
             {
-                _screenCapture?.Stop();
                 _screenCapture?.Dispose();
                 _screenCapture = null;
             }

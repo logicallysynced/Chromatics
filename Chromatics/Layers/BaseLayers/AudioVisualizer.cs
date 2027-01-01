@@ -63,7 +63,7 @@ namespace Chromatics.Layers
         public override void Process(IMappingLayer layer)
         {
             if (_disposed) return;
-            if (RGBController.IsBaseLayerEffectRunning()) return;
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
             AudioVisualizerModel model;
             if (!layerProcessorModel.ContainsKey(layer.layerID))

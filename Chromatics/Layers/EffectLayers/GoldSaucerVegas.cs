@@ -35,6 +35,7 @@ namespace Chromatics.Layers
         private readonly Dictionary<int, EffectLedGroup> _overlays = new();
         private readonly Dictionary<int, RainbowGradient> _gradients = new();
         private readonly Dictionary<int, string> _activeZones = new();
+        private readonly Dictionary<int, Guid> _devices = new();
         // effectLayerId -> baseLayerId so the surface.Updating hook can find
         // every base group it needs to keep detached, and TeardownOverlay can
         // re-attach the right base group on deactivation.
@@ -107,7 +108,11 @@ namespace Chromatics.Layers
             var baseLayer = MappingLayers.GetLayers().Values
                 .FirstOrDefault(x => x.rootLayerType == Enums.LayerType.BaseLayer
                                     && x.deviceGuid == layer.deviceGuid);
-            if (baseLayer == null) return;
+            if (baseLayer == null)
+            {
+                TeardownOverlay(layer.layerID);
+                return;
+            }
 
             var ledArray = GetLedBaseArray(layer, baseLayer);
             if (ledArray.Length == 0)
@@ -117,7 +122,7 @@ namespace Chromatics.Layers
             }
 
             bool zoneChanged = !_activeZones.TryGetValue(layer.layerID, out var lastZone) || lastZone != zone;
-            bool needsRebuild = zoneChanged || !_overlays.ContainsKey(layer.layerID);
+            bool needsRebuild = zoneChanged || !_overlays.TryGetValue(layer.layerID, out var current) || !current.SequenceEqual(ledArray);
 
             if (needsRebuild)
             {
@@ -132,7 +137,8 @@ namespace Chromatics.Layers
             }
             EnsureUpdatingHook();
             SuppressBaseLayerGroupNow(baseLayer.layerID);
-            RGBController.SetBaseLayerEffect(true);
+            _devices[layer.layerID] = layer.deviceGuid;
+            RGBController.SetBaseLayerEffect(layer.deviceGuid, true);
 
             if (_overlays.TryGetValue(layer.layerID, out var overlay) && overlay.Surface == null)
             {
@@ -265,12 +271,9 @@ namespace Chromatics.Layers
                 }
             }
 
-            // Clear the global flag only when no vegas overlays remain.
-            // Otherwise the base processors would resume painting on OTHER
-            // devices' still-active vegas overlays.
-            if (_overlays.Count == 0)
+            if (_devices.Remove(layerID, out var deviceGuid))
             {
-                RGBController.SetBaseLayerEffect(false);
+                RGBController.SetBaseLayerEffect(deviceGuid, false);
             }
         }
 

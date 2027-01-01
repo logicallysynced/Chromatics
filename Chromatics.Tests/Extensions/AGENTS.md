@@ -11,7 +11,7 @@ Parent: [tests guide](../AGENTS.md). Child guides: [DynamicLighting](DynamicLigh
 
 - `EffectRandomTests.cs`: a coin flip lands on both sides.
 - `LostControlNoticeTests.cs`: when to say that Windows gave the lights to another app.
-- `ScreenCaptureExtensionTests.cs`: screen capture can be stopped or disposed unused, and refuses to start after disposal.
+- `ScreenCaptureExtensionTests.cs`: the screen capture runs once while it is asked for, ends when it is not, and survives a failed sample.
 - `AlienwareDeviceMatcherTests.cs`: a keyboard saved several times opens once and keeps its id.
 - `AlienwareInterfaceCheckTests.cs`: ordinary keyboards and mice are not taken for Alienware lighting.
 - `AudioFrameCollectorTests.cs`: short audio packets add up to full blocks with nothing lost.

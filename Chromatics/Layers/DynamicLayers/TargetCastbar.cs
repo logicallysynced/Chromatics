@@ -72,9 +72,10 @@ namespace Chromatics.Layers
             if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetTargetInfo())
             {
                 var getCurrentTarget = _memoryHandler.Reader.GetTargetInfo().TargetInfo;
-                if (getCurrentTarget.CurrentTarget == null) return;
 
-                var currentVal = getCurrentTarget.CurrentTarget.CastingPercentage;
+                // With no target the bar is empty. Returning here would leave it on
+                // the last cast.
+                var currentVal = getCurrentTarget?.CurrentTarget?.CastingPercentage ?? 0.0;
                 var minVal = 0.0;
                 var maxVal = 1.0;
 

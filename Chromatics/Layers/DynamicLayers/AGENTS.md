@@ -30,6 +30,7 @@ Processors that paint the keys the user chose, mostly from live game data. Read 
 
 - Bars use `GetLedSortedArray`, which follows the order in `layer.deviceLeds`. `GetLedArray` returns device order.
 - Bars support `Interpolate` and `Fade`. Drop the old groups when `layer.layerModes` changes.
+- Processors are shared by all layers of their type. Keep groups and brushes per `layerID`.
 - Include `layer.requestUpdate` in every rebuild test. The old groups are gone, so an unchanged value would leave the keys unpainted.
 - With `allowBleed`, empty cells are transparent. Without it, paint the empty colour.
 - With no target, paint the empty bar. Returning early lets the background show through.

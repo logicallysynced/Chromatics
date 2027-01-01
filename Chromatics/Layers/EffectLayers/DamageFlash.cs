@@ -83,6 +83,7 @@ namespace Chromatics.Layers
                 layergroup = new EffectLedGroup(surface, GetLedArray(layer))
                 {
                     ZIndex = EffectZIndex.DamageFlash,
+                    Brush = model.layergroup?.Brush,
                 };
                 layergroup.Detach();
                 model.layergroup = layergroup;

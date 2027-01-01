@@ -98,78 +98,21 @@ namespace Chromatics.Layers
     public class NoneProcessor : LayerProcessor
     {
         private static NoneProcessor _instance;
-        private Dictionary<int, HashSet<Led>> _layergroupledcollections = new Dictionary<int, HashSet<Led>>();
 
-        // Private constructor to prevent direct instantiation
         private NoneProcessor() { }
 
-        // Singleton instance access
-        public static NoneProcessor Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new NoneProcessor();
-                }
-                return _instance;
-            }
-        }
+        public static NoneProcessor Instance => _instance ??= new NoneProcessor();
 
-        public override void Process(IMappingLayer layer)
-        {
-            if (!layer.Enabled) return;
-
-            var ledArray = GetLedArray(layer);
-
-            if (_layergroupledcollections.ContainsKey(layer.layerID))
-            {
-                var _layergroupledcollection = _layergroupledcollections[layer.layerID];
-            }
-            else
-            {
-                var _layergroupledcollection = new HashSet<Led>(ledArray);
-                _layergroupledcollections.Add(layer.layerID, _layergroupledcollection);
-            }
-
-            EffectLedGroup layergroup;
-            if (_layergroups.ContainsKey(layer.layerID))
-            {
-                layergroup = _layergroups[layer.layerID].FirstOrDefault();
-                layergroup.ZIndex = layer.zindex;
-            }
-            else
-            {
-                layergroup = new EffectLedGroup(surface, ledArray)
-                {
-                    ZIndex = layer.zindex
-                };
-
-                _layergroups.Add(layer.layerID, new[] { layergroup });
-            }
-
-            layergroup.Detach();
-        }
+        // Leaves requestUpdate set. It is the first effect processor to run, and
+        // the others have not seen the request yet.
+        public override void Process(IMappingLayer layer) { }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                foreach (var layergroup in _layergroups.Values.SelectMany(lg => lg))
-                {
-                    layergroup?.Detach();
-                }
-
-                _layergroups.Clear();
-                _layergroupledcollections.Clear();
-            }
-
             base.Dispose(disposing);
-            _instance = null; // Clear the instance to allow re-creation if needed
+            _instance = null;
         }
     }
-
-
 
     // The matching BaseLayerProcessorFactory and DynamicLayerProcessorFactory
     // maps were deleted: nothing called them, and their static initialisers

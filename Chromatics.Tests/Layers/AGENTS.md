@@ -7,7 +7,9 @@ Checks on what the layer processors show and when. Parent: [Tests](../AGENTS.md)
 
 ## Files
 
+- `DeletedLayerTests.cs`: a deleted layer leaves the device.
 - `EffectCatalogTests.cs`: the tempo of every fight, and that each recipe runs on any size of device.
+- `KeybindColorTests.cs`: the colour of a hotbar action.
 - `RaidDirectorTests.cs`: when raid effects start, stop and change with the music.
 - `RaidOverlaysTests.cs`: raid effects keep running, stay under dynamic layers and change on every device.
 
