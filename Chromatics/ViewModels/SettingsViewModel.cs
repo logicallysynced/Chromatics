@@ -54,6 +54,8 @@ namespace Chromatics.ViewModels
                 KeyboardLayoutOptions.Add(new KeyboardLayoutOption(k, k.ToString().ToUpper()));
             _selectedKeyboardLayout = KeyboardLayoutOptions.First(o => o.Value == s.keyboardLayout);
 
+            _keyboardShapeIndex = Enum.IsDefined(s.keyboardShape) ? (int)s.keyboardShape : 0;
+
             foreach (var toggle in new DeviceToggleList().Build())
                 DeviceToggles.Add(toggle);
         }
@@ -308,6 +310,22 @@ namespace Chromatics.ViewModels
 
                     _ = PromptForLayoutRemapAsync(oldLayout, value.Value, affected);
                 }
+            }
+        }
+
+        // The position in the dropdown, which is also the KeyboardShape value.
+        private int _keyboardShapeIndex;
+        public int KeyboardShapeIndex
+        {
+            get => _keyboardShapeIndex;
+            set
+            {
+                if (value < 0 || !SetProperty(ref _keyboardShapeIndex, value)) return;
+
+                var s = AppSettings.GetSettings();
+                s.keyboardShape = (KeyboardShape)value;
+                AppSettings.SaveSettings(s);
+                AppSettings.RaiseKeyboardLayoutChanged(s.keyboardLayout, s.keyboardLayout, remapLayers: false);
             }
         }
 

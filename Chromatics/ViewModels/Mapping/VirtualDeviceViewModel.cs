@@ -115,31 +115,38 @@ namespace Chromatics.ViewModels.Mapping
         // that intentionally — "preserve keyboard shape" trumps LED-subset accuracy.
         public static VirtualDeviceViewModel BuildForKeyboard(Guid deviceId, string deviceName,
                                                               KeyboardLocalization layout,
-                                                              ISet<LedId> availableLeds = null)
+                                                              ISet<LedId> availableLeds = null,
+                                                              bool iso = false)
         {
-            var keys = KeyLocalization.GetLocalizedKeys(layout);
+            bool hashIsBackslash = availableLeds != null && !availableLeds.Contains(LedId.Keyboard_NonUsTilde)
+                                                         && availableLeds.Contains(LedId.Keyboard_Backslash);
+            var keys = iso
+                ? KeyLocalization.GetIsoKeys(layout, hashIsBackslash ? LedId.Keyboard_Backslash : LedId.Keyboard_NonUsTilde)
+                : KeyLocalization.GetLocalizedKeys(layout);
             return Build(deviceId, deviceName, RGBDeviceType.Keyboard, keys, availableLeds: null);
         }
 
         public static VirtualDeviceViewModel BuildFromKeys(Guid deviceId, string deviceName,
                                                            RGBDeviceType deviceType,
                                                            IEnumerable<KeyboardKey> keys,
-                                                           ISet<LedId> availableLeds = null)
+                                                           ISet<LedId> availableLeds = null,
+                                                           IReadOnlyDictionary<LedId, Point> lightCentres = null)
         {
-            return Build(deviceId, deviceName, deviceType, keys, availableLeds);
+            return Build(deviceId, deviceName, deviceType, keys, availableLeds, lightCentres);
         }
 
         private static VirtualDeviceViewModel Build(Guid deviceId, string deviceName,
                                                     RGBDeviceType deviceType,
                                                     IEnumerable<KeyboardKey> keys,
-                                                    ISet<LedId> availableLeds)
+                                                    ISet<LedId> availableLeds,
+                                                    IReadOnlyDictionary<LedId, Point> lightCentres = null)
         {
             var overrides = MappingLayers.GetDeviceLayoutOverrides(deviceId);
 
             if (deviceType == RGBDeviceType.Keyboard)
                 return BuildKeyboardLayout(deviceId, deviceName, deviceType, keys, availableLeds, overrides);
 
-            return BuildNonKeyboardLayout(deviceId, deviceName, deviceType, keys, availableLeds, overrides);
+            return BuildNonKeyboardLayout(deviceId, deviceName, deviceType, keys, availableLeds, overrides, lightCentres);
         }
 
         private static VirtualDeviceViewModel BuildKeyboardLayout(Guid deviceId, string deviceName,
@@ -209,30 +216,34 @@ namespace Chromatics.ViewModels.Mapping
                                                                      RGBDeviceType deviceType,
                                                                      IEnumerable<KeyboardKey> keys,
                                                                      ISet<LedId> availableLeds,
-                                                                     IReadOnlyDictionary<LedId, DeviceKeyPosition> overrides)
+                                                                     IReadOnlyDictionary<LedId, DeviceKeyPosition> overrides,
+                                                                     IReadOnlyDictionary<LedId, Point> lightCentres)
         {
             var keycaps = new ObservableCollection<KeycapViewModel>();
+            var shown = keys.Where(k => availableLeds == null || availableLeds.Contains(k.LedType)).ToList();
 
-            int col = 0;
-            int row = 0;
+            var grid = new Dictionary<LedId, (double X, double Y)>();
+            for (int i = 0; i < shown.Count; i++)
+                grid[shown[i].LedType] = (i % NonKbColumnCap * (NonKbKeyWidth + NonKbGap), i / NonKbColumnCap * (NonKbKeyHeight + NonKbGap));
+
+            var defaults = LightPositions.Arrange(lightCentres, NonKbKeyWidth + NonKbGap, NonKbKeyHeight + NonKbGap, NonKbMinCanvasHeight);
+            if (defaults == null || shown.Any(k => !defaults.ContainsKey(k.LedType))) defaults = grid;
+
+            // Older versions put every key on the grid and saved only the ones
+            // people moved. Leave the rest on the grid if the new places would
+            // put them under a moved key.
+            var start = CoversMovedKey(defaults, overrides) && !CoversMovedKey(grid, overrides) ? grid : defaults;
+
             double maxX = 0;
             double maxY = 0;
 
-            foreach (var key in keys)
+            foreach (var key in shown)
             {
-                if (availableLeds != null && !availableLeds.Contains(key.LedType))
-                    continue;
+                var (defaultX, defaultY) = defaults[key.LedType];
+                var (x, y) = start[key.LedType];
 
-                double gridX = col * (NonKbKeyWidth + NonKbGap);
-                double gridY = row * (NonKbKeyHeight + NonKbGap);
-                double x = gridX;
-                double y = gridY;
-
-                // User-repositioned keys: the persisted position wins over the
-                // grid-computed default so dragged layouts survive reopens.
-                // The grid position is kept as DefaultX/Y so Reset can restore
-                // it — otherwise Reset would collapse to "no-op" once a layout
-                // file exists on disk.
+                // A position the user set wins. The default is kept as
+                // DefaultX/Y so Reset can go back to it.
                 if (overrides != null && overrides.TryGetValue(key.LedType, out var pos))
                 {
                     x = pos.X;
@@ -243,23 +254,25 @@ namespace Chromatics.ViewModels.Mapping
                     key.visualName ?? key.LedType.ToString(),
                     key.LedType,
                     x, y,
-                    gridX, gridY,
+                    defaultX, defaultY,
                     NonKbKeyWidth, NonKbKeyHeight));
 
                 if (x + NonKbKeyWidth > maxX) maxX = x + NonKbKeyWidth;
                 if (y + NonKbKeyHeight > maxY) maxY = y + NonKbKeyHeight;
-
-                col++;
-                if (col >= NonKbColumnCap)
-                {
-                    col = 0;
-                    row++;
-                }
             }
+
+            // Reset moves keys without a rebuild, so the canvas has to fit both.
+            foreach (var (defaultX, _) in defaults.Values)
+                maxX = Math.Max(maxX, defaultX + NonKbKeyWidth);
 
             double canvasWidth  = Math.Max(maxX, NonKbMinCanvasWidth);
             double canvasHeight = Math.Max(maxY, NonKbMinCanvasHeight);
             return new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, canvasWidth, canvasHeight);
         }
+
+        private static bool CoversMovedKey(Dictionary<LedId, (double X, double Y)> places,
+                                           IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
+            => moved != null && places.Any(p => !moved.ContainsKey(p.Key) && moved.Any(m => places.ContainsKey(m.Key)
+                && Math.Abs(m.Value.X - p.Value.X) < NonKbKeyWidth && Math.Abs(m.Value.Y - p.Value.Y) < NonKbKeyHeight));
     }
 }

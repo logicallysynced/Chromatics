@@ -62,6 +62,16 @@
                                   SelectedItem="{Binding SelectedKeyboardLayout, Mode=TwoWay}"
                                   MinWidth="240" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12"
+                                ToolTip.Tip="{loc:Tr Key='The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.'}">
+                        <TextBlock Text="{loc:Tr Key='Keyboard Shape'}" Width="160" VerticalAlignment="Center" />
+                        <ComboBox SelectedIndex="{Binding KeyboardShapeIndex, Mode=TwoWay}"
+                                  MinWidth="240">
+                            <ComboBoxItem Content="{loc:Tr Key='Automatic'}" />
+                            <ComboBoxItem Content="{loc:Tr Key='US (ANSI)'}" />
+                            <ComboBoxItem Content="{loc:Tr Key='European (ISO)'}" />
+                        </ComboBox>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="{loc:Tr Key='Global Brightness'}" Width="160" VerticalAlignment="Center" />
                         <Slider Minimum="0" Maximum="100"

@@ -17,4 +17,12 @@ namespace Chromatics.Enums
         [Description("AZERTY")]
         azerty = 3,
     }
+
+    // The order of the "Keyboard Shape" choices in Settings.
+    public enum KeyboardShape
+    {
+        Automatic = 0,
+        US = 1,
+        ISO = 2,
+    }
 }

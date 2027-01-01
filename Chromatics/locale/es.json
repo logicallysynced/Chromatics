@@ -1089,5 +1089,10 @@
   "Game version not supported": "Versión del juego no compatible",
   "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.": "Chromatics no funciona con la versión china o coreana de FFXIV. Puedes usar Chromatics en este idioma, pero tus luces solo reaccionan a la versión internacional del juego.",
   "Chromatics didn't detect any QMK keyboards. Make sure your keyboard is plugged in over USB and that its firmware has Raw HID enabled (the default for any VIA-compatible build). If VIA, Vial, or OpenRGB is running, close it before enabling this provider - they hold the Raw HID interface exclusively. See the console for details.": "Chromatics no detectó ningún teclado QMK. Asegúrate de que tu teclado esté conectado por USB y de que su firmware tenga Raw HID habilitado (opción predeterminada para cualquier compilación compatible con VIA). Si VIA, Vial u OpenRGB se están ejecutando, ciérralos antes de habilitar este proveedor; mantienen la interfaz Raw HID en uso exclusivo. Consulta la consola para obtener más detalles.",
-  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} está disponible. Haz clic aquí para instalarlo."
+  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} está disponible. Haz clic aquí para instalarlo.",
+  "Keyboard Shape": "Forma del teclado",
+  "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "La forma de tu teclado en la pestaña Asignaciones. Los teclados ISO tienen una tecla Intro alta y una tecla adicional junto a la tecla Mayús izquierda. Automático consulta al teclado o, si no puede determinarlo, usa la distribución de tu teclado.",
+  "Automatic": "Automático",
+  "US (ANSI)": "EE. UU. (ANSI)",
+  "European (ISO)": "Europeo (ISO)"
 }

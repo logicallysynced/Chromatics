@@ -7,7 +7,7 @@ Enums used across the app, with the display metadata attached to their values. P
 
 ## Files
 
-- `DeviceLocalizationTypes.cs`: `KeyboardLocalization`, the supported keyboard layouts.
+- `DeviceLocalizationTypes.cs`: `KeyboardLocalization`, the supported keyboard layouts, and `KeyboardShape`, US or ISO.
 - `LayerTypes.cs`: root layer kinds, the base, dynamic and effect layer types, and layer modes.
 - `LoggerTypes.cs`: console message categories, each with its colour.
 - `PaletteTypes.cs`: palette categories, nested in `Palette`, and the `TypeCount` the category list loops to.

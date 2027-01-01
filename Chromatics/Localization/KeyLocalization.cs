@@ -25,8 +25,53 @@ namespace Chromatics.Localization
                     return QWERTY;
             }
         }
-               
-        
+
+        // Only some brands report the shape of a keyboard. For the others the
+        // layout is the best hint: QWERTZ and AZERTY keyboards are ISO.
+        public static bool IsIso(KeyboardShape setting, KeyboardLayoutType reported, KeyboardLocalization locale) => setting switch
+        {
+            KeyboardShape.US => false,
+            KeyboardShape.ISO => true,
+            _ => reported switch
+            {
+                KeyboardLayoutType.ANSI or KeyboardLayoutType.KS => false,
+                KeyboardLayoutType.ISO or KeyboardLayoutType.ABNT or KeyboardLayoutType.JIS => true,
+                _ => locale is KeyboardLocalization.qwertz or KeyboardLocalization.azerty
+            }
+        };
+
+        // The ISO shape: a tall Enter, one key left of it on the home row, and
+        // one right of a shorter left Shift. Some keyboards light the key next
+        // to Enter as Backslash, so the caller says which light it has.
+        public static List<KeyboardKey> GetIsoKeys(KeyboardLocalization locale, LedId nextToEnter = LedId.Keyboard_NonUsTilde)
+        {
+            var keys = new List<KeyboardKey>();
+            foreach (var key in GetLocalizedKeys(locale))
+            {
+                switch (key.LedType)
+                {
+                    case LedId.Keyboard_Backslash:
+                        keys.Add(new KeyboardKey("ENTER", LedId.Keyboard_Enter, true, false, 12, 8.75, 0, 38.75, 65));
+                        break;
+                    case LedId.Keyboard_Enter:
+                        keys.Add(new KeyboardKey(locale == KeyboardLocalization.azerty ? "*" : "#", nextToEnter));
+                        break;
+                    case LedId.Keyboard_Num4:
+                        // The home row now ends 1.25 units earlier, under the tall Enter.
+                        keys.Add(new KeyboardKey(key.visualName, key.LedType, true, false, 12, key.margin_left + 43.75));
+                        break;
+                    case LedId.Keyboard_LeftShift:
+                        keys.Add(new KeyboardKey(key.visualName, key.LedType, true, false, 12, 7, 0, 38.75));
+                        keys.Add(new KeyboardKey(locale == KeyboardLocalization.qwerty ? "\\" : "< >", LedId.Keyboard_NonUsBackslash));
+                        break;
+                    default:
+                        keys.Add(key);
+                        break;
+                }
+            }
+            return keys;
+        }
+
         private static List<KeyboardKey> QWERTY = new List<KeyboardKey>()
         {
             new KeyboardKey("ESC", LedId.Keyboard_Escape),

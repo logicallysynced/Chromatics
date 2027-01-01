@@ -469,21 +469,19 @@ namespace Chromatics.ViewModels.Mapping
             if (remapLayers)
                 MappingLayers.RemapLedIdsForLayoutChange(from, to);
             MappingLayers.SaveMappings();
-            RebuildKeyboardVirtualDevices(to);
+            RebuildKeyboardVirtualDevices();
             RefreshLayers();
         }
 
-        private void RebuildKeyboardVirtualDevices(KeyboardLocalization layout)
+        private void RebuildKeyboardVirtualDevices()
         {
             if (_connectedDevices == null) return;
             for (int i = 0; i < VirtualDevices.Count; i++)
             {
                 var vd = VirtualDevices[i];
                 if (vd.DeviceType != RGBDeviceType.Keyboard) continue;
-                if (!_connectedDevices.ContainsKey(vd.DeviceId)) continue;
-                var rebuilt = VirtualDeviceViewModel.BuildForKeyboard(vd.DeviceId, vd.DeviceName, layout);
-                rebuilt.SetPickKeyCallback(PickKey);
-                VirtualDevices[i] = rebuilt;
+                if (_connectedDevices.TryGetValue(vd.DeviceId, out var device))
+                    VirtualDevices[i] = BuildVirtualDevice(vd.DeviceId, device);
             }
             if (SelectedDevice != null)
                 SelectedVirtualDevice = VirtualDevices.FirstOrDefault(v => v.DeviceId == SelectedDevice.DeviceId);
@@ -615,7 +613,7 @@ namespace Chromatics.ViewModels.Mapping
         private VirtualDeviceViewModel BuildVirtualDevice(Guid deviceId, IRGBDevice device)
         {
             var available = new HashSet<LedId>(device.Leds.Select(l => l.Id));
-            var layout = AppSettings.GetSettings().keyboardLayout;
+            var settings = AppSettings.GetSettings();
 
             bool isKeyboard = device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard;
             bool isPerKeyKeyboard = isKeyboard && available.Count >= ZoneKeyboardLedThreshold;
@@ -623,7 +621,9 @@ namespace Chromatics.ViewModels.Mapping
             VirtualDeviceViewModel vdvm;
             if (isPerKeyKeyboard)
             {
-                vdvm = VirtualDeviceViewModel.BuildForKeyboard(deviceId, device.DeviceInfo.DeviceName, layout, available);
+                var reported = (device.DeviceInfo as IKeyboardDeviceInfo)?.Layout ?? KeyboardLayoutType.Unknown;
+                bool iso = KeyLocalization.IsIso(settings.keyboardShape, reported, settings.keyboardLayout);
+                vdvm = VirtualDeviceViewModel.BuildForKeyboard(deviceId, device.DeviceInfo.DeviceName, settings.keyboardLayout, available, iso);
             }
             else
             {
@@ -648,7 +648,8 @@ namespace Chromatics.ViewModels.Mapping
                 // Keyboard for everyone else (RGBController, MappingLayers,
                 // LayerCopier, raid-effect device-type gates).
                 var vmDeviceType = isKeyboard ? RGBDeviceType.LedMatrix : device.DeviceInfo.DeviceType;
-                vdvm = VirtualDeviceViewModel.BuildFromKeys(deviceId, device.DeviceInfo.DeviceName, vmDeviceType, keys, available);
+                vdvm = VirtualDeviceViewModel.BuildFromKeys(deviceId, device.DeviceInfo.DeviceName, vmDeviceType, keys, available,
+                                                            LightPositions.Read(device));
             }
 
             vdvm.SetPickKeyCallback(PickKey);

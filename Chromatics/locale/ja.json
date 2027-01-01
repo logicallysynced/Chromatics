@@ -1090,5 +1090,10 @@
   "Game version not supported": "ゲームバージョンはサポートされていません",
   "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.": "Chromatics は FFXIV の中国版または韓国版では動作しません。この言語で Chromatics を使用することはできますが、ライトが反応するのはゲームの国際版のみです。",
   "Chromatics didn't detect any QMK keyboards. Make sure your keyboard is plugged in over USB and that its firmware has Raw HID enabled (the default for any VIA-compatible build). If VIA, Vial, or OpenRGB is running, close it before enabling this provider - they hold the Raw HID interface exclusively. See the console for details.": "Chromatics は QMK キーボードを検出できませんでした。キーボードが USB 経由で接続されていること、およびファームウェアで Raw HID が有効になっていることを確認してください（VIA 互換ビルドではデフォルトで有効です）。VIA、Vial、または OpenRGB が実行中の場合は、このプロバイダーを有効にする前に終了してください。これらは Raw HID インターフェイスを排他的に使用します。詳細はコンソールを参照してください。",
-  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} が利用可能です。インストールするにはここをクリックしてください。"
+  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} が利用可能です。インストールするにはここをクリックしてください。",
+  "Keyboard Shape": "キーボードの形状",
+  "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "「マッピング」タブでのキーボードの形状です。ISO キーボードには縦長の Enter キーがあり、左 Shift の隣に追加のキーがあります。「自動」ではキーボードに問い合わせ、判別できない場合はキーボードレイアウトを使用します。",
+  "Automatic": "自動",
+  "US (ANSI)": "米国 (ANSI)",
+  "European (ISO)": "欧州 (ISO)"
 }

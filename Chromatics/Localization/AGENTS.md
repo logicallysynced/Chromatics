@@ -37,7 +37,7 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 
 ## Keyboard layouts
 
-Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together.
+Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape.
 
 Saved layers store LED ids, so changing the layout has to remap them. QWERTY is the pivot, and the QWERTZ and AZERTY tables swap keys in pairs. Applying one twice must return the original key.
 

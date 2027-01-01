@@ -1,4 +1,5 @@
 using Chromatics.Enums;
+using Chromatics.Localization;
 using Chromatics.Models;
 using Chromatics.ViewModels.Mapping;
 using RGB.NET.Core;
@@ -126,6 +127,72 @@ public class VirtualDeviceViewModelTests
             .Select(id => keys.Single(k => k.LedType == id));
 
         Assert.Equal(firstOfEachRow, before.Select(k => keys.Single(n => n.Y == k.Y && Math.Abs(n.X - k.X - k.Width) < 0.01).LedType));
+    }
+
+    [Theory]
+    [InlineData(KeyboardLocalization.qwerty)]
+    [InlineData(KeyboardLocalization.qwertz)]
+    [InlineData(KeyboardLocalization.azerty)]
+    public void AnIsoKeyboardHasATallEnterAndBothExtraKeys(KeyboardLocalization layout)
+    {
+        var us = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout);
+        var iso = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout, iso: true);
+        KeycapViewModel Key(LedId id) => iso.Keycaps.Single(k => k.LedType == id);
+
+        var enter = Key(LedId.Keyboard_Enter);
+        Assert.Equal(70, enter.Height);
+        Assert.Equal(Key(LedId.Keyboard_Tab).Y, enter.Y);
+        Assert.Equal(15 * 35, enter.X + enter.Width, 3);
+
+        var hash = Key(LedId.Keyboard_NonUsTilde);
+        Assert.Equal(Key(LedId.Keyboard_CapsLock).Y, hash.Y);
+        Assert.Equal(enter.X, hash.X + hash.Width, 3);
+
+        var extra = Key(LedId.Keyboard_NonUsBackslash);
+        var shift = Key(LedId.Keyboard_LeftShift);
+        Assert.Equal((shift.X + shift.Width, shift.Y), (extra.X, extra.Y));
+
+        // Nothing else moves, so the macro row, logo and number pad stay put.
+        LedId[] changed = [LedId.Keyboard_Enter, LedId.Keyboard_Backslash, LedId.Keyboard_LeftShift];
+        Assert.All(us.Keycaps.Where(k => !changed.Contains(k.LedType)), k =>
+        {
+            var same = Key(k.LedType);
+            Assert.Equal(k.X, same.X, 3);
+            Assert.Equal(k.Y, same.Y, 3);
+            Assert.Equal((k.Width, k.Height, k.Label), (same.Width, same.Height, same.Label));
+        });
+        Assert.Equal(us.Keycaps.Count + 1, iso.Keycaps.Count);
+        Assert.Equal((us.Width, us.Height), (iso.Width, iso.Height));
+        AssertNoOverlap(iso);
+    }
+
+    [Fact]
+    public void AnIsoKeyboardWithoutItsOwnHashLightUsesBackslash()
+    {
+        var vm = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", KeyboardLocalization.qwertz,
+            new HashSet<LedId> { LedId.Keyboard_A, LedId.Keyboard_Backslash }, iso: true);
+
+        Assert.Equal("#", vm.Keycaps.Single(k => k.LedType == LedId.Keyboard_Backslash).Label);
+        Assert.DoesNotContain(vm.Keycaps, k => k.LedType == LedId.Keyboard_NonUsTilde);
+    }
+
+    [Theory]
+    [InlineData(KeyboardShape.Automatic, KeyboardLayoutType.Unknown, KeyboardLocalization.qwerty, false)]
+    [InlineData(KeyboardShape.Automatic, KeyboardLayoutType.Unknown, KeyboardLocalization.qwertz, true)]
+    [InlineData(KeyboardShape.Automatic, KeyboardLayoutType.Unknown, KeyboardLocalization.azerty, true)]
+    [InlineData(KeyboardShape.Automatic, KeyboardLayoutType.ISO, KeyboardLocalization.qwerty, true)]
+    [InlineData(KeyboardShape.Automatic, KeyboardLayoutType.ANSI, KeyboardLocalization.qwertz, false)]
+    [InlineData(KeyboardShape.US, KeyboardLayoutType.ISO, KeyboardLocalization.qwertz, false)]
+    [InlineData(KeyboardShape.ISO, KeyboardLayoutType.ANSI, KeyboardLocalization.qwerty, true)]
+    public void TheSettingWinsThenTheKeyboardThenTheLayout(KeyboardShape setting, KeyboardLayoutType reported, KeyboardLocalization layout, bool iso)
+        => Assert.Equal(iso, KeyLocalization.IsIso(setting, reported, layout));
+
+    private static void AssertNoOverlap(VirtualDeviceViewModel vm)
+    {
+        foreach (var a in vm.Keycaps)
+            foreach (var b in vm.Keycaps.Where(k => k != a))
+                Assert.False(a.X + a.Width > b.X + 0.01 && b.X + b.Width > a.X + 0.01 && a.Y + a.Height > b.Y + 0.01 && b.Y + b.Height > a.Y + 0.01,
+                    $"{a.LedType} overlaps {b.LedType}");
     }
 
     [Fact]

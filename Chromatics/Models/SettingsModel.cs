@@ -29,6 +29,7 @@ namespace Chromatics.Models
         public bool showDeviceErrors { get; set; } = true;
         public bool showEmulatorDevices { get; set; } = false;
         public KeyboardLocalization keyboardLayout { get; set; } = KeyboardLocalization.qwerty;
+        public KeyboardShape keyboardShape { get; set; } = KeyboardShape.Automatic;
         public double rgbRefreshRate { get; set; } = 0.05;
         // Drop the surface tick rate to the idle rate while FFXIV is not
         // connected; the configured rate resumes on attach. Off means the

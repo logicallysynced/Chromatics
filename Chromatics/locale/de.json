@@ -1089,5 +1089,10 @@
   "Game version not supported": "Spielversion wird nicht unterstützt",
   "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.": "Chromatics funktioniert nicht mit der chinesischen oder koreanischen Version von FFXIV. Du kannst Chromatics in dieser Sprache verwenden, aber deine Beleuchtung reagiert nur auf die internationale Version des Spiels.",
   "Chromatics didn't detect any QMK keyboards. Make sure your keyboard is plugged in over USB and that its firmware has Raw HID enabled (the default for any VIA-compatible build). If VIA, Vial, or OpenRGB is running, close it before enabling this provider - they hold the Raw HID interface exclusively. See the console for details.": "Chromatics hat keine QMK-Tastaturen erkannt. Stellen Sie sicher, dass Ihre Tastatur über USB angeschlossen ist und dass in ihrer Firmware Raw HID aktiviert ist (die Standardeinstellung für jeden VIA-kompatiblen Build). Wenn VIA, Vial oder OpenRGB ausgeführt wird, schließen Sie es, bevor Sie diesen Anbieter aktivieren – sie belegen die Raw-HID-Schnittstelle exklusiv. Weitere Details finden Sie in der Konsole.",
-  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} ist verfügbar. Klicken Sie hier, um es zu installieren."
+  "Chromatics {0} is available. Click here to install it.": "Chromatics {0} ist verfügbar. Klicken Sie hier, um es zu installieren.",
+  "Keyboard Shape": "Tastaturform",
+  "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "Die Form Ihrer Tastatur im Tab „Zuordnungen“. ISO-Tastaturen haben eine hohe Eingabetaste und eine zusätzliche Taste neben der linken Umschalttaste. „Automatisch“ fragt die Tastatur ab oder verwendet Ihr Tastaturlayout, wenn dies nicht ermittelt werden kann.",
+  "Automatic": "Automatisch",
+  "US (ANSI)": "US (ANSI)",
+  "European (ISO)": "Europäisch (ISO)"
 }
