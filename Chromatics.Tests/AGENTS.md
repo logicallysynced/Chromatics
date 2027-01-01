@@ -14,7 +14,7 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 ## Child guides
 
-[Core](Core/AGENTS.md), [Docs](Docs/AGENTS.md), [Effects](Effects/AGENTS.md), [Extensions](Extensions/AGENTS.md), [Helpers](Helpers/AGENTS.md), [Layers](Layers/AGENTS.md), [Localization](Localization/AGENTS.md), [Mapping](Mapping/AGENTS.md), [Models](Models/AGENTS.md), [ViewModels](ViewModels/AGENTS.md).
+[Core](Core/AGENTS.md), [Docs](Docs/AGENTS.md), [Effects](Effects/AGENTS.md), [Extensions](Extensions/AGENTS.md), [Harness](Harness/AGENTS.md), [Helpers](Helpers/AGENTS.md), [Layers](Layers/AGENTS.md), [Localization](Localization/AGENTS.md), [Mapping](Mapping/AGENTS.md), [Models](Models/AGENTS.md), [ViewModels](ViewModels/AGENTS.md).
 
 ## Files
 

@@ -24,9 +24,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Chromatics\Chromatics.csproj" />
+    <ProjectReference Include="..\Chromatics.DecoratorHarnessUI\Chromatics.DecoratorHarnessUI.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageReference Include="RGB.NET.Devices.Debug" Version="[4.0.0-prerelease.6]" />
     <PackageReference Include="Sharlayan" Version="9.3.0" />
   </ItemGroup>

@@ -73,4 +73,4 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 
 ## Adding one
 
-Add it to the harness in the same commit. Chromatics and the harness offer the same set. `RippleBrushDecorator` is the one still missing.
+Add one line for it to `EffectSamples` in the harness in the same commit. A test fails without it.
