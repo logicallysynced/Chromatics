@@ -28,6 +28,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // how the effect looks.
         private const int AnalysesPerSecond = 20;
         private const int fftLength = 1024;
+        // Windows sends no packets at all while nothing is playing.
+        private const int SilenceAfterMs = 200;
+        private long _lastBlockAt;
         private Complex[] fftBuffer = new Complex[fftLength];
         private readonly object _peakLock = new();
         private float[] _bandPeaks = [];
@@ -132,8 +135,10 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 lock (_peakLock)
                 {
+                    bool silent = Environment.TickCount64 - _lastBlockAt > SilenceAfterMs;
                     foreach (var peak in peaks)
                     {
+                        if (silent) peak.TargetHeight = 0;
                         if (peak.TargetHeight > peak.CurrentHeight)
                             peak.CurrentHeight += (peak.TargetHeight - peak.CurrentHeight) * Math.Min(1.0, deltaTime * 10.0);
                         else
@@ -210,6 +215,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
             lock (_peakLock)
             {
+                _lastBlockAt = Environment.TickCount64;
                 for (int p = 0; p < peakCount; p++)
                 {
                     int startBin = (int)Math.Exp(logMin + (logMax - logMin) * p / peakCount);
