@@ -21,6 +21,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `LayerCopier.cs`: copies layers between devices. Replaces the target's base or effect layer.
 - `LedKeyHelper.cs`: LED id to key name tables, LED lists per device type and default keys for new layers.
 - `LogCollectionHelper.cs`: zips logs, system details and config files for a support request.
+- `LogRedactor.cs`: strips device keys and the user folder from support zips. Add new secret fields here.
 - `LogitechLayoutFixup.cs`: gives Logitech keyboard LEDs real positions, which the provider lacks.
 - `MathHelper.cs`: interpolation, percentage and clamp.
 - `NetworkFailureHelper.cs`: recognises a network device that did not answer.

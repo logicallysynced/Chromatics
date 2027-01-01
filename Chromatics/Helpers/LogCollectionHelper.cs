@@ -32,17 +32,19 @@ namespace Chromatics.Helpers
             var stagingDir = Path.Combine(tempDir, "staging");
             Directory.CreateDirectory(stagingDir);
 
+            var redactor = CreateRedactor();
+
             await File.WriteAllTextAsync(
                 Path.Combine(stagingDir, "console.log"),
-                string.Join(Environment.NewLine, consoleLines ?? Array.Empty<string>()),
+                redactor.Redact(string.Join(Environment.NewLine, consoleLines ?? Array.Empty<string>())),
                 Encoding.UTF8);
 
             await File.WriteAllTextAsync(
                 Path.Combine(stagingDir, "system-info.txt"),
-                BuildSystemInfo(),
+                redactor.Redact(BuildSystemInfo()),
                 Encoding.UTF8);
 
-            CopyConfigFiles(stagingDir);
+            CopyConfigFiles(stagingDir, redactor);
 
             var zipPath = Path.Combine(tempDir, $"chromatics-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
             ZipFile.CreateFromDirectory(stagingDir, zipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
@@ -69,8 +71,6 @@ namespace Chromatics.Helpers
             sb.AppendLine($"OS: {Environment.OSVersion}");
             sb.AppendLine($"Runtime: {Environment.Version} ({System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription})");
             sb.AppendLine($"Architecture: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
-            sb.AppendLine($"Machine: {Environment.MachineName}");
-            sb.AppendLine($"User: {Environment.UserName}");
             sb.AppendLine();
             sb.AppendLine($"BaseDirectory: {AppContext.BaseDirectory}");
             sb.AppendLine($"ConfigDirectory: {FileOperationsHelper.GetConfigDirectory()}");
@@ -78,7 +78,34 @@ namespace Chromatics.Helpers
             return sb.ToString();
         }
 
-        private static void CopyConfigFiles(string destination)
+        private static IEnumerable<string> ConfigFiles(string configDir, string name) =>
+            Directory.EnumerateFiles(configDir, name + ".chromatics3")
+                .Concat(Directory.EnumerateFiles(configDir, name + ".chromatics4"));
+
+        private static LogRedactor CreateRedactor()
+        {
+            var settings = new List<string>();
+            foreach (var path in ConfigFiles(FileOperationsHelper.GetConfigDirectory(), "settings"))
+            {
+                try { settings.Add(ReadShared(path)); } catch { }
+            }
+            return new LogRedactor(settings, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+
+        // The logger can hold verbose.log open while the zip is built.
+        private static string ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+
+        private static void CopyRedacted(string source, string destination, LogRedactor redactor)
+        {
+            try { File.WriteAllText(destination, redactor.Redact(ReadShared(source)), Encoding.UTF8); } catch { }
+        }
+
+        private static void CopyConfigFiles(string destination, LogRedactor redactor)
         {
             var configDir = FileOperationsHelper.GetConfigDirectory();
             if (!Directory.Exists(configDir)) return;
@@ -86,21 +113,15 @@ namespace Chromatics.Helpers
             var configSubdir = Path.Combine(destination, "config");
             Directory.CreateDirectory(configSubdir);
 
-            var files = Directory.EnumerateFiles(configDir, "*.chromatics3")
-                .Concat(Directory.EnumerateFiles(configDir, "*.chromatics4"));
-
-            foreach (var src in files)
-            {
-                var dst = Path.Combine(configSubdir, Path.GetFileName(src));
-                try { File.Copy(src, dst, overwrite: true); } catch { }
-            }
+            foreach (var src in ConfigFiles(configDir, "*"))
+                CopyRedacted(src, Path.Combine(configSubdir, Path.GetFileName(src)), redactor);
 
             // Include the verbose log and its rotated predecessor if present.
             foreach (var logName in new[] { "verbose.log", "verbose.log.old" })
             {
                 var src = Path.Combine(configDir, logName);
                 if (!File.Exists(src)) continue;
-                try { File.Copy(src, Path.Combine(destination, logName), overwrite: true); } catch { }
+                CopyRedacted(src, Path.Combine(destination, logName), redactor);
             }
         }
 

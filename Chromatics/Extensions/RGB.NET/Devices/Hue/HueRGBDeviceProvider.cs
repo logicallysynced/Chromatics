@@ -84,7 +84,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
                     if (appSettings.deviceHueBridgeClientKey != null && appSettings.deviceHueBridgeClientKey != "")
                     {
-                        Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Registered with Hue Bridge: {appSettings.deviceHueBridgeClientKey}");
+                        Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Registered with the Hue Bridge at {clientDefinition.Ip}.");
 
                         var localHueApi = new LocalHueApi(clientDefinition.Ip, appSettings.deviceHueBridgeClientKey);
 

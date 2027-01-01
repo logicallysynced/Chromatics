@@ -19,6 +19,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Helpers](../../Chromatics
 - `HotbarModifierParserTests.cs`: the game's words for Ctrl, Alt and Shift in each language.
 - `LayerCopierTests.cs`: default LED mapping when copying layers between devices.
 - `LedKeyHelperTests.cs`: conversion between LED ids and hotbar key names, and key lists per device type.
+- `LogRedactorTests.cs`: support zips lose device keys and the user folder.
 - `MathHelperTests.cs`: clamp, percentage and linear interpolation.
 - `NetworkFailureHelperTests.cs`: which errors mean a network device is unreachable.
 - `PaletteCompatibilityTests.cs`: palettes from older and newer builds, unique status names and display name fixes.

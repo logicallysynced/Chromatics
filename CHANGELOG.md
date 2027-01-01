@@ -2,11 +2,12 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.2
+## 4.5.3
 
 - Fixed the window opening when Chromatics was set to start minimised to the tray.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
 - Fixed every device being set up again each time you opened Chromatics from the tray.
+- Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf keys, your Windows user name or your PC name.
 - Updated backend dependencies.
 
 ## 4.4.5
