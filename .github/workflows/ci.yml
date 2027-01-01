@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*']
+    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*', 'rgbnet-*']
   pull_request:
-    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*']
+    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*', 'rgbnet-*']
 
 # Minimum-privilege GITHUB_TOKEN: the workflow only checks out the repo and
 # runs build/test/manifest-validation locally on the runner — it never calls
@@ -71,7 +71,7 @@ jobs:
         run: dotnet build Chromatics.sln --configuration Release --no-restore --nologo
 
       - name: Test (Release, no build)
-        run: dotnet test Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build --nologo --verbosity normal
+        run: dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build
 
       # Validate the Dynamic Lighting sparse-package manifest by packing it
       # with makeappx (no signing, /nv = no schema validation skipping). The

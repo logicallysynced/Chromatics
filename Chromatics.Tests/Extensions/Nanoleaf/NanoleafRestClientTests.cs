@@ -12,7 +12,7 @@ public class NanoleafRestClientTests
         using var sim = new NanoleafSimulator();
         sim.PairingMode = true;
 
-        var token = await NanoleafRestClient.PairAsync(sim.Host, sim.HttpPort);
+        var token = await NanoleafRestClient.PairAsync(sim.Host, sim.HttpPort, TestContext.Current.CancellationToken);
 
         Assert.Equal(sim.Token, token);
     }
@@ -23,7 +23,7 @@ public class NanoleafRestClientTests
         using var sim = new NanoleafSimulator();
         sim.PairingMode = false;
 
-        var token = await NanoleafRestClient.PairAsync(sim.Host, sim.HttpPort);
+        var token = await NanoleafRestClient.PairAsync(sim.Host, sim.HttpPort, TestContext.Current.CancellationToken);
 
         Assert.Null(token);
     }
@@ -37,7 +37,7 @@ public class NanoleafRestClientTests
         sim.SelectedEffect = "Forest";
 
         var rest = new NanoleafRestClient(sim.Host, sim.HttpPort, sim.Token);
-        var state = await rest.GetStateAsync();
+        var state = await rest.GetStateAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(state);
         Assert.Equal(42, state!.Brightness);
@@ -51,11 +51,11 @@ public class NanoleafRestClientTests
         using var sim = new NanoleafSimulator();
 
         var rest = new NanoleafRestClient(sim.Host, sim.HttpPort, sim.Token);
-        var info = await rest.EnableStreamingAsync();
+        var info = await rest.EnableStreamingAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(info);
         Assert.Equal(sim.StreamPort, info!.Port);
-        Assert.True(await rest.IsStreamingAsync());
+        Assert.True(await rest.IsStreamingAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -64,10 +64,10 @@ public class NanoleafRestClientTests
         using var sim = new NanoleafSimulator();
         var rest = new NanoleafRestClient(sim.Host, sim.HttpPort, sim.Token);
 
-        await rest.EnableStreamingAsync();
+        await rest.EnableStreamingAsync(TestContext.Current.CancellationToken);
         Assert.True(sim.Streaming);
 
-        var ok = await rest.SelectEffectAsync("Northern Lights");
+        var ok = await rest.SelectEffectAsync("Northern Lights", TestContext.Current.CancellationToken);
 
         Assert.True(ok);
         Assert.False(sim.Streaming);
@@ -81,7 +81,7 @@ public class NanoleafRestClientTests
         sim.FailNextWrites = 2; // first two PUTs 503, third succeeds
 
         var rest = new NanoleafRestClient(sim.Host, sim.HttpPort, sim.Token);
-        var ok = await rest.SetOnAsync(false);
+        var ok = await rest.SetOnAsync(false, TestContext.Current.CancellationToken);
 
         Assert.True(ok);
         Assert.False(sim.On);
@@ -94,7 +94,7 @@ public class NanoleafRestClientTests
         sim.FailNextWrites = 5; // exceeds the 3-attempt budget
 
         var rest = new NanoleafRestClient(sim.Host, sim.HttpPort, sim.Token);
-        var ok = await rest.SetOnAsync(false);
+        var ok = await rest.SetOnAsync(false, TestContext.Current.CancellationToken);
 
         Assert.False(ok);
         Assert.True(sim.On); // never applied
@@ -121,12 +121,12 @@ public class NanoleafRestClientTests
         {
             var rest = new NanoleafRestClient("127.0.0.1", closedPort, "TOKEN");
 
-            Assert.Null(await NanoleafRestClient.PairAsync("127.0.0.1", closedPort));
-            Assert.Null(await rest.GetStateAsync());
-            Assert.Null(await rest.EnableStreamingAsync());
-            Assert.False(await rest.IsStreamingAsync());
-            Assert.False(await rest.SetOnAsync(true));
-            Assert.Null(await rest.GetOnAsync());
+            Assert.Null(await NanoleafRestClient.PairAsync("127.0.0.1", closedPort, TestContext.Current.CancellationToken));
+            Assert.Null(await rest.GetStateAsync(TestContext.Current.CancellationToken));
+            Assert.Null(await rest.EnableStreamingAsync(TestContext.Current.CancellationToken));
+            Assert.False(await rest.IsStreamingAsync(TestContext.Current.CancellationToken));
+            Assert.False(await rest.SetOnAsync(true, TestContext.Current.CancellationToken));
+            Assert.Null(await rest.GetOnAsync(TestContext.Current.CancellationToken));
         }
         finally
         {

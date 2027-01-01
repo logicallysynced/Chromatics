@@ -10,7 +10,7 @@ set CONFIG=%~1
 if "%CONFIG%"=="" set CONFIG=Release
 
 pushd "%~dp0"
-dotnet test Chromatics.Tests\Chromatics.Tests.csproj --configuration %CONFIG% --nologo --verbosity minimal
+dotnet test --project Chromatics.Tests\Chromatics.Tests.csproj --configuration %CONFIG%
 set EXITCODE=%ERRORLEVEL%
 popd
 exit /b %EXITCODE%

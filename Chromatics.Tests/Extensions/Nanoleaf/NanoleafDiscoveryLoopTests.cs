@@ -31,7 +31,7 @@ public class NanoleafDiscoveryLoopTests
         AppDomain.CurrentDomain.FirstChanceException += recorder;
         try
         {
-            await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500));
+            await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500), TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -61,11 +61,11 @@ public class NanoleafDiscoveryLoopTests
         try
         {
             // Refused: loopback port with no listener answers immediately.
-            var refused = await NanoleafDiscovery.ProbeAsync("127.0.0.1", GetClosedTcpPort(), TimeSpan.FromSeconds(2));
+            var refused = await NanoleafDiscovery.ProbeAsync("127.0.0.1", GetClosedTcpPort(), TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
             // Blackhole: TEST-NET-1 is reserved, so the connect times out.
-            var timedOut = await NanoleafDiscovery.ProbeAsync("192.0.2.1", 16021, TimeSpan.FromMilliseconds(500));
+            var timedOut = await NanoleafDiscovery.ProbeAsync("192.0.2.1", 16021, TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
             // Not an IP at all.
-            var invalid = await NanoleafDiscovery.ProbeAsync("not-an-ip", 16021, TimeSpan.FromMilliseconds(100));
+            var invalid = await NanoleafDiscovery.ProbeAsync("not-an-ip", 16021, TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
 
             Assert.Null(refused);
             Assert.Null(timedOut);
