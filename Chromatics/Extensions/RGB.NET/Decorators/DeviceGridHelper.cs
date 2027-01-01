@@ -50,7 +50,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             if (device == null) return null;
 
             // Use the same GUID generation as RGBController
-            var deviceId = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(device.DeviceInfo.DeviceName);
+            var deviceId = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(Chromatics.Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
             var overrides = MappingLayers.GetDeviceLayoutOverrides(deviceId);
             if (overrides.Count == 0) return null;
 

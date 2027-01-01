@@ -13,7 +13,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `ColorHelper.cs`: converts between `System.Drawing` and RGB.NET colours and interpolates in HSL. Alpha 0 becomes opaque.
 - `CustomComparers.cs`: the integer comparer that orders layers by z-index.
 - `DefaultLayoutInference.cs`: invents LEDs for keyboards and headsets that report none.
-- `DeviceHelper.cs`: derives a device GUID from its name.
+- `DeviceHelper.cs`: derives a device GUID from its name. A device that shows one name and saves under another implements `IIdentityNamed`.
 - `DictionaryConverter.cs`: Newtonsoft converter that reads enum-keyed dictionaries. It never writes.
 - `FileOperationsHelper.cs`: loads, saves, migrates, imports and exports the `.chromatics4` files.
 - `GameHelper.cs`: job categories, job palette colours and zone names.

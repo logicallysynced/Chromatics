@@ -1039,7 +1039,7 @@ namespace Chromatics.Core
 
             //Generate GUID for Device
             int counter = 1;
-            var guid = Helpers.DeviceHelper.GenerateDeviceGuid(device.DeviceInfo.DeviceName);
+            var guid = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
 
             if (e.Action == DevicesChangedEventArgs.DevicesChangedAction.Added)
             {
@@ -1073,7 +1073,7 @@ namespace Chromatics.Core
                 {
                     while (_devices.ContainsKey(guid))
                     {
-                        var deviceName = device.DeviceInfo.DeviceName + counter;
+                        var deviceName = Helpers.DeviceHelper.IdentityName(device.DeviceInfo) + counter;
                         guid = Helpers.DeviceHelper.GenerateDeviceGuid(deviceName);
                         counter++;
                     }
@@ -1301,7 +1301,7 @@ namespace Chromatics.Core
                         // there calls AddDevice which performs the attach
                         // and (for stateful providers like Hue/LIFX) captures
                         // the bulb's pre-Chromatics state.
-                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(device.DeviceInfo.DeviceName);
+                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
                         bool disabled = Layers.MappingLayers.IsDeviceDisabled(guidProbe);
 
                         if (!disabled)
@@ -1365,7 +1365,7 @@ namespace Chromatics.Core
                     // captures fresh state and clears the flag.
                     foreach (var device in provider.Devices)
                     {
-                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(device.DeviceInfo.DeviceName);
+                        var guidProbe = Helpers.DeviceHelper.GenerateDeviceGuid(Helpers.DeviceHelper.IdentityName(device.DeviceInfo));
                         if (!Layers.MappingLayers.IsDeviceDisabled(guidProbe))
                             continue;
                         if (surface.Devices.Contains(device))

@@ -1,5 +1,6 @@
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using Chromatics.Helpers;
 using HidInterface = Chromatics.Extensions.RGB.NET.Devices.Alienware.AlienwareDeviceMatcher.HidInterface;
 
 namespace Chromatics.Tests.Extensions;
@@ -53,9 +54,12 @@ public class AlienwareDeviceMatcherTests
     }
 
     [Fact]
-    public void RepeatedName_GetsTheSameSuffixTheDeviceIdUses()
+    public void RepeatedName_IsNumberedForTheIdButNotForTheUser()
     {
-        Assert.Equal("AW510K", new AlienwareDeviceInfo(Saved("a")).DeviceName);
-        Assert.Equal("AW510K2", new AlienwareDeviceInfo(Saved("a"), 2).DeviceName);
+        var first = new AlienwareDeviceInfo(Saved("a"));
+        var third = new AlienwareDeviceInfo(Saved("a"), 2);
+
+        Assert.Equal(("AW510K", "AW510K"), (first.DeviceName, DeviceHelper.IdentityName(first)));
+        Assert.Equal(("AW510K", "AW510K2"), (third.DeviceName, DeviceHelper.IdentityName(third)));
     }
 }
