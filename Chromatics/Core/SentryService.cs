@@ -157,12 +157,6 @@ namespace Chromatics.Core
                 // re-enable DiagnosticLogger when diagnosing send issues.
                 o.Debug = false;
 
-                // Enable the Logs product (separate from Issues). Once on,
-                // SentrySdk.Logger.LogInfo/LogWarning/LogError accept
-                // structured log entries that show up in the dashboard's
-                // Logs tab. Logger.cs forwards every WriteConsole line here.
-                o.EnableLogs = true;
-
                 // Consent model: the opt-out toggle governs ONGOING telemetry
                 // (breadcrumbs, non-crash error messages, performance data,
                 // heartbeat). Crash reports bypass consent because the user

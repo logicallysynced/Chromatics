@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.0
+## 4.5.1
 
 - Updated backend dependencies.
 
