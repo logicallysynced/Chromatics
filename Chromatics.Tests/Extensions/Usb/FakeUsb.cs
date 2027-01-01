@@ -63,8 +63,8 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
     /// <summary>Another app holds it.</summary>
     public bool IsBlocked { get; set; }
 
-    /// <summary>Thrown by the next writes, one each.</summary>
-    public Queue<Exception> WriteErrors { get; } = new();
+    /// <summary>Thrown by the next writes, one each. Null lets a write through.</summary>
+    public Queue<Exception?> WriteErrors { get; } = new();
 
     public override string DevicePath => path;
     public override int VendorID => vendorId;
@@ -81,6 +81,9 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
     /// <returns>The answer, or null for none. Both with the report id in front.</returns>
     protected abstract byte[]? Receive(byte[] report);
+
+    /// <summary>The same for a feature report, which Windows sends another way.</summary>
+    protected virtual void ReceiveFeature(byte[] report) => throw new IOException("This interface takes no feature reports.");
 
     public void PullCable()
     {
@@ -109,6 +112,7 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
     {
         // Windows keeps the newest 32 reports.
         private readonly Queue<byte[]> _inbox = new();
+        private volatile bool _isClosed;
 
         public override int ReadTimeout { get; set; } = 3000;
         public override int WriteTimeout { get; set; } = 3000;
@@ -125,12 +129,17 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            if (device._isGone) throw new IOException("The device is not connected.");
-            lock (device.WriteErrors)
-                if (device.WriteErrors.TryDequeue(out var error)) throw error;
-
+            FailIfAsked();
             var answer = device.Receive(buffer[offset..(offset + count)]);
             if (answer != null) device.Answer(answer);
+        }
+
+        private void FailIfAsked()
+        {
+            ObjectDisposedException.ThrowIf(_isClosed, this);
+            if (device._isGone) throw new IOException("The device is not connected.");
+            lock (device.WriteErrors)
+                if (device.WriteErrors.TryDequeue(out var error) && error != null) throw error;
         }
 
         public override int Read(byte[] buffer, int offset, int count)
@@ -147,10 +156,15 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
         public override void GetFeature(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-        public override void SetFeature(byte[] buffer, int offset, int count) => Write(buffer, offset, count);
+        public override void SetFeature(byte[] buffer, int offset, int count)
+        {
+            FailIfAsked();
+            device.ReceiveFeature(buffer[offset..(offset + count)]);
+        }
 
         protected override void Dispose(bool disposing)
         {
+            _isClosed = true;
             lock (device._streams) device._streams.Remove(this);
             base.Dispose(disposing);
         }

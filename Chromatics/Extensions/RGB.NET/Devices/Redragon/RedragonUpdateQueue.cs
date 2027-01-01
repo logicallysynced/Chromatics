@@ -1,178 +1,74 @@
 using Chromatics.Core;
-using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol;
 using HidSharp;
 using RGB.NET.Core;
 using RGB.NET.Core.Provider;
 using System;
+using System.IO;
 using System.Threading;
-using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
 {
-    // Single-zone HID-feature-report update queue. All Redragon mice on
-    // the OpenRGB protocol family expose exactly one addressable colour,
-    // so the queue is simpler than Alienware's per-key path: no dirty
-    // index list, no chunked packet packing — just a one-LED diff against
-    // the last frame.
-    //
-    // Per dirty frame we send two HID feature reports:
-    //   1. address-write to 0x0449 with [R, G, B]
-    //   2. apply (commit)
-    //
-    // The firmware accepts sustained 30Hz over these two-report frames
-    // without dropping. Going faster than that has been seen to cause the
-    // firmware to fall back to a stored mode after a few seconds in
-    // OpenRGB's own testing.
-    public class RedragonUpdateQueue : OwnUpdateQueue
+    /// <summary>Sends the one colour of a mouse. The mouse cannot tell which effect it showed before, so none is put back.</summary>
+    public class RedragonUpdateQueue(DeviceUpdateLoop loop, RedragonClientDefinition def, HidStream stream) : OwnUpdateQueue(loop)
     {
-        #region Properties & Fields
-
-        private readonly RedragonClientDefinition _def;
-        private readonly HidStream _stream;
         private readonly Lock _lock = new();
-        private bool _initialized;
-
-        // Pre-allocated staging buffer for HID feature reports. HidSharp's
-        // SetFeature requires a byte[]; we copy the stackalloc span into this
-        // buffer instead of allocating a new array on every write.
-        private readonly byte[] _featureReportBuffer = new byte[RedragonMouseProtocol.ReportLength];
-
-        // Last frame's RGB triplet. Used to skip the two-report HID write
-        // when nothing changed since the previous tick.
-        private byte _lastR = 0xFF;
-        private byte _lastG = 0xFF;
-        private byte _lastB = 0xFF;
-        private bool _haveLastColor;
-
-        #endregion
-
-        #region Constructors
-
-        public RedragonUpdateQueue(DeviceUpdateLoop loop, RedragonClientDefinition def, HidStream stream)
-            : base(loop)
-        {
-            _def = def;
-            _stream = stream;
-        }
-
-        #endregion
-
-        #region Lifecycle
+        private readonly byte[] _report = new byte[RedragonMouseProtocol.ReportLength];
+        private bool _isReady;
+        private (byte R, byte G, byte B)? _sentColor;
 
         protected override void ResetCache()
         {
             lock (_lock)
             {
-                _haveLastColor = false;
-                _initialized = false;
+                _isReady = false;
+                _sentColor = null;
             }
         }
-
-        #endregion
-
-        #region Update
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
                 if (IsSilent) return true;
-                // Pick the first matching LED's colour. Single-zone
-                // hardware — Chromatics paints LedId.Mouse1 (or whatever
-                // the device exposes), the firmware shows that one
-                // colour everywhere.
-                Color? source = null;
-                foreach (var (_, color) in changed)
+
+                ToRgb255(changed[0].Color, out var r, out var g, out var b);
+                if (_sentColor == (r, g, b)) return true;
+
+                _sentColor = null;
+                try
                 {
-                    source = color;
-                    break;
-                }
-                if (source == null) return true;
+                    if (!_isReady) TakeOver();
 
-                ToRgb255(source.Value, out byte r, out byte g, out byte b);
-
-                if (!_initialized)
-                {
-                    EnsureInitialized();
-                    // Force a write through after init even if the
-                    // colour matches what we'd diff against, so the
-                    // first frame paints reliably.
-                    _haveLastColor = false;
-                }
-
-                if (_haveLastColor && r == _lastR && g == _lastG && b == _lastB)
+                    RedragonMouseProtocol.BuildSetColor(_report, r, g, b);
+                    SendAndApply();
+                    _sentColor = (r, g, b);
                     return true;
-
-                if (!SendColorFrame(r, g, b))
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException)
+                {
+                    Logger.WriteVerbose($"[Redragon] {def.Product}: write failed ({ex.Message}).");
+                    if (ex is not TimeoutException) LoseConnection();
                     return false;
-
-                _lastR = r; _lastG = g; _lastB = b;
-                _haveLastColor = true;
-                return true;
+                }
             }
         }
 
-        #endregion
-
-        #region HID I/O
-
-        // Pin the mouse to profile 0 + Static mode once. Without the mode
-        // write the firmware can stay on a hardware-driven animation
-        // (wave, rainbow) and our per-frame colour writes get visibly
-        // overridden by the animation loop.
-        private void EnsureInitialized()
+        // An effect of the mouse, such as a rainbow, would paint over the colours.
+        private void TakeOver()
         {
-            Span<byte> buf = stackalloc byte[RedragonMouseProtocol.ReportLength];
-
-            RedragonMouseProtocol.BuildSetProfile(buf, 0);
-            if (!SendFeatureReport(buf)) return;
-            RedragonMouseProtocol.BuildApply(buf);
-            if (!SendFeatureReport(buf)) return;
-
-            RedragonMouseProtocol.BuildSetMode(buf, RedragonMouseProtocol.Mode_Static);
-            if (!SendFeatureReport(buf)) return;
-            RedragonMouseProtocol.BuildApply(buf);
-            if (!SendFeatureReport(buf)) return;
-
-            _initialized = true;
+            RedragonMouseProtocol.BuildSetProfile(_report, 0);
+            SendAndApply();
+            RedragonMouseProtocol.BuildSetMode(_report, RedragonMouseProtocol.Mode_Static);
+            SendAndApply();
+            _isReady = true;
         }
 
-        private bool SendColorFrame(byte r, byte g, byte b)
+        private void SendAndApply()
         {
-            Span<byte> buf = stackalloc byte[RedragonMouseProtocol.ReportLength];
-            RedragonMouseProtocol.BuildSetColor(buf, r, g, b);
-            if (!SendFeatureReport(buf)) return false;
-            RedragonMouseProtocol.BuildApply(buf);
-            return SendFeatureReport(buf);
+            stream.SetFeature(_report);
+            RedragonMouseProtocol.BuildApply(_report);
+            stream.SetFeature(_report);
         }
-
-        // HidSharp's SetFeature wants a byte[]. Copy into _featureReportBuffer
-        // to avoid a heap allocation on every write.
-        // Returns false on any I/O failure so the caller can short-circuit
-        // the rest of the frame.
-        private bool SendFeatureReport(ReadOnlySpan<byte> buf)
-        {
-            buf.CopyTo(_featureReportBuffer);
-            try
-            {
-                _stream.SetFeature(_featureReportBuffer);
-                return true;
-            }
-            catch (System.IO.IOException ex)
-            {
-                Logger.WriteVerbose($"[Redragon] {_def.Product}: HID write failed ({ex.Message}).");
-                LoseConnection();
-                return false;
-            }
-            catch (ObjectDisposedException)
-            {
-                LoseConnection();
-                return false;
-            }
-        }
-
-        #endregion
-
     }
 }

@@ -5,11 +5,12 @@ using HidSharp;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Chromatics.Extensions.RGB.NET.Devices;
 
 /// <summary>The USB devices on this PC. Tests replace it with simulated ones.</summary>
-public class UsbBus(DeviceList devices)
+public partial class UsbBus(DeviceList devices)
 {
     public static UsbBus Local { get; } = new(DeviceList.Local);
 
@@ -31,4 +32,50 @@ public class UsbBus(DeviceList devices)
 
     public virtual bool TryReadCapabilities(HidDevice device, out HidCapabilities.HIDP_CAPS capabilities) =>
         HidCapabilities.TryRead(device.DevicePath, out capabilities);
+
+    /// <summary>
+    /// The interfaces that take lighting commands, one for each device. A second
+    /// one of the same device would double the traffic and make the lights flicker.
+    /// </summary>
+    /// <param name="isKnown">Which vendor and product ids to look at.</param>
+    /// <param name="reportLength">Windows can split one interface into several. The one with the longest report takes the commands.</param>
+    public IReadOnlyList<HidDevice> FindLighting(Func<HidDevice, bool> isKnown, int interfaceNumber, ushort usagePage, Func<HidCapabilities.HIDP_CAPS, int> reportLength)
+    {
+        IReadOnlyList<HidDevice> all;
+        try { all = List(); }
+        catch { return []; }
+
+        var found = new Dictionary<string, (HidDevice Hid, int Length)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var hid in all)
+        {
+            if (!isKnown(hid)) continue;
+
+            // A device with a single interface has no number in its path.
+            var number = InterfaceNumber().Match(hid.DevicePath);
+            if (number.Success && Convert.ToInt32(number.Groups[1].Value, 16) != interfaceNumber) continue;
+
+            // One that does not say what it is for stays in. Its ids and interface already match.
+            var isReadable = TryReadCapabilities(hid, out var caps);
+            if (isReadable && caps.UsagePage != usagePage) continue;
+
+            var length = isReadable ? reportLength(caps) : 0;
+            var device = CollectionNumber().Replace(hid.DevicePath, "");
+            if (!found.TryGetValue(device, out var other) || length > other.Length) found[device] = (hid, length);
+        }
+        return [.. found.Values.Select(f => f.Hid)];
+    }
+
+    /// <summary>Empty if the device does not say.</summary>
+    public static string ReadName(Func<string?> read)
+    {
+        try { return read() ?? ""; }
+        catch { return ""; }
+    }
+
+    [GeneratedRegex("[&#]mi_([0-9a-f]{2})", RegexOptions.IgnoreCase)]
+    private static partial Regex InterfaceNumber();
+
+    // In "&mi_01&col05#8&1a2b3c4d&0&0004#" the parts that differ are "&col05" and "&0004".
+    [GeneratedRegex("&col[0-9a-f]{2}|&[0-9a-f]{4}(?=#)", RegexOptions.IgnoreCase)]
+    private static partial Regex CollectionNumber();
 }

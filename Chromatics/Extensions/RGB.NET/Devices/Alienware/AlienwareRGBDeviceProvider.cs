@@ -9,10 +9,12 @@ using System.Threading;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    public class AlienwareRGBDeviceProvider() : UsbDeviceProvider<AlienwareDevice>("Alienware")
+    public class AlienwareRGBDeviceProvider(UsbBus bus = null) : UsbDeviceProvider<AlienwareDevice>("Alienware", bus)
     {
         /// <summary>The lighting interfaces the user chose to control.</summary>
         public List<AlienwareClientDefinition> ClientDefinitions { get; } = [];
+
+        private readonly HashSet<string> _openable = new(StringComparer.OrdinalIgnoreCase);
 
 #pragma warning disable CS1998 // the base class searches asynchronously, USB does not need to
         protected override async IAsyncEnumerable<AlienwareDevice> OpenNewUsbDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
@@ -40,7 +42,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
                     if (other >= 0)
                     {
                         if (CanOpen(hidDevices[other])) nameCounts[name] = earlierWithSameName + 1;
-                        Core.Logger.WriteVerbose($"[Alienware] Skipped a saved {def.Product} entry that is not a lighting interface.");
+                        if (IsFirstSearch) Core.Logger.WriteVerbose($"[Alienware] Skipped a saved {def.Product} entry that is not a lighting interface.");
                     }
                     else if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Devices,
@@ -50,6 +52,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
                 }
 
                 var hid = hidDevices[matches[i]];
+                if (IsOlderAlienFx(hid, def))
+                {
+                    // Counts for the same reason.
+                    nameCounts[name] = earlierWithSameName + 1;
+                    ReportMissing($"{def.Product} uses an older version of AlienFX that Chromatics can't control.");
+                    continue;
+                }
                 if (OpenDevices.FirstOrDefault(d => AlienwareDeviceMatcher.SamePath(d.DevicePath, hid.DevicePath)) is { } open)
                 {
                     nameCounts[name] = Math.Max(earlierWithSameName, open.DeviceInfo.EarlierWithSameName) + 1;
@@ -67,9 +76,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         private AlienwareDevice Open(HidDevice hid, AlienwareClientDefinition def, int earlierWithSameName)
         {
+            HidStream stream = null;
             try
             {
-                if (!hid.TryOpen(out HidStream stream))
+                if (!hid.TryOpen(out stream))
                 {
                     if (IsFirstSearch) ReportBlocked(def);
                     return null;
@@ -88,6 +98,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             }
             catch (Exception ex)
             {
+                stream?.Dispose();
                 ReportFailure($"failed to set up {def.Product}", ex);
                 return null;
             }
@@ -97,8 +108,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         {
             var device = $"[Alienware] Could not open {def.Product} ({def.VendorId:X4}:{def.ProductId:X4}).";
             Core.Logger.WriteConsole(LoggerTypes.Error, DetectAwccConflict() is { } process
-                ? $"{device} Alienware Command Center ({process}) is currently running and holds the AlienFX HID interface exclusively. Quit AWCC from the system tray (right-click the AWCC icon → Exit), then re-enable the Alienware provider in Settings."
-                : $"{device} Another app may be holding the AlienFX HID interface exclusively. Common culprits: Alienware Command Center (AWCC), AlienFX Tools (T-Troll), and the older AlienFX Editor. Close any of these and try again.",
+                ? $"{device} Alienware Command Center ({process}) is currently running and holds the AlienFX HID interface exclusively. Quit AWCC from the system tray (right-click the AWCC icon → Exit). Chromatics then picks the device up within a minute."
+                : $"{device} Another app may be holding the AlienFX HID interface exclusively. Common culprits: Alienware Command Center (AWCC), AlienFX Tools (T-Troll), and the older AlienFX Editor. Close any of these. Chromatics then picks the device up within a minute.",
                 forwardToSentry: false);
         }
 
@@ -135,28 +146,35 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             return null;
         }
 
-        private static List<HidDevice> ListHidDevices()
+        private List<HidDevice> ListHidDevices()
         {
-            try { return DeviceList.Local.GetHidDevices().ToList(); }
+            try { return [.. Bus.List()]; }
             catch { return []; }
         }
 
-        private static AlienwareDeviceMatcher.HidInterface Describe(HidDevice hid)
+        private bool IsOlderAlienFx(HidDevice hid, AlienwareClientDefinition def) =>
+            def.ApiVersion == AlienwareApiVersion.ZoneV4
+            && Bus.TryReadCapabilities(hid, out var caps)
+            && caps.OutputReportByteLength is > 0 and < AlienwareZoneV4Protocol.ReportLength;
+
+        private AlienwareDeviceMatcher.HidInterface Describe(HidDevice hid)
         {
             try
             {
-                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(hid));
+                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(Bus, hid));
             }
             catch { return default; }
         }
 
-        private static bool CanOpen(HidDevice hid)
+        // Asked once, because opening an interface can disturb the app that uses it.
+        private bool CanOpen(HidDevice hid)
         {
+            if (_openable.Contains(hid.DevicePath)) return true;
             try
             {
                 if (!hid.TryOpen(out HidStream stream)) return false;
                 stream.Dispose();
-                return true;
+                return _openable.Add(hid.DevicePath);
             }
             catch { return false; }
         }

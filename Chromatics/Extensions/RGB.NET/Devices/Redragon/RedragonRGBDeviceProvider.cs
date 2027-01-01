@@ -9,13 +9,13 @@ using System.Threading;
 namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
 {
     // Redragon mice that share one HID protocol, the one OpenRGB documented.
-    public class RedragonRGBDeviceProvider() : UsbDeviceProvider<RedragonDevice>("Redragon")
+    public class RedragonRGBDeviceProvider(UsbBus bus = null) : UsbDeviceProvider<RedragonDevice>("Redragon", bus)
     {
 #pragma warning disable CS1998 // the base class searches asynchronously, USB does not need to
         protected override async IAsyncEnumerable<RedragonDevice> OpenNewUsbDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
 #pragma warning restore CS1998
         {
-            var candidates = RedragonDiscovery.Discover();
+            var candidates = RedragonDiscovery.Discover(Bus);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[Redragon] No Redragon mice detected on the USB bus. " +
@@ -23,38 +23,41 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
                     "and that no other lighting app (OpenRGB, Razer Synapse, the Redragon utility) is holding the HID interface exclusively.",
                     forwardToSentry: false);
 
-            foreach (var candidate in candidates)
-                if (!IsOpen(candidate.Hid.DevicePath) && Open(candidate) is { } device) yield return device;
+            foreach (var (hid, model) in candidates)
+                if (!IsOpen(hid.DevicePath) && Open(hid, model) is { } device) yield return device;
         }
 
-        private RedragonDevice Open(RedragonDiscovery.Candidate c)
+        private RedragonDevice Open(HidDevice hid, RedragonMouseModel model)
         {
-            var name = c.Model.DisplayName(c.Hid.ProductID);
+            var name = model.DisplayName(hid.ProductID);
+            HidStream stream = null;
             try
             {
-                if (!c.Hid.TryOpen(out HidStream stream))
+                if (!hid.TryOpen(out stream))
                 {
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Devices,
-                            $"[Redragon] Could not open {name} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
+                            $"[Redragon] Could not open {name} ({hid.VendorID:X4}:{hid.ProductID:X4}). " +
                             "Another app may be holding the HID interface exclusively (OpenRGB, Redragon's own utility).",
                             forwardToSentry: false);
                     return null;
                 }
 
-                var def = new RedragonClientDefinition(c.Hid.VendorID, c.Hid.ProductID, c.Model, c.Manufacturer,
-                    string.IsNullOrEmpty(c.Product) ? name : c.Product, c.Hid.DevicePath);
+                var def = new RedragonClientDefinition(hid.VendorID, hid.ProductID, model, UsbBus.ReadName(hid.GetManufacturer),
+                    UsbBus.ReadName(hid.GetProductName), hid.DevicePath);
 
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / UpdateRateHz());
 
                 var device = new RedragonDevice(MakeId(def.VendorId, def.ProductId, def.Product), new RedragonDeviceInfo(def), new RedragonUpdateQueue(loop, def, stream), def, stream);
                 PauseIfDisabled(device);
+                Core.Logger.WriteVerbose($"[Redragon] Opened {name} ({hid.VendorID:X4}:{hid.ProductID:X4}).");
                 return device;
             }
             catch (Exception ex)
             {
-                Core.Logger.WriteConsole(LoggerTypes.Error, $"[Redragon] Failed to set up {name}: {ex.Message}", forwardToSentry: false);
+                stream?.Dispose();
+                ReportFailure($"Failed to set up {name}", ex);
                 return null;
             }
         }

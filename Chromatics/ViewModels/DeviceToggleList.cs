@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Chromatics.Core;
 using Chromatics.Core.Providers;
 using Chromatics.Enums;
+using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
 using Chromatics.Localization;
@@ -207,7 +208,7 @@ namespace Chromatics.ViewModels
                 if (found.Count == 0) return false;
 
                 var settings = AppSettings.GetSettings();
-                var present = HidSharp.DeviceList.Local.GetHidDevices().Select(h => h.DevicePath).ToList();
+                var present = UsbBus.Local.List().Select(h => h.DevicePath).ToList();
                 settings.deviceAlienwareAdoptedDevices =
                     AlienwareDeviceMatcher.Merge(settings.deviceAlienwareAdoptedDevices, found, present);
                 return await TurnOn(DeviceProviders.Alienware);
@@ -224,7 +225,7 @@ namespace Chromatics.ViewModels
             Logger.WriteConsole(LoggerTypes.Devices, "[Redragon] Scanning for Redragon mice on the HID bus...");
 
             var turnedOn = await Task.Run(async () =>
-                Extensions.RGB.NET.Devices.Redragon.Protocol.RedragonDiscovery.Discover().Count > 0
+                Extensions.RGB.NET.Devices.Redragon.Protocol.RedragonDiscovery.Discover(UsbBus.Local).Count > 0
                 && await TurnOn(DeviceProviders.Redragon));
 
             if (!turnedOn)
@@ -238,7 +239,7 @@ namespace Chromatics.ViewModels
             Logger.WriteConsole(LoggerTypes.Devices, "[EVision] Scanning for EVision-family keyboards on the HID bus...");
 
             var turnedOn = await Task.Run(async () =>
-                Extensions.RGB.NET.Devices.EVision.Protocol.EVisionDiscovery.Discover().Count > 0
+                Extensions.RGB.NET.Devices.EVision.Protocol.EVisionDiscovery.Discover(UsbBus.Local).Count > 0
                 && await TurnOn(DeviceProviders.EVision));
 
             if (!turnedOn)

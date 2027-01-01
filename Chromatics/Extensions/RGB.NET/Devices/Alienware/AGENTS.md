@@ -21,5 +21,7 @@ Drives AlienFX lighting over HID without Alienware software: zone lighting and p
 - Keep saved devices in order. Repeated names are numbered by position, and layers are stored under that name's id.
 - `AlienwareDevice` and `AlienwareUpdateQueue` must map lights in the same order. Change both through `AlienwareDefaultKeymap`.
 - Do not rename `AlienwareApiVersion` members. Settings store the name.
-- A failed HID write stops the queue. The next search opens the device again.
+- A timeout is tried again. Any other failed write ends the connection, and the next search opens the device again.
+- AlienFX cannot say what the lights show, so they keep the Chromatics colours after closing.
+- Zone hardware with reports under 34 bytes speaks an older AlienFX version. It is skipped but still counted in the numbering.
 - Keep the 30 Hz limit.

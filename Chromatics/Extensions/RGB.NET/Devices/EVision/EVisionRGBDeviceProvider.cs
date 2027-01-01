@@ -11,13 +11,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
     // Keyboards on the Sonix VS11K28A chip, sold by Glorious, Redragon, Tecware,
     // Womier and others. Every frame is written to the keyboard's flash memory,
     // which Settings explains in EVisionFlashHintDialog before the first use.
-    public class EVisionRGBDeviceProvider() : UsbDeviceProvider<EVisionDevice>("EVision")
+    public class EVisionRGBDeviceProvider(UsbBus bus = null) : UsbDeviceProvider<EVisionDevice>("EVision", bus)
     {
 #pragma warning disable CS1998 // the base class searches asynchronously, USB does not need to
         protected override async IAsyncEnumerable<EVisionDevice> OpenNewUsbDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
 #pragma warning restore CS1998
         {
-            var candidates = EVisionDiscovery.Discover();
+            var candidates = EVisionDiscovery.Discover(Bus);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[EVision] No EVision-firmware keyboards detected on the USB bus. " +
@@ -25,20 +25,21 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
                     "and close any other lighting app holding the HID interface exclusively (OpenRGB, the vendor utility).",
                     forwardToSentry: false);
 
-            foreach (var candidate in candidates)
-                if (!IsOpen(candidate.Hid.DevicePath) && Open(candidate) is { } device) yield return device;
+            foreach (var (hid, model) in candidates)
+                if (!IsOpen(hid.DevicePath) && Open(hid, model) is { } device) yield return device;
         }
 
-        private EVisionDevice Open(EVisionDiscovery.Candidate c)
+        private EVisionDevice Open(HidDevice hid, EVisionKeyboardModel model)
         {
-            var name = c.Model.DisplayName(c.Hid.VendorID, c.Hid.ProductID);
+            var name = model.DisplayName(hid.VendorID, hid.ProductID);
+            HidStream stream = null;
             try
             {
-                if (!c.Hid.TryOpen(out HidStream stream))
+                if (!hid.TryOpen(out stream))
                 {
                     if (IsFirstSearch)
                         Core.Logger.WriteConsole(LoggerTypes.Devices,
-                            $"[EVision] Could not open {name} ({c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}). " +
+                            $"[EVision] Could not open {name} ({hid.VendorID:X4}:{hid.ProductID:X4}). " +
                             "Another app may be holding the HID interface (OpenRGB, the vendor utility).",
                             forwardToSentry: false);
                     return null;
@@ -49,19 +50,21 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
                 stream.ReadTimeout = 500;
                 stream.WriteTimeout = 500;
 
-                var def = new EVisionClientDefinition(c.Hid.VendorID, c.Hid.ProductID, c.Model, c.Manufacturer,
-                    string.IsNullOrEmpty(c.Product) ? name : c.Product, c.Hid.DevicePath);
+                var def = new EVisionClientDefinition(hid.VendorID, hid.ProductID, model, UsbBus.ReadName(hid.GetManufacturer),
+                    UsbBus.ReadName(hid.GetProductName), hid.DevicePath);
 
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / UpdateRateHz());
 
                 var device = new EVisionDevice(MakeId(def.VendorId, def.ProductId, def.Product), new EVisionDeviceInfo(def), new EVisionUpdateQueue(loop, def, stream), def, stream);
                 PauseIfDisabled(device);
+                Core.Logger.WriteVerbose($"[EVision] Opened {name} ({hid.VendorID:X4}:{hid.ProductID:X4}).");
                 return device;
             }
             catch (Exception ex)
             {
-                Core.Logger.WriteConsole(LoggerTypes.Error, $"[EVision] Failed to set up {name}: {ex.Message}", forwardToSentry: false);
+                stream?.Dispose();
+                ReportFailure($"Failed to set up {name}", ex);
                 return null;
             }
         }

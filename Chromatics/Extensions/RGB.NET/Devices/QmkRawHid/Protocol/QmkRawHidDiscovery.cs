@@ -42,7 +42,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
                 if (!bus.TryReadCapabilities(hid, out var caps)) continue;
                 if (caps.UsagePage != QmkRawHidConstants.RawHidUsagePage || caps.Usage != QmkRawHidConstants.RawHidUsage) continue;
 
-                var name = $"{ReadName(hid.GetProductName)} ({hid.VendorID:X4}:{hid.ProductID:X4}, reports of {caps.InputReportByteLength} and {caps.OutputReportByteLength} bytes)";
+                var name = $"{UsbBus.ReadName(hid.GetProductName)} ({hid.VendorID:X4}:{hid.ProductID:X4}, reports of {caps.InputReportByteLength} and {caps.OutputReportByteLength} bytes)";
                 var found = Ask(hid, caps.InputReportByteLength, caps.OutputReportByteLength, out var problem, out var isOpen);
                 if (found != null)
                 {
@@ -59,12 +59,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             }
 
             return [.. results.OrderBy(c => c.Hid.VendorID).ThenBy(c => c.Hid.ProductID)];
-        }
-
-        internal static string ReadName(Func<string> read)
-        {
-            try { return read() ?? ""; }
-            catch { return ""; }
         }
 
         // Both protocols use command 1 for their version. Only OpenRGB-QMK ends

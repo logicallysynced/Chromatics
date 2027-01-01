@@ -276,7 +276,7 @@ namespace Chromatics.Core.Providers
         }
 
         public static List<AlienwareAdoptedDevice> FindAlienware() =>
-            AlienwareDiscovery.Discover()
+            AlienwareDiscovery.Discover(UsbBus.Local)
                 .DistinctBy(c => $"{c.Hid.VendorID:X4}:{c.Hid.ProductID:X4}:{c.Hid.DevicePath}", StringComparer.OrdinalIgnoreCase)
                 .Select(c => new AlienwareAdoptedDevice
                 {

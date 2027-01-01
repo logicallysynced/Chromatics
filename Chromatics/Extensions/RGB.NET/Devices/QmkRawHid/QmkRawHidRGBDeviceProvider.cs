@@ -41,7 +41,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         private QmkRawHidDevice Open(QmkRawHidDiscovery.Candidate c)
         {
-            var product = QmkRawHidDiscovery.ReadName(c.Hid.GetProductName);
+            var product = UsbBus.ReadName(c.Hid.GetProductName);
             HidStream stream = null;
             try
             {
@@ -61,7 +61,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 var def = new QmkRawHidClientDefinition(
                     vendorId: c.Hid.VendorID,
                     productId: c.Hid.ProductID,
-                    manufacturer: QmkRawHidDiscovery.ReadName(c.Hid.GetManufacturer),
+                    manufacturer: UsbBus.ReadName(c.Hid.GetManufacturer),
                     product: product,
                     firmwareDeviceName: c.FirmwareDeviceName,
                     ledCount: layout.Count == 0 ? 1 : layout.Count,
@@ -267,8 +267,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         {
             if (hid.VendorID != VendorId) return false;
             if (hid.ProductID != ProductId) return false;
-            return string.Equals(QmkRawHidDiscovery.ReadName(hid.GetManufacturer), Manufacturer, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(QmkRawHidDiscovery.ReadName(hid.GetProductName), Product, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(UsbBus.ReadName(hid.GetManufacturer), Manufacturer, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(UsbBus.ReadName(hid.GetProductName), Product, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

@@ -1,4 +1,3 @@
-using Chromatics.Helpers;
 using HidSharp;
 using System.Collections.Generic;
 
@@ -43,30 +42,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
         // Darfon and Chicony make ordinary keyboards and mice under the same
         // vendor ids, so the id alone is not enough to start writing to a
         // device. These are the checks alienfx-tools uses.
-        internal static bool IsLightingInterface(HidDevice hid)
+        internal static bool IsLightingInterface(UsbBus bus, HidDevice hid)
         {
             int vid;
             try { vid = hid.VendorID; } catch { return false; }
             if (vid == VidAlienware) return true;
             if (vid != VidDarfon && vid != VidChicony) return false;
 
-            return HidCapabilities.TryRead(hid.DevicePath, out var caps)
+            return bus.TryReadCapabilities(hid, out var caps)
                 && AlienwareInterfaceCheck.IsPerKeyLighting(vid, caps.Usage, caps.OutputReportByteLength);
         }
 
-        public static IReadOnlyList<Candidate> Discover()
+        public static IReadOnlyList<Candidate> Discover(UsbBus bus)
         {
             var results = new List<Candidate>();
 
-            IEnumerable<HidDevice> hidDevices;
-            try { hidDevices = DeviceList.Local.GetHidDevices(); }
+            IReadOnlyList<HidDevice> hidDevices;
+            try { hidDevices = bus.List(); }
             catch { return results; }
 
             foreach (var hid in hidDevices)
             {
                 int vid;
                 try { vid = hid.VendorID; } catch { continue; }
-                if (!IsLightingInterface(hid)) continue;
+                if (!IsLightingInterface(bus, hid)) continue;
 
                 AlienwareApiVersion version;
                 int reportLen;
@@ -109,18 +108,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
                     continue;
                 }
 
-                string mfg = "";
-                string prod = "";
-                try { mfg  = hid.GetManufacturer() ?? ""; } catch { /* ignore */ }
-                try { prod = hid.GetProductName() ?? ""; } catch { /* ignore */ }
-
                 results.Add(new Candidate
                 {
                     Hid = hid,
                     ApiVersion = version,
                     ReportLength = reportLen,
-                    Manufacturer = mfg,
-                    Product = prod,
+                    Manufacturer = UsbBus.ReadName(hid.GetManufacturer),
+                    Product = UsbBus.ReadName(hid.GetProductName),
                     LightCount = lightCount,
                 });
             }
