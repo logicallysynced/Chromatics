@@ -2,16 +2,16 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.27
+## 4.5.28
 
 - Implements RGB.NET v4 which is a major upgrade to RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
-- If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selection using the new "Match devices" option in the Settings tab.
+- If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
 - The Mappings tab now shows which devices are not connected.
 - The Console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
-- Chromatics connects by itself when you start G HUB, iCUE, the OpenRGB server or another vendor app after it.
-- Logitech and OpenRGB stay turned on when their app isn't running.
-- Smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices are brighter when a brightness slider is below 100%. They used to be dimmed twice.
+- Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
+- Logitech and OpenRGB devices now stay enabled when their app isn't running.
+- Fixed an issue for Smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were brighter when the brightness slider was below 100%. They used to be dimmed twice.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
@@ -34,6 +34,7 @@ All notable changes to Chromatics are documented here.
 - The console and saved logs give more detail when a device or its app fails.
 - On the Mappings tab, Add Dynamic Layer is now called Add Layer, and the on/off checkbox of every layer sits in the same place.
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings. It's off by default.
+- Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.
 
 ## 4.4.5
 

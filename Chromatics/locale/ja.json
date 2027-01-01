@@ -1087,5 +1087,7 @@
   "{0} is not running": "{0} は実行されていません",
   "{0} stays on. Your devices appear once its app is running.": "{0} はオンのままです。アプリが起動すると、デバイスが表示されます。",
   "Let other lighting apps control your devices while FFXIV is not running.": "FFXIVが実行されていない間、他のライティングアプリがデバイスを制御できるようにします。",
-  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "Chromaticsは、FFXIVに接続したとき、および「マッピング」タブが開いている間、デバイスの制御を取り戻します。デフォルト：無効"
+  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled": "Chromaticsは、FFXIVに接続したとき、および「マッピング」タブが開いている間、デバイスの制御を取り戻します。デフォルト：無効",
+  "Game version not supported": "ゲームバージョンはサポートされていません",
+  "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.": "Chromatics は FFXIV の中国版または韓国版では動作しません。この言語で Chromatics を使用することはできますが、ライトが反応するのはゲームの国際版のみです。"
 }

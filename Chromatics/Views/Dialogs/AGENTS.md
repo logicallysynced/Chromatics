@@ -15,6 +15,7 @@ Parent: [views guide](../AGENTS.md).
 - `DynamicLightingHintDialog.axaml`: one-time steps for setting up Windows Dynamic Lighting, with a link to Windows Settings.
 - `EVisionFlashHintDialog.axaml`: one-time warning that EVision keyboards write colours to their storage chip.
 - `FirstRunDialog.axaml`: first-run provider picker. It saves settings on Continue, and Exit leaves the wizard due again.
+- `GameVersionNotice.cs`: tells users who pick Chinese or Korean that those versions of FFXIV are not supported.
 - `InfoDialog.axaml`: title, message and an OK button.
 - `MatchDevicesDialog.axaml`: asks which device some saved layers belong to. `Answers` is null for "Ask me later".
 - `QmkOpenRgbHintDialog.axaml`: one-time note on which QMK firmware gives per-key colour.

@@ -1003,6 +1003,8 @@
     "Nanoleaf (Beta)":  "Nanoleaf (Beta)",
     "[BETA] Enable/disable Nanoleaf smart-light support. Pairs Nanoleaf controllers (Shapes, Canvas, Elements, Lines, Aurora) over your LAN - each controller needs a one-time button-press pairing. Essentials bulbs and strips are not supported. Default: Disabled":  "[BETA] Enable/disable Nanoleaf smart-light support. Pairs Nanoleaf controllers (Shapes, Canvas, Elements, Lines, Aurora) over your LAN - each controller needs a one-time button-press pairing. Essentials bulbs and strips are not supported. Default: Disabled",
     "Lower the RGB refresh rate while FFXIV is not running.":  "Lower the RGB refresh rate while FFXIV is not running.",
+    "Game version not supported":  "Game version not supported",
+    "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.":  "Chromatics doesn't work with the Chinese or Korean version of FFXIV. You can use Chromatics in this language, but your lights only react to the international version of the game.",
     "The configured refresh rate resumes when Chromatics attaches to FFXIV. Default: Enabled":  "The configured refresh rate resumes when Chromatics attaches to FFXIV. Default: Enabled",
     "Let other lighting apps control your devices while FFXIV is not running.":  "Let other lighting apps control your devices while FFXIV is not running.",
     "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled":  "Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled",

@@ -278,6 +278,7 @@ namespace Chromatics.ViewModels
                     s.systemLanguage = value.Value;
                     AppSettings.SaveSettings(s);
                     LocalizationService.Instance.SetLanguage(value.Value);
+                    _ = GameVersionNotice.ShowIfNeededAsync(value.Value);
                 }
             }
         }

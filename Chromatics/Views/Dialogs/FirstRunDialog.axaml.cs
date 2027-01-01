@@ -101,6 +101,7 @@ namespace Chromatics.Views.Dialogs
             // bindings in this dialog (and elsewhere) re-evaluate against — so
             // the dialog re-renders in the new language immediately.
             LocalizationService.Instance.SetLanguage(entry.Value);
+            _ = GameVersionNotice.ShowIfNeededAsync(entry.Value, this);
         }
 
         // Local-discovery tiles (USB / SDK init / no network probe). The
