@@ -50,6 +50,37 @@ public sealed class YeelightProviderTests : ProviderTest
     }
 
     [Fact]
+    public async Task ALampThatLosesItsPowerWhileItWaits_IsNoticedAtOnce()
+    {
+        using var lamp = new YeelightSimulator();
+        await StartAsync(lamp);
+        for (var i = 0; i < 20; i++)
+        {
+            Paint(Rgb.Of((byte)(255 - i), (byte)(i * 12), 0));
+            await Task.Delay(40, Cancel);
+        }
+
+        var cut = System.Diagnostics.Stopwatch.StartNew();
+        lamp.CutPower();
+        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Disconnected);
+        Assert.InRange(cut.Elapsed.TotalSeconds, 0, 3);
+    }
+
+    // It would switch itself off.
+    [Fact]
+    public async Task ABlackLampInMusicMode_KeepsGettingCommands()
+    {
+        using var lamp = new YeelightSimulator();
+        await StartAsync(lamp, ["set_music"], heartbeat: TimeSpan.FromMilliseconds(200));
+        Paint(Rgb.Of(0, 0, 0));
+        await Wait.UntilAsync(() => lamp["bright"] == "1");
+
+        var before = lamp.Commands.Count(c => c == "set_bright");
+        await Wait.UntilAsync(() => lamp.Commands.Count(c => c == "set_bright") >= before + 2);
+        Assert.DoesNotContain("set_rgb", lamp.Commands);
+    }
+
+    [Fact]
     public async Task ManyColoursInMusicMode_AreAllSent()
     {
         using var lamp = new YeelightSimulator();
@@ -254,15 +285,17 @@ public sealed class YeelightProviderTests : ProviderTest
         Assert.Equal(Red, lamp["rgb"]);
     }
 
-    private async Task<Provider> StartAsync(YeelightSimulator lamp, string[]? support = null, string label = "Lamp", string id = "0x1")
+    private async Task<Provider> StartAsync(YeelightSimulator lamp, string[]? support = null, string label = "Lamp", string id = "0x1", TimeSpan? heartbeat = null)
     {
-        var provider = new Provider { ClientDefinitions = { new YeelightClientDefinition(id, label, lamp.Endpoint, "color", support: support) } };
+        var provider = new Provider(heartbeat ?? TimeSpan.FromSeconds(60)) { ClientDefinitions = { new YeelightClientDefinition(id, label, lamp.Endpoint, "color", support: support) } };
         await StartAsync(provider);
         return provider;
     }
 
-    private sealed class Provider : YeelightRGBDeviceProvider
+    private sealed class Provider(TimeSpan heartbeat) : YeelightRGBDeviceProvider
     {
+        protected override TimeSpan Heartbeat => heartbeat;
+
         protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
 
         // The real search would find the lights of whoever runs the tests.

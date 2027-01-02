@@ -17,6 +17,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
     {
         private const float CellSize = 30f;
 
+        // The gaps that the US layout leaves for them.
+        private static readonly Dictionary<LedId, int[]> _isoPlaces = new()
+        {
+            [LedId.Keyboard_NonUsTilde] = [3, 12],
+            [LedId.Keyboard_NonUsBackslash] = [4, 1],
+        };
+
         public sealed record KeymapEntry(LedId LedId, byte[] Lights, Point Location, Size Size);
 
         public static IReadOnlyList<KeymapEntry> Build(AlienwareClientDefinition def)
@@ -32,10 +39,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             var extras = 0;
             return [.. keys.Select(key =>
             {
-                var (row, column) = grid.TryGetValue(key.Key, out var place) ? (place[0], place[1]) : (extraRow + extras / 24, extras++ % 24);
+                var (row, column) = grid.TryGetValue(key.Key, out var place) || _isoPlaces.TryGetValue(key.Key, out place) ? (place[0], place[1]) : (extraRow + extras / 24, extras++ % 24);
                 return new KeymapEntry(key.Key, key.Lights, new Point(column * CellSize, row * CellSize), new Size(CellSize, CellSize));
             })];
         }
+
+        /// <summary>The LEDs 4.4 gave this keyboard, before its keys were known. Empty if they are still the same.</summary>
+        public static IReadOnlyList<LedId> EarlierLeds(AlienwareClientDefinition def) =>
+            def.ApiVersion == AlienwareApiVersion.ZoneV4 || AlienwareKeyTables.Find(def.VendorId, def.ProductId) == null
+                ? []
+                : [.. Guess(Math.Max(1, def.LightCount)).Select(key => key.Key)];
 
         private static List<(LedId Key, byte[] Lights)> Guess(int count)
         {

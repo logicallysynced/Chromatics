@@ -1,6 +1,7 @@
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using Chromatics.Helpers.SavedDevices;
 using RGB.NET.Core;
 
 namespace Chromatics.Tests.Extensions.Usb;
@@ -76,6 +77,8 @@ public class AlienwareProviderTests : ProviderTest
     [InlineData(0x1A1C, LedId.Keyboard_A, 62)]
     [InlineData(0x1A1C, LedId.Keyboard_Macro1, 16)]
     [InlineData(0xCABC, LedId.Keyboard_A, 62)]
+    [InlineData(0xCABC, LedId.Keyboard_NonUsTilde, 73)]
+    [InlineData(0xCABC, LedId.Keyboard_NonUsBackslash, 82)]
     public async Task AKnownKeyboard_LightsTheKeyItself(int productId, LedId key, int light)
     {
         AlienwareSimulator device = productId is 0x1830 or 0x1968 ? new AlienwareDeskKeys(productId: productId, lights: 256) : new AlienwareNotebookKeys(productId: productId, lights: 256);
@@ -86,6 +89,29 @@ public class AlienwareProviderTests : ProviderTest
 
         await Wait.UntilAsync(() => device.Shown.Contains(((byte)200, (byte)0, (byte)0)));
         Assert.Equal(light, device.Shown.Index().Single(l => l.Item == (200, 0, 0)).Index);
+    }
+
+    // 4.4 guessed which keys it has, and saved those in the layers.
+    [Theory]
+    [InlineData(0xCABC, LedId.Keyboard_Function)]
+    [InlineData(0x0A1C, LedId.Keyboard_ArrowRight)]
+    [InlineData(0xAAB0, LedId.Keyboard_Num0)]
+    [InlineData(0x1A1C, LedId.Keyboard_Macro1)]
+    [InlineData(0x1830, LedId.Logo)]
+    [InlineData(0x1968, LedId.Keyboard_MediaMute)]
+    [InlineData(0x0001, null)]
+    public async Task AKnownKeyboard_TellsWhichLightsItHadBefore(int productId, LedId? added)
+    {
+        AlienwareSimulator device = productId is 0x1830 or 0x1968 ? new AlienwareDeskKeys(productId: productId, lights: 256) : new AlienwareNotebookKeys(productId: productId, lights: 256);
+        Save(device);
+        await StartAsync(device);
+
+        var earlier = FoundDevices.Describe(Devices[0]).EarlierLights;
+        var now = Devices[0].Leds.Select(led => led.Id).ToList();
+
+        Assert.Equal(added == null ? 0 : device is AlienwareDeskKeys ? 105 : 100, earlier.Count);
+        if (added is { } key) Assert.Contains(key, now.Except(earlier));
+        Assert.Equal(added != null, earlier.Except(now).Any());
     }
 
     [Fact]
@@ -112,10 +138,16 @@ public class AlienwareProviderTests : ProviderTest
     [Fact]
     public async Task ADeskKeyboard_GetsTheWaitsItNeeds()
     {
-        var device = new AlienwareDeskKeys();
+        // A frame then takes longer than the time between two, so the next one follows at once.
+        var device = new AlienwareDeskKeys { PacketTime = TimeSpan.FromMilliseconds(3) };
         Save(device);
         await StartAsync(device);
-        for (byte i = 1; i < 6; i++) await PaintAsync(device, i, 0, 0);
+        for (byte i = 1; i < 100; i++)
+        {
+            Paint(Rgb.Of(i, 0, 0));
+            await Task.Delay(5, Cancel);
+        }
+        await Wait.UntilAsync(() => device.Shows(99, 0, 0));
 
         Assert.True(device.Pauses is { Before: >= 3.5, After: >= 5.5 }, $"{device.Pauses}");
     }

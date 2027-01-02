@@ -29,6 +29,7 @@ public class DeviceUpgradeTests : IDisposable
     public void Dispose()
     {
         Forget();
+        MappingLayers.LiveDeviceTypes = MappingLayers.GetLiveDeviceTypes;
         _config.Dispose();
     }
 
@@ -77,6 +78,54 @@ public class DeviceUpgradeTests : IDisposable
         var bulb = new FoundDevice("LIFX", "1", RGBDeviceType.LedController, "LIFX", "Bulb", "Bulb") { IsOurs = true };
         Launch().Add(bulb, [LedId.Custom1]);
         Assert.False(MappingLayers.IsConverted(N("Wall")) || MappingLayers.IsConverted(N("Bulb")));
+    }
+
+    private static readonly FoundDevice _alienware =
+        new("Alienware", "1", RGBDeviceType.Keyboard, "Alienware", "Keys", "Keys") { IsOurs = true, EarlierLights = [LedId.Keyboard_A, LedId.Keyboard_B, LedId.Keyboard_PrintScreen] };
+    private static readonly LedId[] _alienwareKeys = [LedId.Keyboard_Function, LedId.Keyboard_A, LedId.Keyboard_B];
+
+    // Its new keys would stay dark, and the Mappings tab does not show all of them.
+    [Fact]
+    public void ALayerOfAWholeKeyboardGetsItsNewKeysOnce()
+    {
+        AddLayer(N("Keys"), RGBDeviceType.Keyboard, LedId.Keyboard_PrintScreen, LedId.Keyboard_B, LedId.Keyboard_A);
+
+        Launch().Add(_alienware, _alienwareKeys);
+
+        Assert.Equal([LedId.Keyboard_B, LedId.Keyboard_A, LedId.Keyboard_Function], Lights(N("Keys")));
+        Assert.Single(Backups());
+
+        // The user takes one out again.
+        MappingLayers.GetLayers().Values.Single().deviceLeds = new() { [0] = LedId.Keyboard_A, [1] = LedId.Keyboard_B };
+        Launch().Add(_alienware, _alienwareKeys);
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B], Lights(N("Keys")));
+        Assert.Single(Backups());
+    }
+
+    [Fact]
+    public void ALayerOfSomeKeysKeepsThem()
+    {
+        AddLayer(N("Keys"), RGBDeviceType.Keyboard, LedId.Keyboard_PrintScreen, LedId.Keyboard_A);
+
+        Launch().Add(_alienware, _alienwareKeys);
+
+        Assert.Equal([LedId.Keyboard_PrintScreen, LedId.Keyboard_A], Lights(N("Keys")));
+        Assert.Empty(Backups());
+    }
+
+    [Fact]
+    public void AnImportedLayerOfAWholeKeyboardGetsItsNewKeysToo()
+    {
+        AddLayer(N("Keys"), RGBDeviceType.Keyboard, LedId.Keyboard_PrintScreen, LedId.Keyboard_A, LedId.Keyboard_B);
+        MappingLayers.SaveMappings();
+        var file = Path.Combine(_folder, "old.chromatics4");
+        Assert.True(MappingLayers.ExportMappingsToPath(file));
+        Launch().Add(_alienware, _alienwareKeys);
+
+        MappingLayers.LiveDeviceTypes = () => new Dictionary<Guid, RGBDeviceType> { [N("Keys")] = RGBDeviceType.Keyboard };
+        Assert.True(MappingLayers.ImportMappingsFromPath(file));
+
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B, LedId.Keyboard_Function], Lights(N("Keys")));
     }
 
     private static readonly FoundDevice _lighting =

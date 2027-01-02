@@ -1,5 +1,6 @@
 #nullable enable
 using Chromatics.Extensions.RGB.NET.Devices;
+using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
 using RGB.NET.Core;
 using RGB.NET.Devices.Novation;
@@ -16,7 +17,12 @@ namespace Chromatics.Helpers.SavedDevices
         public static FoundDevice Describe(IRGBDevice device)
         {
             var found = Describe(device.Id, device.DeviceInfo, device is IOwnDevice);
-            return device is DynamicLightingDevice lighting ? found with { MovedKeys = lighting.MovedKeys } : found;
+            return device switch
+            {
+                DynamicLightingDevice lighting => found with { MovedKeys = lighting.MovedKeys },
+                AlienwareDevice alienware => found with { EarlierLights = alienware.EarlierLeds },
+                _ => found
+            };
         }
 
         public static FoundDevice Describe(DeviceId id, IRGBDeviceInfo info, bool isOurs)

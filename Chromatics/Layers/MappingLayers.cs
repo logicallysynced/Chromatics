@@ -61,6 +61,9 @@ namespace Chromatics.Layers
         // What moving to 4.0 changed for each device found since launch. Not saved.
         private static readonly ConcurrentDictionary<Guid, DeviceChange> _deviceChanges = new();
 
+        // The lights some devices had in 4.4, and the ones they have now. Not saved.
+        private static readonly ConcurrentDictionary<Guid, (IReadOnlyList<LedId> Earlier, IReadOnlyList<LedId> Now)> _newLights = new();
+
         // Keeps a save from writing a half-converted device, or one that is
         // converted but not marked yet.
         private static readonly System.Threading.Lock _convertLock = new();
@@ -391,7 +394,44 @@ namespace Chromatics.Layers
         /// <summary>Remembers how a connected device changed, so files imported later can be converted too.</summary>
         public static void RegisterChange(Guid deviceId, DeviceChange change) => _deviceChanges[deviceId] = change;
 
-        public static void ClearRegisteredChanges() => _deviceChanges.Clear();
+        public static void ClearRegisteredChanges()
+        {
+            _deviceChanges.Clear();
+            _newLights.Clear();
+        }
+
+        /// <summary>Remembers which lights a device had in 4.4, so files imported later get the new ones too.</summary>
+        public static void RegisterNewLights(Guid deviceId, IReadOnlyList<LedId> earlier, IReadOnlyList<LedId> now) => _newLights[deviceId] = (earlier, now);
+
+        public static bool LacksNewLights(Guid deviceId) => LayersWithoutNewLights(deviceId).Any();
+
+        /// <summary>
+        /// Gives a device's new lights to the layers that covered all it had.
+        /// Lights that are gone leave those layers, which is how this knows not
+        /// to do it again. The caller saves.
+        /// </summary>
+        /// <returns>Whether anything changed.</returns>
+        public static bool AddNewLights(Guid deviceId)
+        {
+            lock (_convertLock)
+            {
+                var layers = LayersWithoutNewLights(deviceId).ToList();
+                foreach (var layer in layers)
+                {
+                    var now = _newLights[deviceId].Now;
+                    var kept = layer.deviceLeds.OrderBy(led => led.Key).Select(led => led.Value).Where(now.Contains);
+                    layer.deviceLeds = kept.Union(now).Select((light, i) => (light, i)).ToDictionary(led => led.i, led => led.light);
+                    layer.requestUpdate = true;
+                }
+                return layers.Count > 0;
+            }
+        }
+
+        private static IEnumerable<Layer> LayersWithoutNewLights(Guid deviceId)
+        {
+            if (!_newLights.TryGetValue(deviceId, out var lights) || !lights.Earlier.Except(lights.Now).Any()) return [];
+            return _layers.Values.Where(layer => layer.deviceGuid == deviceId && layer.deviceLeds != null && !lights.Earlier.Except(layer.deviceLeds.Values).Any());
+        }
 
         /// <summary>
         /// Moves one device's layers and key positions from RGB.NET 3.2 light ids
@@ -465,6 +505,7 @@ namespace Chromatics.Layers
                 _deviceBrightness.TryRemove(deviceId, out _);
                 _convertedDevices.TryRemove(deviceId, out _);
                 _deviceChanges.TryRemove(deviceId, out _);
+                _newLights.TryRemove(deviceId, out _);
                 _panelOrders.TryRemove(deviceId, out _);
                 lock (_disabledDevicesLock) _disabledDevices.Remove(deviceId);
             }
@@ -742,6 +783,8 @@ namespace Chromatics.Layers
                 {
                     _layers[layer.Key] = layer.Value;
                 }
+
+                foreach (var deviceId in _newLights.Keys) AddNewLights(deviceId);
 
                 _layerAutoID = _layers.Keys.DefaultIfEmpty(0).Max();
 

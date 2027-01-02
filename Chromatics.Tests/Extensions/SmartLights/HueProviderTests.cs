@@ -74,7 +74,9 @@ public sealed class HueProviderTests : ProviderTest
     [Fact]
     public async Task ABulbThatRefusesEverything_StaysConnectedAndGetsEachColourOnce()
     {
-        await StartAsync();
+        var provider = await StartAsync();
+        _bridge.IsBulbConnected = false;
+        await provider.CheckedTwiceAsync();
         _bridge.WritesWithErrors = int.MaxValue;
         Paint(Rgb.Of(255, 0, 0));
         await Wait.UntilAsync(() => _bridge.Errors >= 3);
@@ -91,6 +93,17 @@ public sealed class HueProviderTests : ProviderTest
         _bridge.WritesWithErrors = 0;
         Paint(Rgb.Of(0, 255, 0));
         await Wait.UntilAsync(() => _bridge.X < 0.3);
+    }
+
+    // Nothing else would send a colour that stays.
+    [Fact]
+    public async Task ABulbThatRefusedAColour_GetsItAtTheNextCheck()
+    {
+        await StartAsync();
+        _bridge.WritesWithErrors = 4;
+        Paint(Rgb.Of(255, 0, 0));
+
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
     }
 
     [Fact]

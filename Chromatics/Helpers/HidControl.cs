@@ -9,6 +9,7 @@ namespace Chromatics.Helpers
     public interface IHidControl : IDisposable
     {
         /// <exception cref="IOException">The device did not take it.</exception>
+        /// <exception cref="TimeoutException">It did not answer in time, and can take the next one.</exception>
         void SetOutputReport(byte[] report);
 
         /// <summary>Asks for a report at once, without waiting for the device to send one.</summary>
@@ -34,8 +35,11 @@ namespace Chromatics.Helpers
 
         public void SetOutputReport(byte[] report)
         {
-            if (!HidD_SetOutputReport(_handle, report, (uint)report.Length))
-                throw new IOException($"Windows error {Marshal.GetLastWin32Error()}");
+            if (HidD_SetOutputReport(_handle, report, (uint)report.Length)) return;
+
+            const int semaphoreTimeout = 121, timeout = 1460;
+            var error = Marshal.GetLastWin32Error();
+            throw error is semaphoreTimeout or timeout ? new TimeoutException("the device did not answer in time") : new IOException($"Windows error {error}");
         }
 
         public bool TryGetInputReport(byte[] report) => HidD_GetInputReport(_handle, report, (uint)report.Length);

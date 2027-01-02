@@ -199,6 +199,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
+        /// <summary>Whether the bulb may still show an older colour, because it refused the last one.</summary>
+        public bool IsRefusing => Volatile.Read(ref _refusals) > 0;
+
+        /// <summary>Allows a few more tries.</summary>
+        public void ForgetRefusals() => Volatile.Write(ref _refusals, 0);
+
         /// <summary>The brightness sliders in percent. The bridge takes brightness apart from the colour.</summary>
         public Func<double> SliderBrightness { get; set; } = () => 100;
 

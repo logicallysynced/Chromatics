@@ -22,7 +22,14 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
     public Guid OwnerId => updateQueue.OwnerId;
 
     /// <summary>Sends the colour again, even though it did not change.</summary>
-    public void Repaint() => RequestFlush();
+    public void Repaint()
+    {
+        updateQueue.ForgetRefusals();
+        RequestFlush();
+    }
+
+    /// <summary>Whether the bulb may still show an older colour, because it refused the last one.</summary>
+    public bool IsRefusing => updateQueue.IsRefusing;
 
     public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
 

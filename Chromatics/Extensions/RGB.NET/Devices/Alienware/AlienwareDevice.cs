@@ -2,6 +2,7 @@ using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
 using Chromatics.Helpers;
 using HidSharp;
 using RGB.NET.Core;
+using System.Collections.Generic;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
@@ -10,6 +11,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
     {
         // Not the saved path, because the keyboard can be in another port by now.
         public override string DevicePath => devicePath;
+
+        /// <summary>The LEDs it had in 4.4, if they were others.</summary>
+        public IReadOnlyList<LedId> EarlierLeds => AlienwareDefaultKeymap.EarlierLeds(def);
 
         public override void Close()
         {

@@ -27,6 +27,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !IsKeyOpen(d.Id));
 
+        protected virtual TimeSpan Heartbeat => TimeSpan.FromSeconds(60);
+
         protected override void OnDisconnected()
         {
             _originals.Clear();
@@ -80,7 +82,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 // queue waits longer by itself.
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromMilliseconds(35);
-                loop.HeartbeatInterval = TimeSpan.FromSeconds(60);
+                loop.HeartbeatInterval = Heartbeat;
 
                 var queue = new YeelightUpdateQueue(loop, def, connection, original);
                 var device = new YeelightDevice(MakeId(def.Id), new YeelightDeviceInfo(def), queue, def, connection);

@@ -19,6 +19,9 @@ namespace Chromatics.Helpers.SavedDevices
         /// <summary>Old light id to new, for a provider of ours that renamed some.</summary>
         public IReadOnlyDictionary<LedId, LedId> MovedKeys { get; init; } = ReadOnlyDictionary<LedId, LedId>.Empty;
 
+        /// <summary>The lights 4.4 gave it, for a device of ours that has others now.</summary>
+        public IReadOnlyList<LedId> EarlierLights { get; init; } = [];
+
         public string Serial { get; init; } = "";
 
         public string Location { get; init; } = "";

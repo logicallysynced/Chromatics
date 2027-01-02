@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol;
 using RGB.NET.Core;
 using RGB.NET.Core.Provider;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Color = RGB.NET.Core.Color;
@@ -42,6 +43,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         // A frame sets a colour and a brightness for each light. Putting one
         // back takes a power command as well, and there has to be room for that.
         private readonly int _commandsPerFrame;
+        private TimeSpan? _pace;
         #endregion
 
         #region Constructors
@@ -80,6 +82,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         private void OnLost()
         {
             LoseConnection();
+            lock (_lock) WaitFor(TimeSpan.Zero, 0);
             RequestResend();
         }
 
@@ -139,11 +142,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             lock (_lock)
             {
                 if (IsSilent) return true;
+                var start = Stopwatch.GetTimestamp();
 
                 // The light would ignore this frame. The newest colours go out once it listens again.
                 if (_connection.GetDelay(_commandsPerFrame) is { Ticks: > 0 } delay)
                 {
-                    SetPace(delay);
+                    WaitFor(delay, start);
                     RequestResend();
                     return true;
                 }
@@ -157,9 +161,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
                 if (mainColor is { } main) SendChannel(main, isBackground: false, ref _lastSentRgbMain, ref _lastSentBrightnessMain);
                 if (bgColor is { } background) SendChannel(background, isBackground: true, ref _lastSentRgbBg, ref _lastSentBrightnessBg);
-                SetPace(_connection.GetDelay(_commandsPerFrame) is { Ticks: > 0 } wait ? wait : null);
+                WaitFor(_connection.GetDelay(_commandsPerFrame), start);
                 return true;
             }
+        }
+
+        // RGB.NET counts from the start of the last frame, and not at all from a
+        // change of the same value, which would only wake it.
+        private void WaitFor(TimeSpan delay, long start)
+        {
+            TimeSpan? pace = delay > TimeSpan.Zero && !IsLost ? delay + Stopwatch.GetElapsedTime(start) : null;
+            if (pace == _pace) return;
+            _pace = pace;
+            SetPace(pace);
         }
 
         // In Music Mode a light switches itself off after about five minutes

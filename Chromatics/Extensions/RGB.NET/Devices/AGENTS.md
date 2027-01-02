@@ -43,7 +43,7 @@ Nanoleaf is the best one to copy. Simulators for it and the other smart lights a
 ## Rules
 
 - **Names are permanent.** `DeviceInfo.DeviceName` is hashed into the GUID that saved layers use. Renaming a device loses its layers.
-- **LED ids are permanent** for the same reason. Keep the same id for the same physical light.
+- **LED ids are permanent** for the same reason. Keep the same id for the same physical light. If that is not possible, report the old ids as `EarlierLights`, see [Saved devices](../../../Helpers/SavedDevices/AGENTS.md).
 - **Save adopted devices by a hardware id** such as a serial or MAC address. IP addresses change.
 - **`Paint` gets only the LEDs that changed**, unless the whole frame is sent again. Keep per-LED state in the queue and patch it. Return false when the frame did not arrive, and mark LEDs as sent only after it did.
 - **The first frame is sent in full.** A device still shows its last colours, so LEDs that start black count too.

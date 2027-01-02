@@ -79,7 +79,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
 
             foreach (var device in OpenDevices)
-                if (_withoutPower.Contains(device.OwnerId) && !withoutPower.Contains(device.OwnerId)) device.Repaint();
+                if ((_withoutPower.Contains(device.OwnerId) || device.IsRefusing) && !withoutPower.Contains(device.OwnerId) && IsAnswering(device)) device.Repaint();
             _withoutPower = withoutPower;
         }
 

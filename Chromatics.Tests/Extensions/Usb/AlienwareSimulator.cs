@@ -10,6 +10,9 @@ internal abstract class AlienwareSimulator(string path, int vendorId, int produc
     /// <summary>What the lights show. They keep it after the app is gone.</summary>
     public (byte R, byte G, byte B)[] Shown { get; } = [.. Enumerable.Repeat(((byte)9, (byte)9, (byte)9), lights)];
 
+    /// <summary>Saved devices are remembered by name and outlast a test, so every model needs its own.</summary>
+    protected static string Name(string product, int productId) => productId == 1 ? product : $"{product} {productId:X4}";
+
     public int Frames { get; private set; }
 
     public int LightsSent { get; private set; }
@@ -83,7 +86,7 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
 
 /// <summary>The keyboard of a laptop. Lights are numbered from 1.</summary>
 /// <param name="productId">The default is a keyboard that Chromatics has no table for.</param>
-internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC, int productId = 0x0001, int lights = 100) : AlienwareSimulator(path, 0x0D62, productId, "Notebook Keys", lights)
+internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC, int productId = 0x0001, int lights = 100) : AlienwareSimulator(path, 0x0D62, productId, Name("Notebook Keys", productId), lights)
 {
     private readonly List<(int, (byte, byte, byte))> _sent = [];
     private bool _isLooped;
@@ -128,7 +131,7 @@ internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usa
 
 /// <summary>A keyboard with its own cable.</summary>
 /// <param name="productId">The default is a keyboard that Chromatics has no table for.</param>
-internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLength = 65, int productId = 0x0001, int lights = 105) : AlienwareSimulator(path, 0x04F2, productId, "Desk Keys", lights)
+internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLength = 65, int productId = 0x0001, int lights = 105) : AlienwareSimulator(path, 0x04F2, productId, Name("Desk Keys", productId), lights)
 {
     private int _expected;
     private int _packet;
@@ -137,6 +140,9 @@ internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLengt
 
     /// <summary>The shortest waits around an announcement, in milliseconds.</summary>
     public (double Before, double After) Pauses { get; private set; } = (double.MaxValue, double.MaxValue);
+
+    /// <summary>How long it takes for one packet.</summary>
+    public TimeSpan PacketTime { get; init; }
 
     public override HidCapabilities.HIDP_CAPS Capabilities => new() { OutputReportByteLength = outputLength, FeatureReportByteLength = 65 };
 
@@ -153,6 +159,7 @@ internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLengt
         Assert.Equal((65, 0x01, 0x0E), (report.Length, report[0], report[1]));
         Assert.Equal(++_packet, report[4]);
         if (_packet == 1) Pauses = Pauses with { After = Math.Min(Pauses.After, Stopwatch.GetElapsedTime(_announced).TotalMilliseconds) };
+        if (PacketTime > TimeSpan.Zero) Thread.Sleep(PacketTime);
         _lastPacket = Stopwatch.GetTimestamp();
 
         var count = Math.Min(4, _expected);

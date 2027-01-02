@@ -25,13 +25,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             [116] = [117],      // Numpad 0
         };
 
+        // The two keys that only European laptops have. The layouts leave these
+        // places in the key matrix empty.
+        private static readonly (LedId, byte)[] _isoKeys = [(LedId.Keyboard_NonUsTilde, 73), (LedId.Keyboard_NonUsBackslash, 82)];
+
         /// <summary>Null for a keyboard whose lights nobody has written down.</summary>
         public static IReadOnlyList<(LedId Key, byte Light)> Find(int vendorId, int productId) => (vendorId, productId) switch
         {
-            (0x0D62, 0x0A1C) => NotebookWithPageKeys,                     // m15 R3, R4
-            (0x0D62, 0x1A1C or 0x2A1C) => NotebookWithMacroKeys,          // Area-51m, m17 R3, R4
-            (0x0D62, 0xAAB0 or 0xAAB1 or 0xBAB0) => NotebookWithNumpad,   // m18
-            (0x0D62, 0xCABC or 0xCCBC or 0xD2B0 or 0xD2B1 or 0xDABC) => Notebook, // x15, x17, G16, m16, m17 R5
+            (0x0D62, 0x0A1C) => [.. NotebookWithPageKeys, .. _isoKeys],                     // m15 R3, R4
+            (0x0D62, 0x1A1C or 0x2A1C) => [.. NotebookWithMacroKeys, .. _isoKeys],          // Area-51m, m17 R3, R4
+            (0x0D62, 0xAAB0 or 0xAAB1 or 0xBAB0) => [.. NotebookWithNumpad, .. _isoKeys],   // m18
+            (0x0D62, 0xCABC or 0xCCBC or 0xD2B0 or 0xD2B1 or 0xDABC) => [.. Notebook, .. _isoKeys], // x15, x17, G16, m16, m17 R5
             (0x04F2, 0x1830) => Aw510K,
             (0x04F2, 0x1968) => Aw410K,
             _ => null,
