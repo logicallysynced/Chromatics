@@ -51,6 +51,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         private volatile bool _hasLastInput;
         private byte[] _lastFrame;
         private long _lastWatchdogMs = Environment.TickCount64;
+        private volatile bool _checkNow;
 
         /// <summary>How often to ask the controller whether it still takes frames.</summary>
         public TimeSpan CheckEvery { get; init; } = TimeSpan.FromSeconds(30);
@@ -93,7 +94,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         protected override async Task SwitchOnAsync()
         {
             await _rest.SetOnAsync(true).ConfigureAwait(false);
-            if (!await EnterStreamingAsync(default).ConfigureAwait(false)) _lastWatchdogMs = 0;
+            _checkNow = !await EnterStreamingAsync(default).ConfigureAwait(false);
         }
 
         private async Task<bool> EnterStreamingAsync(CancellationToken ct)
@@ -188,8 +189,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         private void CheckStreamNowAndThen()
         {
             long nowMs = Environment.TickCount64;
-            if (nowMs - _lastWatchdogMs < CheckEvery.TotalMilliseconds || _watchdogInFlight) return;
+            if (_watchdogInFlight || (!_checkNow && nowMs - _lastWatchdogMs < CheckEvery.TotalMilliseconds)) return;
 
+            _checkNow = false;
             _lastWatchdogMs = nowMs;
             _watchdogInFlight = true;
             _ = WatchdogCheckAsync();

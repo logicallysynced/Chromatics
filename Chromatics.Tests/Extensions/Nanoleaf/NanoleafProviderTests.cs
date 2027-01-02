@@ -48,7 +48,7 @@ public sealed class NanoleafProviderTests : ProviderTest
     {
         using var panels = new NanoleafSimulator { FailNextWrites = 6 };
         panels.SeedHexWall(1);
-        await StartAsync(new QuickProvider { ClientDefinitions = { Definition(panels) }, Check = TimeSpan.FromHours(1) });
+        await StartAsync(new QuickProvider { ClientDefinitions = { Definition(panels) }, Check = TimeSpan.FromDays(365) });
         Assert.False(panels.Streaming);
 
         Paint(Rgb.Of(255, 0, 0));
