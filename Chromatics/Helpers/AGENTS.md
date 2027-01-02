@@ -11,13 +11,12 @@ Shared logic with no better home, including everything that reads and writes use
 - `BackgroundFaultPolicy.cs`: decides which off-thread exceptions are harmless. Every member of an aggregate must be.
 - `ClipboardHelper.cs`: flushes the OLE clipboard so copied text survives the process exiting.
 - `ColorHelper.cs`: converts between `System.Drawing` and RGB.NET colours and interpolates in HSL. Alpha 0 becomes opaque.
-- `CustomComparers.cs`: the integer comparer that orders layers by z-index.
 - `DefaultLayoutInference.cs`: invents LEDs for keyboards and headsets that report none.
 - `DelayedSave.cs`: saves once after a burst of changes, such as a dragged slider. `App.Quit` writes what is still waiting.
 - `DeviceHelper.cs`: derives a device GUID from its name. A device that shows one name and saves under another implements `IIdentityNamed`.
 - `DictionaryConverter.cs`: Newtonsoft converter that reads enum-keyed dictionaries. It never writes.
 - `FileOperationsHelper.cs`: loads, saves, migrates, imports and exports the `.chromatics4` files.
-- `GameHelper.cs`: job categories, job palette colours and zone names.
+- `GameHelper.cs`: job categories and job palette colours.
 - `HidCapabilities.cs`: usage and report sizes of a HID interface, read without claiming it.
 - `HidControl.cs`: reads and writes HID reports through the control endpoint, which HidSharp has no call for.
 - `HotbarModifierParser.cs`: reads Ctrl, Alt and Shift from the game's keybind hints in each client language.
@@ -26,7 +25,6 @@ Shared logic with no better home, including everything that reads and writes use
 - `LogCollectionHelper.cs`: zips logs, system details and config files for a support request.
 - `LogRedactor.cs`: strips device keys, hardware ids and the user folder from support zips. Add new secret fields here.
 - `LogitechLayoutFixup.cs`: gives Logitech keyboard LEDs real positions, which the provider lacks.
-- `MathHelper.cs`: interpolation, percentage and clamp.
 - `NetworkFailureHelper.cs`: recognises a network device that did not answer.
 - `SystemHelpers.cs`: reads the Windows dark mode setting.
 - `TaskHelper.cs`: looks at the error of a task that nobody waits for any longer.

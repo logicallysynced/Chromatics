@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.52
+## 4.5.53
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -77,13 +77,31 @@ All notable changes to Chromatics are documented here.
 - Fixed importing layers from two keyboards giving each keyboard the layers of both.
 - Fixed Chromatics not starting, or going back to defaults, when one of its saved files was damaged. The damaged file is now kept in the settings folder under a new name.
 - Fixed your color palette going back to default after an upgrade from an old version, or after the settings file was deleted.
-- Fixed layers from very old versions being replaced with defaults when a device was slow to connect.
+- Fixed layers from old versions of Chromatics being replaced with defaults when a device was slow to connect.
 - Fixed the sliders in the Mappings, Palette and Settings tabs stuttering while you drag them.
 - Fixed "Reset Chromatics" leaving some saved device information behind.
 - Fixed smart lights keeping their Chromatics colour after you installed an update.
 - Fixed Chromatics closing without a message when another copy was running as administrator.
 - Fixed key presses in the game being delayed while the Chromatics window was busy.
 - Fixed Chromatics staying connected to a closed game when a second copy of FFXIV was open.
+- Job Gauge layers now light as many keys as the gauge has filled, instead of one too many.
+- Job Gauge layers now show the right gauge and length for Black Mage, Summoner, Dragoon, Monk, Pictomancer, Astrologian and Gunbreaker, and also work for Pugilist, Thaumaturge and Arcanist.
+- The help text of the Job Gauge layers now describes what each job's gauge shows.
+- HP, MP and target HP layers now keep one key lit until the value reaches zero.
+- Bars now fill in the order of the numbers shown on the keys in the Mappings tab, even after you removed and added keys.
+- Fixed the Target HP layers showing an empty bar for enemies with a lot of HP.
+- Fixed the Target HP and Target Castbar layers showing random values for objects such as aetherytes.
+- Fixed the Enmity Tracker showing the wrong colour in Fade mode.
+- Fixed the Keybinds layer not showing the colours of Sprint, Map, items and other commands, or not in every language of the game.
+- Fixed the Keybinds layer ignoring actions on the "+" key.
+- Fixed the Experience Tracker showing a full bar in level-synced duties.
+- Fixed the damage flash playing when your maximum HP changes.
+- Fixed the background staying dark after a raid effect ended.
+- Fixed highlight layers showing raid colours outside of raids.
+- Fixed the title screen animation playing during long loading screens.
+- Fixed layers keeping old lights after you imported or copied layers while logged in.
+- Arcanist now uses the colours of Summoner.
+- The Console now tells you when Chromatics can't read a part of the game, or when your game is newer than the version Chromatics was checked with.
 - The Console now tells you why Chromatics can't read the game, even when you start the game later.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.

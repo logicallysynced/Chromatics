@@ -1,251 +1,75 @@
-﻿using Chromatics.Core;
-using Chromatics.Extensions.RGB.NET.Decorators;
+#nullable enable
+
+using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET;
-using Chromatics.Helpers;
+using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Interfaces;
-using RGB.NET.Core;
+using Chromatics.Models;
 using RGB.NET.Rendering;
 using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
 
 namespace Chromatics.Layers
 {
-    public class CutsceneAnimationProcessor : LayerProcessor
+    /// <summary>Moves a gradient over the device during a cutscene outside a duty.</summary>
+    public sealed class CutsceneAnimationProcessor : DeviceEffectProcessor<CutsceneAnimationProcessor.State>
     {
-        private static CutsceneAnimationProcessor _instance;
-        private static Dictionary<int, CutsceneAnimationEffectModel> layerProcessorModel = new Dictionary<int, CutsceneAnimationEffectModel>();
-        private bool _disposed = false;
+        public static CutsceneAnimationProcessor Instance { get; } = new();
 
-        // Private constructor to prevent direct instantiation
         private CutsceneAnimationProcessor() { }
 
-        // Singleton instance access
-        public static CutsceneAnimationProcessor Instance
+        public sealed class State : DeviceEffectState
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new CutsceneAnimationProcessor();
-                }
-                return _instance;
-            }
+            internal LinearGradient? Gradient;
         }
 
-        public override void Process(IMappingLayer layer)
+        protected override int ZIndex => EffectZIndex.Cutscene;
+
+        protected override bool IsOn(EffectTypesModel settings) => settings.effect_cutscenes;
+
+        protected override void Update(IMappingLayer layer, State state, EffectLedGroup group, GameFrame game, EffectTypesModel settings)
         {
-            if (_disposed) return;
+            // A raid effect owns the device until it ends, and the cutscene after a
+            // won raid belongs to the raid too.
+            bool raid = RaidEffectState.raidEffectsRunning || RaidEffectState.delayedStartUntil != DateTime.MinValue
+                || game.CurrentBgmId == RaidEffectState.VictoryBgmId;
 
-            // Do not apply if layer/effect is disabled
-            var effectSettings = RGBController.GetEffectsSettings();
+            if (!raid && game.Player == null) return;
 
-            CutsceneAnimationEffectModel model;
+            // The game also reports a cutscene while the player teleports.
+            bool plays = !raid && game.WatchingCutscene && !game.IsTeleporting && !game.InInstance;
+            if (plays == (state.Gradient != null)) return;
 
-            if (!layerProcessorModel.ContainsKey(layer.layerID))
+            if (plays) Start(state, group);
+            else Stop(state, group);
+        }
+
+        private void Start(State state, EffectLedGroup group)
+        {
+            var palette = RGBController.GetActivePalette();
+            var background = ColorOf(palette.CutsceneBase);
+            state.Gradient = new LinearGradient(
+                new GradientStop(0f, background),
+                new GradientStop(0.20f, ColorOf(palette.CutsceneHighlight1)),
+                new GradientStop(0.35f, background),
+                new GradientStop(0.50f, ColorOf(palette.CutsceneHighlight2)),
+                new GradientStop(0.65f, background),
+                new GradientStop(0.80f, ColorOf(palette.CutsceneHighlight3)),
+                new GradientStop(1.00f, background))
             {
-                model = new CutsceneAnimationEffectModel();
-                layerProcessorModel.Add(layer.layerID, model);
-            }
-            else
-            {
-                model = layerProcessorModel[layer.layerID];
-            }
-
-            // Cutscene Effect Layer Implementation
-            var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-
-            // Own group at the cutscene slot in the effect z-order, above the
-            // raid overlays and the title tier, below bell and flash. Rebuilt
-            // whenever the generic cleanup in GameController evicted it from
-            // the live registry so LED reassignments are picked up.
-            EffectLedGroup layergroup = model.layergroup;
-            bool groupRegistered = layergroup != null
-                && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
-                && Array.IndexOf(registeredGroups, layergroup) >= 0;
-            if (!groupRegistered)
-            {
-                layergroup?.RemoveAllDecorators();
-                layergroup?.Detach();
-                RGBController.RemoveRunningEffect(layergroup);
-                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
-                {
-                    ZIndex = EffectZIndex.Cutscene,
-                };
-                layergroup.Detach();
-                model.layergroup = layergroup;
-                RGBController.RegisterLiveLayerGroup(layer.layerID, layergroup);
-            }
-
-            // Raid-effect override: when a raid effect is active (or held in
-            // entry / phase blackout) we suppress the cutscene animation
-            // without touching the user's cutscene toggle in settings. Raid
-            // effects own the base layer for the duration of the encounter
-            // and cutscene animations firing on top would clobber the overlay.
-            // Evaluated every tick so the override lifts automatically once
-            // the raid effect resets raidEffectsRunning.
-            //
-            // Also suppress while the Victory Fanfare BGM is playing — the
-            // end-of-duty victory cutscene shouldn't get the cutscene
-            // gradient animation at all, since it's a celebratory moment
-            // belonging to the raid encounter itself.
-            bool raidEffectActive = RaidEffectState.raidEffectsRunning
-                || RaidEffectState.delayedStartUntil != DateTime.MinValue;
-
-            var handler = GameController.GetGameData();
-            uint currentBgmId = 0;
-            try { currentBgmId = handler?.Reader?.GetGameState().CurrentBgmId ?? 0; }
-            catch { /* memory read can transiently fail; treat as no BGM */ }
-            bool isVictoryFanfare = currentBgmId == RaidEffectState.VictoryBgmId;
-
-            if (!layer.Enabled || !effectSettings.effect_cutscenes || raidEffectActive || isVictoryFanfare || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid))
-            {
-                // One-shot teardown, only when a cutscene was actually
-                // painting.
-                //
-                // Tear down the active gradient too: the MoveGradientDecorator
-                // is attached to the gradient object (not the layergroup), so
-                // layergroup.RemoveAllDecorators() alone wouldn't unsubscribe
-                // it from surface.Updating. Without the explicit removal the
-                // decorator keeps firing (invisibly, since the brush is no
-                // longer rendered) and accumulates wasted CPU per cancellation.
-                if (model._inCutscene)
-                {
-                    layergroup.RemoveAllDecorators();
-                    model.activeGradient?.RemoveAllDecorators();
-                    model.activeGradient = null;
-
-                    RGBController.RemoveRunningEffect(layergroup);
-
-                    layergroup.Brush = new SolidColorBrush(Color.Transparent);
-                    layergroup.Detach();
-
-                    model._inCutscene = false;
-                }
-
-                model.wasDisabled = true;
-                return;
-            }
-
-            var baseColor = ColorHelper.ColorToRGBColor(_colorPalette.CutsceneBase.Color);
-            var highlightColors = new Color[] {
-                ColorHelper.ColorToRGBColor(_colorPalette.CutsceneHighlight1.Color),
-                ColorHelper.ColorToRGBColor(_colorPalette.CutsceneHighlight2.Color),
-                ColorHelper.ColorToRGBColor(_colorPalette.CutsceneHighlight3.Color)
+                WrapGradient = true,
             };
-
-            var animationGradient = new LinearGradient(new GradientStop(0f, baseColor),
-                new GradientStop(0.20f, highlightColors[0]),
-                new GradientStop(0.35f, baseColor),
-                new GradientStop(0.50f, highlightColors[1]),
-                new GradientStop(0.65f, baseColor),
-                new GradientStop(0.80f, highlightColors[2]),
-                new GradientStop(1.00f, baseColor));
-
-            var gradientMove = GradientMotion.PerSecond(surface, 80);
-
-            // Process data from FFXIV
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetActors())
-            {
-                var reader = _memoryHandler.Reader;
-                var getCurrentPlayer = reader.GetCurrentPlayer();
-                if (getCurrentPlayer.Entity == null) return;
-
-                var gameStateResult = reader.GetGameState();
-                bool inCutscene = gameStateResult.WatchingCutscene && !gameStateResult.IsTeleporting;
-                bool inInstance = gameStateResult.InInstance;
-
-                if (model._inCutscene != inCutscene || model._inInstance != inInstance || model.wasDisabled || !groupRegistered)
-                {
-                    if (inCutscene && !inInstance)
-                    {
-                        RGBController.RemoveRunningEffect(layergroup);
-
-                        layergroup.RemoveAllDecorators();
-                        // Tear down any previous gradient's decorator chain
-                        // before swapping in a new gradient — without this,
-                        // each cutscene toggle left the prior gradient's
-                        // MoveGradientDecorator subscribed to surface.Updating.
-                        model.activeGradient?.RemoveAllDecorators();
-
-                        animationGradient.WrapGradient = true;
-                        animationGradient.AddDecorator(gradientMove);
-                        model.activeGradient = animationGradient;
-
-                        layergroup.Brush = GradientBrush.Linear(animationGradient);
-                        if (layergroup.Surface == null) layergroup.Attach(surface);
-
-                        RGBController.AddRunningEffect(layergroup);
-                    }
-                    else
-                    {
-                        if (!model.wasDisabled && layergroup != null)
-                        {
-                            layergroup.RemoveAllDecorators();
-                            model.activeGradient?.RemoveAllDecorators();
-                            model.activeGradient = null;
-                            layergroup.Brush = new SolidColorBrush(Color.Transparent);
-
-                            RGBController.RemoveRunningEffect(layergroup);
-                        }
-                    }
-
-                    model._inCutscene = inCutscene;
-                    model._inInstance = inInstance;
-                }
-
-                model.wasDisabled = false;
-            }
-
-            model.init = true;
-            layer.requestUpdate = false;
+            state.Gradient.AddDecorator(GradientMotion.PerSecond(surface, 80));
+            group.Brush = GradientBrush.Linear(state.Gradient);
+            RGBController.AddRunningEffect(group);
         }
 
-        protected override void Dispose(bool disposing)
+        protected override void Stop(State state, EffectLedGroup group)
         {
-            if (!_disposed)
-            {
-                if (disposing)
-                {
-                    // Dispose managed resources
-                    foreach (var model in layerProcessorModel.Values)
-                    {
-                        model.activeBrush = null;
-                    }
-                    layerProcessorModel.Clear();
-                    var _layergroups = RGBController.GetLiveLayerGroups();
-                    foreach (var layergroup in _layergroups.Values.SelectMany(lg => lg))
-                    {
-                        layergroup?.Detach();
-                    }
-                    _layergroups.Clear();
-                }
-
-                _disposed = true;
-            }
-
-            base.Dispose(disposing);
-            _instance = null;
-        }
-
-        private class CutsceneAnimationEffectModel
-        {
-            public bool _inCutscene { get; set; }
-            public bool _inInstance { get; set; }
-            public bool wasDisabled { get; set; }
-            public SolidColorBrush activeBrush { get; set; }
-            public EffectLedGroup layergroup { get; set; }
-            public bool init { get; set; }
-            // Tracks the currently-painting gradient so cleanup paths
-            // (raid-effect override, natural-exit from cutscene, shutdown)
-            // can unsubscribe its decorator from surface.Updating. Without
-            // this, each cutscene-start left the previous cycle's gradient
-            // decorator orphaned but subscribed — wastes CPU per iteration.
-            public LinearGradient activeGradient { get; set; }
+            // The motion listens to the surface until it is taken off the gradient.
+            state.Gradient?.RemoveAllDecorators();
+            state.Gradient = null;
+            RGBController.RemoveRunningEffect(group);
+            base.Stop(state, group);
         }
     }
 }

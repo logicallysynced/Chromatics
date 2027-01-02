@@ -115,17 +115,11 @@ namespace Chromatics.Layers
         }
 
         // True iff the user has the EffectLayer row enabled for this device on
-        // the Mappings tab. The EffectLayer row's checkbox acts as a master
-        // "effects" switch covering not just the effect-layer-rooted processors
-        // (raid effects, duty bell, damage flash, cutscene, …) but ALL game-
-        // state-driven painting on the device — base layers (Reactive Weather,
-        // Job Classes, …), dynamic layers (HP tracker, key bindings, …), and
-        // overlays (raid-effect overlay, raid highlight). GameController
-        // consults this in its per-layer dispatch loop and skips processing
-        // entirely for layers on a device whose effects are disabled.
+        // the Mappings tab. It covers the effects of that row, raid effects and
+        // animated weather. Base and dynamic layers still run, so a processor
+        // that plays an effect asks here itself.
         //
-        // Defaults to true if no EffectLayer row exists for the device — the
-        // device is unmanaged from the Mappings tab so don't suppress anything.
+        // A device without that row has its effects on.
         public static bool IsDeviceEffectsEnabled(Guid deviceGuid)
         {
             foreach (var l in _layers.Values)

@@ -37,15 +37,13 @@ namespace Chromatics.Helpers
 
         public static System.Drawing.Color GetInterpolatedColor<T>(T current, T min, T max, System.Drawing.Color color1, System.Drawing.Color color2)
         {
-            var lambda = (Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min));
-            //var lambda2 = (1 - Math.Cos(lambda * Math.PI)) / 2;
+            var lambda = Math.Clamp((Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min)), 0, 1);
             return ColorInterpolator.InterpolateBetween(color1, color2, lambda);
         }
 
         public static RGB.NET.Core.Color GetInterpolatedColor<T>(T current, T min, T max, RGB.NET.Core.Color color1, RGB.NET.Core.Color color2)
         {
-            var lambda = (Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min));
-            //var lambda2 = (1 - Math.Cos(lambda * Math.PI)) / 2;
+            var lambda = Math.Clamp((Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min)), 0, 1);
             return ColorToRGBColor(ColorInterpolator.InterpolateBetween(RGBColorToColor(color1), RGBColorToColor(color2), lambda));
         }
     }
@@ -182,9 +180,9 @@ namespace Chromatics.Helpers
                 tr = ColorCalc(tr, t1, t2);
                 tg = ColorCalc(tg, t1, t2);
                 tb = ColorCalc(tb, t1, t2);
-                r = Convert.ToByte(tr * 255);
-                g = Convert.ToByte(tg * 255);
-                b = Convert.ToByte(tb * 255);
+                r = Convert.ToByte(Math.Clamp(tr, 0, 1) * 255);
+                g = Convert.ToByte(Math.Clamp(tg, 0, 1) * 255);
+                b = Convert.ToByte(Math.Clamp(tb, 0, 1) * 255);
             }
             return System.Drawing.Color.FromArgb(r, g, b);
         }

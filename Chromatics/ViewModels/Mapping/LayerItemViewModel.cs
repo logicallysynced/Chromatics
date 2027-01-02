@@ -194,13 +194,25 @@ namespace Chromatics.ViewModels.Mapping
                      option.Value == (int)DynamicLayerType.JobGaugeC))
                 {
                     var job = GameController.GetCurrectJob();
-                    if (job != Actor.Job.Unknown &&
-                        _jobGaugeDescriptions.TryGetValue((job, (DynamicLayerType)option.Value), out var jobDesc))
+                    if (GaugeHelp(job, (DynamicLayerType)option.Value) is { } jobDesc)
                         return TextHelper.ParseLayerHelperText($"{job}: {LocService.Instance[jobDesc]}");
                 }
 
                 return TextHelper.ParseLayerHelperText(option.Description);
             }
+        }
+
+        /// <summary>What a gauge layer shows for a job, or null when it has no text of its own. A first class shares the gauge of its job.</summary>
+        internal static string GaugeHelp(Actor.Job job, DynamicLayerType gauge)
+        {
+            job = job switch
+            {
+                Actor.Job.PGL when gauge != DynamicLayerType.JobGaugeC => Actor.Job.MNK,
+                Actor.Job.THM => Actor.Job.BLM,
+                Actor.Job.ACN => Actor.Job.SMN,
+                _ => job,
+            };
+            return _jobGaugeDescriptions.GetValueOrDefault((job, gauge));
         }
 
         // Job-specific gauge descriptions shown on the layer-type ComboBox header when
@@ -212,43 +224,58 @@ namespace Chromatics.ViewModels.Mapping
             { (Actor.Job.WAR, DynamicLayerType.JobGaugeA), "Beast Gauge (0–100). Fills via combo finishers; spend at 50+ with Fell Cleave or Decimate." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeA), "Oath Gauge (0–100). Fills in combat; spend via Sheltron and Holy Sheltron." },
             { (Actor.Job.MNK, DynamicLayerType.JobGaugeA), "Chakra Stacks (0–5). Fill via Meditation hits; spend with The Forbidden Chakra." },
-            { (Actor.Job.DRG, DynamicLayerType.JobGaugeA), "Dragon Gauge (0–100). Fills during Blood of the Dragon; sustain to remain in Life of the Dragon." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeA), "Life of the Dragon timer (0–20s). Starts when you use Geirskogul." },
             { (Actor.Job.BRD, DynamicLayerType.JobGaugeA), "Song Timer (0–45s). Tracks remaining duration of the active song; colour reflects which song is playing." },
-            { (Actor.Job.WHM, DynamicLayerType.JobGaugeA), "Healing Lilies and Blood Lily. Lilies fill over time; three lilies charge a Blood Lily for Afflatus Misery." },
-            { (Actor.Job.BLM, DynamicLayerType.JobGaugeA), "Astral Fire / Umbral Ice stance timer (0–15s). Tracks the 15-second buff window; lights up on Paradox proc." },
-            { (Actor.Job.SMN, DynamicLayerType.JobGaugeA), "Active summon timer. Tracks the current phase: Carbuncle, Dreadwyrm, Bahamut, or Phoenix." },
+            { (Actor.Job.WHM, DynamicLayerType.JobGaugeA), "Healing Lily timer (0–20s). Fills up until you get the next lily." },
+            { (Actor.Job.BLM, DynamicLayerType.JobGaugeA), "Polyglot timer (0–30s), in the colour of Astral Fire, Umbral Ice or Paradox." },
+            { (Actor.Job.SMN, DynamicLayerType.JobGaugeA), "Primal timer (0–30s), in the colour of Ifrit, Titan or Garuda." },
             { (Actor.Job.SCH, DynamicLayerType.JobGaugeA), "Fairy Gauge (0–100). Fills via Dissipation and Aetherflow spends; used by Fey Union (Aetherpact)." },
-            { (Actor.Job.NIN, DynamicLayerType.JobGaugeA), "Kazematoi Stacks (0–5). Fill via En Droit; spend with Dokumori." },
-            { (Actor.Job.DRK, DynamicLayerType.JobGaugeA), "Blood Gauge (0–100). Fills via Bloodspiller combos; spend at 50+ with Bloodspiller or Quietus." },
+            { (Actor.Job.NIN, DynamicLayerType.JobGaugeA), "Kazematoi Stacks (0–5). Fill via Armor Crush; spend with Aeolian Edge." },
+            { (Actor.Job.DRK, DynamicLayerType.JobGaugeA), "Blood Gauge (0–100). Fills via Souleater combos; spend at 50+ with Bloodspiller or Quietus." },
             { (Actor.Job.AST, DynamicLayerType.JobGaugeA), "Current Arcana. Colour matches the card currently being played." },
-            { (Actor.Job.MCH, DynamicLayerType.JobGaugeA), "Heat Gauge (0–100). Fills with weaponskills; triggers Hypercharge when full." },
+            { (Actor.Job.MCH, DynamicLayerType.JobGaugeA), "Heat Gauge (0–100). Fills with weaponskills; spend at 50+ with Hypercharge." },
             { (Actor.Job.SAM, DynamicLayerType.JobGaugeA), "Kenki Gauge (0–100). Fills via combos; spend with Hissatsu weaponskills." },
-            { (Actor.Job.RDM, DynamicLayerType.JobGaugeA), "Black and White Mana balance (0–100 each). Both must reach 50+/80+ for enchanted melee combos." },
-            { (Actor.Job.DNC, DynamicLayerType.JobGaugeA), "Espirit Gauge (0–100). Fills via partner procs and Technical Finish; spend at 50+ with Saber Dance." },
-            { (Actor.Job.GNB, DynamicLayerType.JobGaugeA), "Powder Gauge / Cartridges (0–3). Filled by Gnashing Fang combo; spend with Burst Strike or Fated Circle." },
-            { (Actor.Job.SGE, DynamicLayerType.JobGaugeA), "Addersgall Stacks (0–3). One stack fills every 20s; spend with Druochole, Kerachole, Ixochole, or Taurochole." },
-            { (Actor.Job.RPR, DynamicLayerType.JobGaugeA), "Soul Gauge (0–100). Fills via Slice and Infernal Slice combos; spend at 50+ with Soul Scythe or Soul Slice." },
-            { (Actor.Job.VPR, DynamicLayerType.JobGaugeA), "Vipersight Gauge. Tracks the twin serpent stacks during the Reawaken phase." },
-            { (Actor.Job.PCT, DynamicLayerType.JobGaugeA), "Palette Gauge (0–100). Fills via Motif combos; spend at 50+ with Holy in White or Comet in Black." },
+            { (Actor.Job.RDM, DynamicLayerType.JobGaugeA), "White Mana (0–100). Job Gauge B shows Black Mana." },
+            { (Actor.Job.DNC, DynamicLayerType.JobGaugeA), "Fourfold Feathers (0–4). Spend with Fan Dance." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeA), "Royal Guard. Lights every key while your tank stance is on." },
+            { (Actor.Job.SGE, DynamicLayerType.JobGaugeA), "Addersgall timer (0–20s). Lights every key in the stack colour while you have all 3 stacks." },
+            { (Actor.Job.RPR, DynamicLayerType.JobGaugeA), "Soul Gauge (0–100). Fills via combos and Soul Slice; spend at 50+ with Blood Stalk or Gluttony." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeA), "Rattling Coil Stacks (0–3). Spend with Uncoiled Fury." },
+            { (Actor.Job.PCT, DynamicLayerType.JobGaugeA), "Palette Gauge (0–100). Fills via Water in Blue; spend at 50+ with Subtractive Palette." },
 
             // ── Job Gauge B ──────────────────────────────────────────────────────────
-            { (Actor.Job.BRD, DynamicLayerType.JobGaugeB), "Soul Voice (0–100). Fills during songs; spend at 80+ with Apex Arrow or Blast Arrow." },
+            { (Actor.Job.WAR, DynamicLayerType.JobGaugeB), "Defiance. Lights every key in one colour while your tank stance is on, and in another while it is off." },
+            { (Actor.Job.BRD, DynamicLayerType.JobGaugeB), "Soul Voice (0–100). Fills during songs; at 80+ Apex Arrow unlocks Blast Arrow." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeB), "Confiteor Combo Timer. Tracks the remaining window to execute the Confiteor blade combo chain." },
-            { (Actor.Job.MNK, DynamicLayerType.JobGaugeB), "Beast Chakra Aggregate (0–6). Total OpoOpo, Raptor and Coeurl stacks accumulated for Perfect Balance." },
+            { (Actor.Job.MNK, DynamicLayerType.JobGaugeB), "Fury Stacks (0–4). Opo-opo, Raptor and Coeurl stacks added together." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeB), "Firstminds' Focus (0–2). Spend both stacks with Wyrmwind Thrust." },
+            { (Actor.Job.WHM, DynamicLayerType.JobGaugeB), "Healing Lilies (0–3), in the Blood Lily colour when Afflatus Misery is ready." },
             { (Actor.Job.BLM, DynamicLayerType.JobGaugeB), "Astral Soul Stacks (0–6). Fill with Fire IV during Astral Fire; spend all 6 stacks with Flare Star." },
+            { (Actor.Job.SMN, DynamicLayerType.JobGaugeB), "Summon timer (0–15s), in the colour of Carbuncle, Dreadwyrm, Bahamut or Phoenix." },
             { (Actor.Job.SCH, DynamicLayerType.JobGaugeB), "Aetherflow Stacks (0–3). Spend with Energy Drain, Lustrate, Excogitation, Indomitability, or Sacred Soil." },
+            { (Actor.Job.NIN, DynamicLayerType.JobGaugeB), "Ninki Gauge (0–100). Spend at 50+ with Bhavacakra or Bunshin." },
+            { (Actor.Job.MCH, DynamicLayerType.JobGaugeB), "Battery Gauge (0–100). Spend at 50+ with Automaton Queen." },
+            { (Actor.Job.DRK, DynamicLayerType.JobGaugeB), "Darkside timer (0–60s). Extended by Edge of Shadow and Flood of Shadow." },
             { (Actor.Job.AST, DynamicLayerType.JobGaugeB), "Drawn Card. Colour matches the next card currently held in hand." },
+            { (Actor.Job.SAM, DynamicLayerType.JobGaugeB), "Meditation Stacks (0–3). Spend with Shoha." },
+            { (Actor.Job.RDM, DynamicLayerType.JobGaugeB), "Black Mana (0–100). Job Gauge A shows White Mana." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeB), "Cartridges (0–3). Spend with Gnashing Fang, Burst Strike or Fated Circle." },
+            { (Actor.Job.DNC, DynamicLayerType.JobGaugeB), "Esprit Gauge (0–100). Fills when you and your partner attack; spend at 50+ with Saber Dance." },
+            { (Actor.Job.RPR, DynamicLayerType.JobGaugeB), "Shroud Gauge (0–100). Spend at 50+ with Enshroud." },
+            { (Actor.Job.SGE, DynamicLayerType.JobGaugeB), "Addersting Stacks (0–3). Spend with Toxikon." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeB), "Serpent Offering (0–100). Spend at 50+ with Reawaken." },
+            { (Actor.Job.PCT, DynamicLayerType.JobGaugeB), "Painted canvas. Lights every key in the colour of the motif you painted." },
 
             // ── Job Gauge C ──────────────────────────────────────────────────────────
-            { (Actor.Job.DRG, DynamicLayerType.JobGaugeC), "Firstminds' Focus (0–2). Fills during Life of the Dragon; spend both stacks with Dragonfire Dive or Stardiver." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeC), "Firstminds' Focus (0–2). Spend both stacks with Wyrmwind Thrust." },
             { (Actor.Job.DRK, DynamicLayerType.JobGaugeC), "Living Shadow Timer. Tracks the remaining duration of the Living Shadow summon." },
-            { (Actor.Job.GNB, DynamicLayerType.JobGaugeC), "Bloodfest Timer. Tracks the Bloodfest cooldown scaled to its maximum duration." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeC), "Combo Step (0–2). Shows progress through the Gnashing Fang and Reign of Beasts combos." },
             { (Actor.Job.MNK, DynamicLayerType.JobGaugeC), "Nadi (Lunar / Solar). Tracks which Nadi are accumulated; both are needed for Phantom Rush." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeC), "Confiteor Combo Step (0–3). Shows progress through Confiteor → Blade of Faith → Truth → Valor." },
             { (Actor.Job.RDM, DynamicLayerType.JobGaugeC), "Mana Stacks (0–3). Fill via Enchanted Riposte → Zwerchhau → Redoublement; spend 3 with Verholy or Verflare." },
-            { (Actor.Job.SAM, DynamicLayerType.JobGaugeC), "Kaeshi Ready. Indicator that a Kaeshi follow-up is queued for the last Hissatsu used." },
-            { (Actor.Job.VPR, DynamicLayerType.JobGaugeC), "Reawakened Timer. Tracks the remaining duration of the Reawakened phase." },
-            { (Actor.Job.AST, DynamicLayerType.JobGaugeC), "Draw Type (Astral / Umbral). Indicates which side of the draw cycle is currently active." },
+            { (Actor.Job.SAM, DynamicLayerType.JobGaugeC), "Kaeshi Ready. Lights every key while you can use Tsubame-gaeshi." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeC), "Reawakened Timer. Also lights every key while a Serpent's Tail follow-up is ready." },
+            { (Actor.Job.AST, DynamicLayerType.JobGaugeC), "Draw Type (Astral / Umbral). Lights while you hold cards, in the colour of the draw they came from." },
 
             // ── Beastmaster ──────────────────────────────────────────────────────────
             // BST had no gauge until game patch 7.57, which is why these slots used

@@ -99,7 +99,6 @@ namespace Chromatics.Models
         public ColorMapping Old = new("Old", PaletteTypes.StatusEffects, Color.SlateGray);
         public ColorMapping DeepFreeze = new("Deep Freeze", PaletteTypes.StatusEffects, Color.RoyalBlue);
         public ColorMapping Dropsy = new("Dropsy", PaletteTypes.StatusEffects, Color.DeepSkyBlue);
-        public ColorMapping Incapacitation = new("Incapacitation", PaletteTypes.StatusEffects, Color.DarkRed);
         public ColorMapping Infirmary = new("Infirmity", PaletteTypes.StatusEffects, Color.PaleVioletRed);
         public ColorMapping Leaden = new("Leaden", PaletteTypes.StatusEffects, Color.DarkGray);
         public ColorMapping Misery = new("Misery", PaletteTypes.StatusEffects, Color.MidnightBlue);
@@ -116,7 +115,6 @@ namespace Chromatics.Models
         public ColorMapping Doom = new("Doom", PaletteTypes.StatusEffects, Color.FromArgb(153, 17, 34));
         public ColorMapping Frostbite = new("Frostbite", PaletteTypes.StatusEffects, Color.FromArgb(170, 187, 187));
         public ColorMapping Windburn = new("Windburn", PaletteTypes.StatusEffects, Color.FromArgb(187, 187, 136));
-        public ColorMapping Dehydration = new("Dehydration", PaletteTypes.StatusEffects, Color.SandyBrown);
         public ColorMapping Disease = new("Disease", PaletteTypes.StatusEffects, Color.FromArgb(221, 221, 204));
         public ColorMapping Concussion = new("Concussion", PaletteTypes.StatusEffects, Color.FromArgb(18, 10, 20));
         public ColorMapping SustainedDamage = new("Sustained Damage", PaletteTypes.StatusEffects, Color.FromArgb(136, 101, 6));
@@ -138,8 +136,6 @@ namespace Chromatics.Models
         public ColorMapping AccuracyDown = new("Accuracy Down", PaletteTypes.StatusEffects, Color.FromArgb(187, 187, 170));
         public ColorMapping Blind = new("Blind", PaletteTypes.StatusEffects, Color.FromArgb(85, 68, 68));
         public ColorMapping BrushWithDeath = new("Brush with Death", PaletteTypes.StatusEffects, Color.FromArgb(187, 204, 204));
-        public ColorMapping Charm = new("Charm", PaletteTypes.StatusEffects, Color.Orchid);
-        public ColorMapping Seduce = new("Seduce", PaletteTypes.StatusEffects, Color.MediumVioletRed);
         public ColorMapping Pacification = new("Pacification", PaletteTypes.StatusEffects, Color.FromArgb(136, 119, 119));
         public ColorMapping ReducedImmunity = new("Reduced Immunity", PaletteTypes.StatusEffects, Color.FromArgb(255, 255, 238));
         public ColorMapping Sludge = new("Sludge", PaletteTypes.StatusEffects, Color.FromArgb(170, 119, 34));
@@ -1394,7 +1390,6 @@ namespace Chromatics.Models
         public ColorMapping JobMNKNadiSolar = new("MNK: Solar Nadi", PaletteTypes.JobGauges, Color.Gold);
         public ColorMapping JobDRGNegative = new("DRG: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobDRGBloodDragon = new("DRG: Dragon Gauge", PaletteTypes.JobGauges, Color.Red);
-        public ColorMapping JobDRGDragonGaze = new("DRG: Dragon Gaze", PaletteTypes.JobGauges, Color.BlueViolet);
         public ColorMapping JobDRGFirstminds = new("DRG: Firstminds' Focus", PaletteTypes.JobGauges, Color.DeepSkyBlue);
         public ColorMapping JobBRDNegative = new("BRD: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobBRDSoulVoice = new("BRD: Soul Voice", PaletteTypes.JobGauges, Color.GreenYellow);
@@ -1470,7 +1465,7 @@ namespace Chromatics.Models
         public ColorMapping JobGNBNegative = new("GNB: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobGNBRoyalGuard = new("GNB: Royal Guard", PaletteTypes.JobGauges, Color.OrangeRed);
         public ColorMapping JobGNBCartridge = new("GNB: Cartridge", PaletteTypes.JobGauges, Color.DeepSkyBlue);
-        public ColorMapping JobGNBBloodfestTimer = new("GNB: Bloodfest Timer", PaletteTypes.JobGauges, Color.DarkOrange);
+        public ColorMapping JobGNBBloodfestTimer = new("GNB: Combo Step", PaletteTypes.JobGauges, Color.DarkOrange);
         public ColorMapping JobSGENegative = new("SGE: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobSGEAddersgallStacks = new("SGE: Addersgall Stacks", PaletteTypes.JobGauges, Color.LightBlue);
         public ColorMapping JobSGEAdderstingStacks = new("SGE: Addersting Stacks", PaletteTypes.JobGauges, Color.MediumPurple);

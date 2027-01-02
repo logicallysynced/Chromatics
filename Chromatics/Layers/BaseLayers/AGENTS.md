@@ -18,8 +18,9 @@ Processors that paint a device's background, under every other layer. Read the [
 ## Rules
 
 - Return early while `RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)`. Another effect owns the background then.
-- Keep one group per layer at `layer.zindex` and reuse it. After `requestUpdate` it is gone from the registry, so build it again.
+- A background of one colour derives from `SolidColorProcessor`. Others keep one group per layer at `layer.zindex` and build it again after `requestUpdate`, when it is gone from the registry.
 - A disabled base layer paints black.
+- Attach the group on every tick. Raid effects and Vegas mode take it off.
 - Tie audio capture and similar resources to a decorator and release them in `OnDetached`. A type change only removes decorators and detaches groups.
 - Weather colours are found by field name, `Weather<Name>Base` in `PaletteColorModel`. A renamed field silently falls back to the unknown colour.
 

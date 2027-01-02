@@ -1,182 +1,64 @@
-using Chromatics.Extensions.RGB.NET;
+#nullable enable
+
 using Chromatics.Core;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
-using Chromatics.Helpers;
 using Chromatics.Interfaces;
+using Chromatics.Models;
 using RGB.NET.Core;
 using RGB.NET.Rendering;
-using System;
-using System.Collections.Generic;
 
 namespace Chromatics.Layers
 {
-    public class CastingSuccessProcessor : LayerProcessor
+    /// <summary>Plays a ripple when the player finishes a cast.</summary>
+    public sealed class CastingSuccessProcessor : DeviceEffectProcessor<CastingSuccessProcessor.State>
     {
-        private static CastingSuccessProcessor _instance;
-        private static Dictionary<int, CastingSuccessEffectModel> layerProcessorModel = new Dictionary<int, CastingSuccessEffectModel>();
-        private bool _disposed = false;
+        // The game is read five times a second, so the end of a cast is never seen.
+        // A cast that stops this close to its end counts as finished.
+        private const double FinishedPart = 0.85, FinishedSeconds = 0.4;
 
-        // 200ms game-loop granularity means the final casting sample lands
-        // anywhere in the last fifth of the bar. Casts observed at or above
-        // this fraction when IsCasting drops are treated as completed;
-        // anything lower is an interrupt / slidecast-cancel.
-        private const double SuccessThreshold = 0.85;
+        public static CastingSuccessProcessor Instance { get; } = new();
 
         private CastingSuccessProcessor() { }
 
-        public static CastingSuccessProcessor Instance
+        public sealed class State : DeviceEffectState
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new CastingSuccessProcessor();
-                }
-                return _instance;
-            }
+            internal bool NearlyDone;
+            internal RippleBrushDecorator? Ripple;
         }
 
-        public override void Process(IMappingLayer layer)
+        protected override int ZIndex => EffectZIndex.CastingSuccess;
+
+        protected override bool IsOn(EffectTypesModel settings) => settings.effect_castingsuccess;
+
+        protected override void Update(IMappingLayer layer, State state, EffectLedGroup group, GameFrame game, EffectTypesModel settings)
         {
-            if (_disposed) return;
-
-            var effectSettings = RGBController.GetEffectsSettings();
-
-            CastingSuccessEffectModel model;
-
-            if (!layerProcessorModel.ContainsKey(layer.layerID))
+            if (game.Player is { } player)
             {
-                model = new CastingSuccessEffectModel();
-                layerProcessorModel.Add(layer.layerID, model);
-            }
-            else
-            {
-                model = layerProcessorModel[layer.layerID];
-            }
-
-            var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-
-            // Own group pinned just under the Duty Finder Bell so a
-            // simultaneous bell flash composites above the cast ripple.
-            EffectLedGroup layergroup = model.layergroup;
-            bool registered = layergroup != null
-                && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
-                && Array.IndexOf(registeredGroups, layergroup) >= 0;
-            if (!registered)
-            {
-                if (model.activeBrush != null)
+                if (player.IsCasting1)
                 {
-                    model.activeBrush.RemoveAllDecorators();
-                    model.activeBrush = null;
-                    model.activeRipple = null;
+                    state.NearlyDone = player.CastingPercentage >= FinishedPart
+                        || (player.CastingTime > 0 && player.CastingTime - player.CastingProgress <= FinishedSeconds);
                 }
-                layergroup?.Detach();
-                layergroup = new EffectLedGroup(surface, GetLedArray(layer))
+                else if (state.NearlyDone)
                 {
-                    ZIndex = EffectZIndex.CastingSuccess,
-                    Brush = new SolidColorBrush(Color.Transparent),
-                };
-                layergroup.Detach();
-                model.layergroup = layergroup;
-                RGBController.RegisterLiveLayerGroup(layer.layerID, layergroup);
-            }
+                    state.NearlyDone = false;
+                    Stop(state, group);
 
-            if (!layer.Enabled || !effectSettings.effect_castingsuccess || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid))
-            {
-                if (model.activeBrush != null)
-                {
-                    model.activeBrush.RemoveAllDecorators();
-                    layergroup.Brush = new SolidColorBrush(Color.Transparent);
-                    model.activeBrush = null;
-                    model.activeRipple = null;
-                }
-                model.wasCasting = false;
-                return;
-            }
-
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetActors())
-            {
-                var getCurrentPlayer = _memoryHandler.Reader.GetCurrentPlayer();
-                if (getCurrentPlayer.Entity != null)
-                {
-                    bool isCasting = getCurrentPlayer.Entity.IsCasting1;
-
-                    if (isCasting)
-                    {
-                        model.lastCastPercentage = getCurrentPlayer.Entity.CastingPercentage;
-                    }
-                    else if (model.wasCasting && model.lastCastPercentage >= SuccessThreshold)
-                    {
-                        var ringColor = ColorHelper.ColorToRGBColor(_colorPalette.CastingSuccess.Color);
-
-                        model.activeBrush?.RemoveAllDecorators();
-
-                        var brush = new SolidColorBrush(Color.Transparent);
-                        var ripple = new RippleBrushDecorator(layergroup, surface, LedId.Keyboard_J, 12.0, 2.0, ringColor)
-                        {
-                            IsEnabled = true,
-                        };
-                        brush.AddDecorator(ripple);
-
-                        layergroup.Brush = brush;
-                        model.activeBrush = brush;
-                        model.activeRipple = ripple;
-                    }
-
-                    model.wasCasting = isCasting;
-                    if (!isCasting && model.activeRipple == null) model.lastCastPercentage = 0;
+                    var brush = new SolidColorBrush(Color.Transparent);
+                    state.Ripple = new RippleBrushDecorator(group, surface, LedId.Keyboard_J, 12.0, 2.0, ColorOf(RGBController.GetActivePalette().CastingSuccess)) { IsEnabled = true };
+                    brush.AddDecorator(state.Ripple);
+                    group.Brush = brush;
                 }
             }
 
-            if (model.activeRipple != null && model.activeRipple.IsFinished)
-            {
-                model.activeBrush?.RemoveAllDecorators();
-                layergroup.Brush = new SolidColorBrush(Color.Transparent);
-                model.activeBrush = null;
-                model.activeRipple = null;
-                model.lastCastPercentage = 0;
-            }
-
-            if (layergroup.Decorators.Length == 0)
-            {
-                layergroup.Attach(surface);
-            }
-
-            model.init = true;
-            layer.requestUpdate = false;
+            if (state.Ripple is { IsFinished: true }) Stop(state, group);
         }
 
-        protected override void Dispose(bool disposing)
+        protected override void Stop(State state, EffectLedGroup group)
         {
-            if (!_disposed)
-            {
-                if (disposing)
-                {
-                    foreach (var model in layerProcessorModel.Values)
-                    {
-                        model.activeBrush?.RemoveAllDecorators();
-                    }
-                    layerProcessorModel.Clear();
-                }
-
-                _disposed = true;
-            }
-
-            base.Dispose(disposing);
-            _instance = null;
-        }
-
-        private class CastingSuccessEffectModel
-        {
-            public bool wasCasting { get; set; }
-            public double lastCastPercentage { get; set; }
-            public SolidColorBrush activeBrush { get; set; }
-            public RippleBrushDecorator activeRipple { get; set; }
-            public EffectLedGroup layergroup { get; set; }
-            public bool init { get; set; }
+            base.Stop(state, group);
+            state.Ripple = null;
         }
     }
 }

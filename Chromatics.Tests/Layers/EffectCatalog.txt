@@ -79,7 +79,7 @@ Demolition Site (Brute Abombinator)
   gradient: none
 
 Hunter's Ring (Howling Blade)
-  zones: Hunter's Ring | Hunting Ground
+  zones: Hunter's Ring
   music: any, starts again with each track
   keys: RaidEffectM8KeyHighlight
   colours: RaidEffectM8Base | RaidEffectM8Highlight1 | RaidEffectM8Highlight2 | RaidEffectM8Highlight3
@@ -87,7 +87,7 @@ Hunter's Ring (Howling Blade)
   gradient: none
 
 Hunter's Ring, second music (Howling Blade)
-  zones: Hunter's Ring | Hunting Ground
+  zones: Hunter's Ring
   music: 20150, starts again with each track
   keys: RaidEffectM8SKeyHighlight
   colours: RaidEffectM8SBase | RaidEffectM8SHighlight1 | RaidEffectM8SHighlight2 | RaidEffectM8SHighlight3
@@ -150,8 +150,8 @@ Hell on Rails
   effect: new BPMMatrixEffect(c.Group, 110, 2, 0.5, 8, c.Highlights, c.Surface, Left, c.Base)
   gradient: none
 
-The Ageless Necropolis / The Lightless Abyss
-  zones: The Ageless Necropolis | The Lightless Abyss
+The Ageless Necropolis
+  zones: The Ageless Necropolis
   music: any
   keys: RaidEffectNecronKeyHighlight
   colours: RaidEffectNecronBase | RaidEffectNecronHighlight1 | RaidEffectNecronHighlight2 | RaidEffectNecronHighlight3 | RaidEffectNecronHighlight4

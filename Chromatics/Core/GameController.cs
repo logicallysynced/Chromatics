@@ -27,11 +27,10 @@ namespace Chromatics.Core
         private static LayerProcessorFactory _layerProcessorFactory;
         private static MemoryHandler _memoryHandler;
         public static event JobChanged jobChanged;
-        private static LayerComparer comparer = new();
         private static CancellationTokenSource _GameConnectionCancellationTokenSource = new CancellationTokenSource();
         private static CancellationTokenSource _GameLoopCancellationTokenSource = new CancellationTokenSource();
         private static CancellationTokenSource _masterCancellationToken = new CancellationTokenSource();
-        private static Actor.Job _currentJob;
+        private static volatile Actor.Job _currentJob;
         private static SharlayanConfiguration _configuration;
         private static readonly int _loopInterval = 200;
         // Poll quickly for the first minute, then back off — if the user hasn't
@@ -67,6 +66,11 @@ namespace Chromatics.Core
         // ticks so the debounce passes through.
         private static int _titleStateConsecutiveTicks;
         private const int TitleStateDebounceTicks = 5;
+        // The game has no player while a teleport loads, which can take half a minute.
+        private const int TeleportDebounceTicks = 150;
+        // Held for one tick of the game loop, so Exit does not take the game's memory
+        // and the surface away from under it.
+        private static readonly System.Threading.Lock _tickLock = new();
         // Set to true by Exit() before any teardown, so that concurrent loops on
         // the thread pool bail out before touching disposed CancellationTokenSources.
         private static volatile bool _isShuttingDown;
@@ -175,7 +179,6 @@ namespace Chromatics.Core
             if (gameSetup) return;
 
             _layerProcessorFactory = LayerProcessorFactory.Instance;
-            comparer = new LayerComparer();
 
 
             if (!gameConnected)
@@ -207,19 +210,27 @@ namespace Chromatics.Core
                 SafeCancel(_GameLoopCancellationTokenSource);
                 SafeCancel(_masterCancellationToken);
 
-                _memoryHandler?.Dispose();
-                _memoryHandler = null;
-
-                if (activeProcessId != -1)
+                bool tickDone = _tickLock.TryEnter(TimeSpan.FromSeconds(1));
+                try
                 {
-                    SharlayanMemoryManager.Instance.RemoveHandler(activeProcessId);
-                    activeProcessId = -1;
+                    _memoryHandler?.Dispose();
+                    _memoryHandler = null;
+
+                    if (activeProcessId != -1)
+                    {
+                        SharlayanMemoryManager.Instance.RemoveHandler(activeProcessId);
+                        activeProcessId = -1;
+                    }
+
+                    _configuration?.ProcessModel?.Process?.Dispose();
+                    _configuration = null;
+
+                    _layerProcessorFactory?.DisposeAll();
                 }
-
-                _configuration?.ProcessModel?.Process?.Dispose();
-                _configuration = null;
-
-                _layerProcessorFactory?.DisposeAll();
+                finally
+                {
+                    if (tickDone) _tickLock.Exit();
+                }
             }
         }
 
@@ -236,22 +247,14 @@ namespace Chromatics.Core
             return null;
         }
 
-        public static Actor.Job GetCurrectJob()
-        {
-            if (gameSetup && gameConnected)
-            {
-                var handler = _memoryHandler;
-                if (handler?.Reader != null && handler.Reader.CanGetActors())
-                {
-                    var getCurrentPlayer = handler.Reader.GetCurrentPlayer();
-                    if (getCurrentPlayer.Entity != null)
-                    {
-                        return getCurrentPlayer.Entity.Job;
-                    }
-                }
-            }
+        /// <summary>The player's job, or Unknown while nobody is logged in.</summary>
+        public static Actor.Job GetCurrectJob() => _currentJob;
 
-            return Actor.Job.Unknown;
+        private static void SetJob(Actor.Job job)
+        {
+            if (job == _currentJob) return;
+            _currentJob = job;
+            jobChanged?.Invoke();
         }
 
         private static void StartGameLoop()
@@ -352,7 +355,7 @@ namespace Chromatics.Core
                 {
                     if (IsAttachedGameRunning())
                     {
-                        GameProcessLayers();
+                        lock (_tickLock) GameProcessLayers();
                         _consecutiveTickFaults = 0;
                     }
                     else
@@ -362,6 +365,7 @@ namespace Chromatics.Core
                         _onTitle = false;
                         _consecutiveTickFaults = 0;
                         _giveUps = 0;
+                        SetJob(Actor.Job.Unknown);
 
                         Logger.WriteConsole(LoggerTypes.FFXIV, @"Lost connection to FFXIV. Will attempt to reconnect.");
 
@@ -503,8 +507,10 @@ namespace Chromatics.Core
                     for (int i = 1; i < processes.Length; i++) processes[i].Dispose();
 
                     var process = processes[0];
+                    var installPath = GameHealth.InstallPathOf(process);
                     var configuration = new SharlayanConfiguration
                     {
+                        GameInstallPath = installPath,
                         ProcessModel = new ProcessModel { Process = process },
                         GameLanguage = GameLanguage.English,
                     };
@@ -514,6 +520,7 @@ namespace Chromatics.Core
                     try
                     {
                         memoryHandler = SharlayanMemoryManager.Instance.AddHandler(configuration);
+                        GameHealth.Watch(memoryHandler, installPath);
                     }
                     catch (Exception ex)
                     {
@@ -575,233 +582,128 @@ namespace Chromatics.Core
 
         }
 
+        /// <summary>
+        /// How many ticks without a player it takes to count as the title screen. During
+        /// a zone change the game has none for a moment, and the layers have to stay.
+        /// </summary>
+        internal static int TitleTicksNeeded(bool isInGame, bool isTeleporting) =>
+            !isInGame ? 1 : isTeleporting ? TeleportDebounceTicks : TitleStateDebounceTicks;
+
         private static void GameProcessLayers()
         {
             if (!gameConnected || _isShuttingDown) return;
 
-            // Snapshot the handler reference so Dispose() on another thread can't
-            // null it between our own reads below. The broad catch at the end is
-            // still kept as a belt-and-braces safety net.
-            var handler = _memoryHandler;
-            if (handler == null) return;
+            var reader = _memoryHandler?.Reader;
+            if (reader == null) return;
 
-            try
+            var frame = new LiveFrame(reader);
+
+            // Until the player's place in memory is found, nobody knows who is logged in.
+            if (reader.CanGetActors())
             {
-                //Check if game has logged in
-
-                if (handler.Reader != null && handler.Reader.CanGetActors() && handler.Reader.CanGetChatLog())
+                if (frame.Player == null && !frame.IsLoggedIn)
                 {
-                    var getCurrentPlayer = handler.Reader.GetCurrentPlayer();
-                    var isLoggedIn = handler.Reader.GetGameState().IsLoggedIn;
+                    if (++_titleStateConsecutiveTicks < TitleTicksNeeded(_isInGame, frame.IsTeleporting)) return;
 
-                    // Title-screen detection: player entity not loaded AND
-                    // not logged in. Debounced via _titleStateConsecutiveTicks
-                    // so a brief Entity-null window during zone-in doesn't
-                    // tear down the in-game layer stack and fire
-                    // BuildTitleScreenAnimation mid-zone. A genuine logout
-                    // / disconnect holds the condition for many ticks so
-                    // the debounce passes through.
-                    if (getCurrentPlayer.Entity == null && !isLoggedIn)
+                    if (!_onTitle)
                     {
-                        _titleStateConsecutiveTicks++;
-                        // If we were already in-game and this is a transient
-                        // hit (under the debounce threshold), leave state
-                        // alone — the rest of Process tolerates a null
-                        // Entity on this tick via per-call null checks.
-                        if (_isInGame && _titleStateConsecutiveTicks < TitleStateDebounceTicks)
-                        {
-                            return;
-                        }
+                        RGBController.StopEffects();
+                        _layerProcessorFactory.DisposeAll();
 
-                        //Game is on Main Menu or Character Screen (cold start
-                        //or confirmed sustained title state).
-                        if (!_onTitle)
-                        {
-                            RGBController.StopEffects();
-                            RGBController.ResetLayerGroups();
+                        BuildTitleScreenAnimation();
 
-                            BuildTitleScreenAnimation();
+                        Debug.WriteLine(@"User on title or character screen");
+                        SetJob(Actor.Job.Unknown);
+                        GC.Collect();
 
-                            Debug.WriteLine(@"User on title or character screen");
-
-                            _layerProcessorFactory.DisposeAll();
-                            GC.Collect();
-
-                            _onTitle = true;
-                        }
-
-                        _isInGame = false;
-
-                    }
-                    else
-                    {
-                        //Character has logged in
-                        _titleStateConsecutiveTicks = 0;
-                        _isInGame = true;
-
-                        if (_onTitle)
-                        {
-                            Debug.WriteLine(@"User logging in to FFXIV..");
-
-                            RGBController.StopEffects();
-                            RGBController.ResetLayerGroups();
-                            _onTitle = false;
-                            GC.Collect();
-                        }
-
+                        _onTitle = true;
                     }
 
+                    _isInGame = false;
                 }
-
-                if (!_isInGame) return;
-
-                //Event Delegates
-                if (handler.Reader != null && handler.Reader.CanGetActors())
+                else
                 {
-                    var getCurrentPlayer = handler.Reader.GetCurrentPlayer();
-                    if (getCurrentPlayer.Entity != null)
+                    _titleStateConsecutiveTicks = 0;
+                    _isInGame = true;
+
+                    if (_onTitle)
                     {
-                        if (getCurrentPlayer.Entity.Job != _currentJob)
-                        {
-                            jobChanged?.Invoke();
-                            _currentJob = getCurrentPlayer.Entity.Job;
-                        }
-                    }
-                }
+                        Debug.WriteLine(@"User logging in to FFXIV..");
 
-                //Process All Layers
-                var _layers = MappingLayers.GetLayers();
-                _layerProcessorFactory.ForgetDeletedLayers(_layers.Keys);
-                Chromatics.Layers.RaidEffectProcessor.Instance.Update();
-
-                foreach (IMappingLayer layer in _layers.Values.OrderBy(x => x.zindex, comparer))
-                {
-                    layer.BeginFrame();
-                    switch (layer.rootLayerType)
-                    {
-                        case LayerType.BaseLayer:
-                            var baseProcessor = _layerProcessorFactory.GetProcessor((BaseLayerType)layer.layerTypeindex);
-                            if (layer.requestUpdate)
-                            {
-                                var liveGroups = RGBController.GetLiveLayerGroups();
-                                if (liveGroups.TryGetValue(layer.layerID, out var prevBaseGroups))
-                                {
-                                    foreach (var g in prevBaseGroups)
-                                    {
-                                        g?.RemoveAllDecorators();
-                                        g?.Detach();
-                                    }
-                                    liveGroups.TryRemove(layer.layerID, out _);
-                                }
-                            }
-                            baseProcessor.Process(layer);
-                            // Raid effect overlay runs on every base layer regardless of
-                            // its subtype. The processor manages its own EffectLedGroup at a
-                            // higher ZIndex so it visibly overrides whichever base layer
-                            // the user has chosen when the conditions are met.
-                            Chromatics.Layers.RaidEffectProcessor.Instance.Process(layer);
-                            break;
-
-                        case LayerType.DynamicLayer:
-                            var dynamicProcessor = _layerProcessorFactory.GetProcessor((DynamicLayerType)layer.layerTypeindex);
-                            if (layer.requestUpdate)
-                            {
-                                // Generically detach whatever groups the previous processor
-                                // registered for this layerID so they don't persist on the
-                                // surface after a type switch.
-                                var liveGroups = RGBController.GetLiveLayerGroups();
-                                if (liveGroups.TryGetValue(layer.layerID, out var prevGroups))
-                                {
-                                    foreach (var g in prevGroups)
-                                        g?.Detach();
-                                    liveGroups.TryRemove(layer.layerID, out _);
-                                }
-                                // Per-processor model cleanup (overridden on JobGaugeA/B/C).
-                                foreach (var p in _layerProcessorFactory.GetActiveDynamicProcessors())
-                                    if (p != dynamicProcessor)
-                                        p.CleanupLayer(layer.layerID);
-                            }
-                            dynamicProcessor.Process(layer);
-
-                            // A processor can keep a group that something else took off
-                            // the surface, for example while the layer was off.
-                            if (layer.Enabled)
-                            {
-                                var liveGroupsPost = RGBController.GetLiveLayerGroups();
-                                var surfaceRef = RGBController.GetLiveSurfaces();
-                                if (surfaceRef != null && liveGroupsPost.TryGetValue(layer.layerID, out var postGrps))
-                                {
-                                    foreach (var g in postGrps)
-                                    {
-                                        if (g == null) continue;
-                                        if (g.Surface == null) g.Attach(surfaceRef);
-                                    }
-                                }
-                            }
-
-                            // Raid highlight overlay runs only for highlight-class dynamic
-                            // layers so it overrides Highlight, JobClassesHighlight, and
-                            // ReactiveWeatherHighlight on the user's selected keys. Other
-                            // dynamic types (gauges, trackers, castbars) are left alone —
-                            // overlaying them would clobber meaningful gameplay data.
-                            var dynamicType = (DynamicLayerType)layer.layerTypeindex;
-                            if (dynamicType == DynamicLayerType.Highlight ||
-                                dynamicType == DynamicLayerType.JobClassesHighlight ||
-                                dynamicType == DynamicLayerType.ReactiveWeatherHighlight)
-                            {
-                                Chromatics.Layers.RaidEffectHighlightProcessor.Instance.Process(layer);
-                            }
-                            else
-                            {
-                                Chromatics.Layers.RaidEffectHighlightProcessor.Instance.CleanupLayer(layer.layerID);
-                            }
-                            break;
-
-                        case LayerType.EffectLayer:
-                            // requestUpdate-driven detach for effect-class
-                            // ledgroups. Mirrors the equivalent block on
-                            // BaseLayer / DynamicLayer above. Without this,
-                            // toggling the per-device EffectLayer enable
-                            // checkbox left effect groups (DutyFinderBell,
-                            // DamageFlash, Cutscene, Vegas, …) sitting on the
-                            // surface with their last brush state — visible
-                            // as a "frozen effect" obscuring the underlying
-                            // base / dynamic painting until something else
-                            // detached them.
-                            if (layer.requestUpdate)
-                            {
-                                var effectLiveGroups = RGBController.GetLiveLayerGroups();
-                                if (effectLiveGroups.TryGetValue(layer.layerID, out var prevEffectGroups))
-                                {
-                                    foreach (var g in prevEffectGroups)
-                                    {
-                                        g?.RemoveAllDecorators();
-                                        g?.Detach();
-                                    }
-                                    effectLiveGroups.TryRemove(layer.layerID, out _);
-                                }
-                            }
-                            var effectProcessors = EffectLayerProcessorFactory.GetProcessors();
-                            foreach (var effectProcessor in effectProcessors)
-                            {
-                                effectProcessor.Value.Process(layer);
-                            }
-                            break;
+                        RGBController.StopEffects();
+                        RGBController.ResetLayerGroups();
+                        _onTitle = false;
+                        GC.Collect();
                     }
                 }
             }
-            catch (Exception)
+
+            if (!_isInGame) return;
+
+            if (frame.Player is { } player) SetJob(player.Job);
+            ProcessLayers(MappingLayers.GetLayers().Values, frame);
+        }
+
+        /// <summary>Takes every layer through one tick, lowest first.</summary>
+        internal static void ProcessLayers(IEnumerable<IMappingLayer> allLayers, GameFrame frame)
+        {
+            var processors = LayerProcessorFactory.Instance;
+            List<IMappingLayer> layers = [.. allLayers.OrderBy(layer => layer.zindex)];
+            processors.ForgetDeletedLayers(layers);
+            RaidEffectProcessor.Instance.Update(frame);
+
+            foreach (var layer in layers)
             {
-                // Rethrow so GameLoop's per-tick handler - the single fault
-                // policy point - counts, logs the full exception, and decides
-                // between retry and reconnect. Swallowing here hid every
-                // processing fault in Release builds (the old Debug.WriteLine
-                // compiles away), which is how CHROMATICS-1D class failures
-                // stayed invisible until one escaped and killed the task.
-                throw;
+                layer.BeginFrame();
+
+                // A layer that changed starts over. Whatever its last type painted comes off.
+                if (layer.requestUpdate) RGBController.RemoveLayerGroup(layer.layerID);
+
+                switch (layer.rootLayerType)
+                {
+                    case LayerType.BaseLayer:
+                        ProcessOwnType(layer, frame, processors.GetProcessor((BaseLayerType)layer.layerTypeindex), processors.GetActiveBaseProcessors());
+
+                        // A raid effect covers the background, whichever one the user picked.
+                        RaidEffectProcessor.Instance.Process(layer, frame);
+                        break;
+
+                    case LayerType.DynamicLayer:
+                        var type = (DynamicLayerType)layer.layerTypeindex;
+                        ProcessOwnType(layer, frame, processors.GetProcessor(type), processors.GetActiveDynamicProcessors());
+                        if (layer.Enabled) AttachGroups(layer.layerID);
+                        else layer.requestUpdate = false;
+
+                        // Only highlights take the raid's key colour. On a bar it would hide the value.
+                        if (type is DynamicLayerType.Highlight or DynamicLayerType.JobClassesHighlight or DynamicLayerType.ReactiveWeatherHighlight)
+                            RaidEffectHighlightProcessor.Instance.Process(layer, frame);
+                        else
+                            RaidEffectHighlightProcessor.Instance.CleanupLayer(layer.layerID);
+                        break;
+
+                    case LayerType.EffectLayer:
+                        foreach (var effect in EffectLayerProcessorFactory.GetProcessors().Values) effect.Process(layer, frame);
+                        layer.requestUpdate = false;
+                        break;
+                }
             }
+        }
 
+        private static void ProcessOwnType(IMappingLayer layer, GameFrame frame, LayerProcessor processor, IEnumerable<LayerProcessor> active)
+        {
+            if (layer.requestUpdate)
+                foreach (var other in active)
+                    if (other != processor) other.CleanupLayer(layer.layerID);
 
+            processor.Process(layer, frame);
+        }
+
+        // Something else can take a group off the surface while its layer keeps it.
+        private static void AttachGroups(int layerId)
+        {
+            if (RGBController.GetLiveSurfaces() is not { } surface || !RGBController.GetLiveLayerGroups().TryGetValue(layerId, out var groups)) return;
+            foreach (var group in groups)
+                if (group is { Surface: null }) group.Attach(surface);
         }
     }
 }

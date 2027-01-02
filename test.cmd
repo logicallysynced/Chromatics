@@ -4,13 +4,14 @@ REM Usage:
 REM   test.cmd            -- Release, minimal output
 REM   test.cmd Debug      -- Debug configuration
 REM   test.cmd Release    -- explicit Release configuration
+REM A run that hangs is stopped after 15 minutes.
 setlocal
 
 set CONFIG=%~1
 if "%CONFIG%"=="" set CONFIG=Release
 
 pushd "%~dp0"
-dotnet test --project Chromatics.Tests\Chromatics.Tests.csproj --configuration %CONFIG%
+dotnet test --project Chromatics.Tests\Chromatics.Tests.csproj --configuration %CONFIG% --timeout 15m
 set EXITCODE=%ERRORLEVEL%
 popd
 exit /b %EXITCODE%

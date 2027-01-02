@@ -81,12 +81,12 @@ namespace Chromatics.Layers
                 new(c => new BPMRippleDecorator(c.Group, 178, 2, 2, c.Highlights, c.Surface, c.Base)))
                 { KeyColor = p => p.RaidEffectM7KeyHighlight },
 
-            new("Hunter's Ring (Howling Blade)", ["Hunter's Ring", "Hunting Ground"],
+            new("Hunter's Ring (Howling Blade)", ["Hunter's Ring"],
                 p => EffectColors.From(p.RaidEffectM8Base, p.RaidEffectM8Highlight1, p.RaidEffectM8Highlight2, p.RaidEffectM8Highlight3),
                 new(c => new BPMStarfieldDecorator(c.Group, c.Leds / 6, 272, 500, c.Highlights, c.Surface, 2, false, c.Base)))
                 { FollowsMusic = true, KeyColor = p => p.RaidEffectM8KeyHighlight },
 
-            new("Hunter's Ring, second music (Howling Blade)", ["Hunter's Ring", "Hunting Ground"],
+            new("Hunter's Ring, second music (Howling Blade)", ["Hunter's Ring"],
                 p => EffectColors.From(p.RaidEffectM8SBase, p.RaidEffectM8SHighlight1, p.RaidEffectM8SHighlight2, p.RaidEffectM8SHighlight3),
                 new(c => new BPMCircularPulseEffect(c.Group, 164, 4, 12, 2, c.Highlights, c.Surface, c.Base)))
                 { BgmId = 20150, FollowsMusic = true, KeyColor = p => p.RaidEffectM8SKeyHighlight },
@@ -119,7 +119,7 @@ namespace Chromatics.Layers
                 new(c => new BPMMatrixEffect(c.Group, 110, 2, 0.5, 8, c.Highlights, c.Surface, MatrixEffect.MatrixDirection.Left, c.Base)))
                 { KeyColor = p => p.RaidEffectHoRKeyHighlight },
 
-            new("The Ageless Necropolis / The Lightless Abyss", ["The Ageless Necropolis", "The Lightless Abyss"],
+            new("The Ageless Necropolis", ["The Ageless Necropolis"],
                 p => EffectColors.From(p.RaidEffectNecronBase, p.RaidEffectNecronHighlight1, p.RaidEffectNecronHighlight2, p.RaidEffectNecronHighlight3, p.RaidEffectNecronHighlight4),
                 new(c => new BPMLaserEffect(c.Group, 160, 8, 3.5, c.Highlights, c.Surface, LaserEffect.LaserDirection.RandomDiagonal, c.Base)))
                 { KeyColor = p => p.RaidEffectNecronKeyHighlight },

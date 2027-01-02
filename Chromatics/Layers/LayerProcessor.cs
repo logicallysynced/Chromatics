@@ -1,90 +1,108 @@
-﻿using Chromatics.Core;
+using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
-using Chromatics.Layers.DynamicLayers;
+using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Chromatics.Layers
 {
     public abstract class LayerProcessor : IDisposable
     {
-        internal bool _init;
         internal RGBSurface surface = RGBController.GetLiveSurfaces();
-        private bool _disposed;
 
-        // Declare _layergroups dictionary to store the layer groups
-        protected Dictionary<int, EffectLedGroup[]> _layergroups = new Dictionary<int, EffectLedGroup[]>();
+        internal Led[] GetLedArray(IMappingLayer layer) => LedsOf(layer, layer.deviceLeds.Values);
 
-        internal Led[] GetLedArray(IMappingLayer layer)
-        {
-            var device = GetDevice(layer);
-
-            if (device == null)
-            {
-                return Array.Empty<Led>();
-            }
-
-            var ledSet = new HashSet<LedId>(layer.deviceLeds.Values);
-            return device.Leds.Where(led => ledSet.Contains(led.Id)).ToArray();
-        }
-
+        /// <summary>The layer's keys in the order the user picked them.</summary>
         internal Led[] GetLedSortedArray(IMappingLayer layer)
         {
             var device = GetDevice(layer);
+            if (device == null) return [];
 
-            if (device == null)
-            {
-                return Array.Empty<Led>();
-            }
-
-            return (from led in device.Leds.Select((led, index) => new { Index = index, Led = led })
-                    join id in layer.deviceLeds.Values.Select((id, index) => new { Index = index, Id = id })
-                    on led.Led.Id equals id.Id
-                    orderby id.Index
-                    select led.Led).ToArray();
+            var leds = device.Leds.ToLookup(led => led.Id);
+            return [.. layer.deviceLeds.OrderBy(key => key.Key).Select(key => leds[key.Value].FirstOrDefault()).Where(led => led != null).Distinct()];
         }
 
-        internal Led[] GetLedBaseArray(IMappingLayer layer, Layer baseLayer)
+        internal Led[] GetLedBaseArray(IMappingLayer layer, Layer baseLayer) => LedsOf(layer, baseLayer.deviceLeds.Values);
+
+        private static Led[] LedsOf(IMappingLayer layer, IEnumerable<LedId> keys)
         {
             var device = GetDevice(layer);
+            if (device == null) return [];
 
-            if (device == null)
+            var wanted = keys.ToHashSet();
+            return [.. device.Leds.Where(led => wanted.Contains(led.Id))];
+        }
+
+        protected static Color ColorOf(ColorMapping mapping) => ColorHelper.ColorToRGBColor(mapping.Color);
+
+        internal static IRGBDevice GetDevice(IMappingLayer layer) => RGBController.GetLiveDevice(layer.deviceGuid);
+
+        /// <summary>The one group of a layer that paints all its keys alike. A new one is see-through and not on the surface yet.</summary>
+        protected EffectLedGroup GroupOf(IMappingLayer layer, out bool isNew)
+        {
+            var groups = RGBController.GetLiveLayerGroups();
+            var group = groups.TryGetValue(layer.layerID, out var own) ? own.FirstOrDefault() : null;
+
+            isNew = group == null;
+            if (isNew)
             {
-                return Array.Empty<Led>();
+                group = new EffectLedGroup(null, GetLedArray(layer)) { Brush = new SolidColorBrush(Color.Transparent) };
+                groups[layer.layerID] = [group];
             }
 
-            var ledSet = new HashSet<LedId>(baseLayer.deviceLeds.Values);
-            return device.Leds.Where(led => ledSet.Contains(led.Id)).ToArray();
+            if (group.ZIndex != layer.zindex)
+            {
+                // The surface sorts its groups when they are attached.
+                group.Detach();
+                group.ZIndex = layer.zindex;
+            }
+
+            return group;
         }
 
-        internal IRGBDevice GetDevice(IMappingLayer layer)
+        protected void Attach(EffectLedGroup group)
         {
-            return RGBController.GetLiveDevices().FirstOrDefault(d => d.Key == layer.deviceGuid).Value;
+            // The app clears the field from another thread while it closes.
+            if (surface is { } live && group.Surface == null) group.Attach(live);
         }
 
-        public abstract void Process(IMappingLayer layer);
+        /// <summary>
+        /// Gives an effect a group of its own beside the other effects of the layer.
+        /// True when it is a new one, because the game loop took the last one away.
+        /// </summary>
+        protected bool EnsureOwnGroup(IMappingLayer layer, int zIndex, ref EffectLedGroup group)
+        {
+            if (group != null && RGBController.GetLiveLayerGroups().TryGetValue(layer.layerID, out var registered) && registered.Contains(group))
+                return false;
 
+            var brush = group?.Brush;
+            if (group != null)
+            {
+                group.RemoveAllDecorators();
+                group.Detach();
+                RGBController.RemoveRunningEffect(group);
+            }
+
+            group = new EffectLedGroup(null, GetLedArray(layer)) { ZIndex = zIndex, Brush = brush ?? new SolidColorBrush(Color.Transparent) };
+            RGBController.RegisterLiveLayerGroup(layer.layerID, group);
+            return true;
+        }
+
+        /// <summary>Shows the game on the layer. What the game cannot tell right now is null, and the layer then keeps what it shows.</summary>
+        public abstract void Process(IMappingLayer layer, GameFrame game);
+
+        /// <summary>Forgets a layer and takes what it painted off the device.</summary>
         public virtual void CleanupLayer(int layerID) { }
 
         protected virtual void Dispose(bool disposing)
         {
-            if (!_disposed)
-            {
-                if (disposing)
-                {
-                    // Dispose managed resources
-                    surface = null;
-                    _layergroups.Clear();
-                }
-                _disposed = true;
-            }
+            if (disposing) surface = null;
         }
 
         public void Dispose()
@@ -94,51 +112,24 @@ namespace Chromatics.Layers
         }
     }
 
-
-    public class NoneProcessor : LayerProcessor
+    public sealed class NoneProcessor : LayerProcessor
     {
-        private static NoneProcessor _instance;
-
-        private NoneProcessor() { }
-
-        public static NoneProcessor Instance => _instance ??= new NoneProcessor();
-
-        // Leaves requestUpdate set. It is the first effect processor to run, and
-        // the others have not seen the request yet.
-        public override void Process(IMappingLayer layer) { }
-
-        protected override void Dispose(bool disposing)
-        {
-            base.Dispose(disposing);
-            _instance = null;
-        }
+        public override void Process(IMappingLayer layer, GameFrame game) => layer.requestUpdate = false;
     }
 
-    // The matching BaseLayerProcessorFactory and DynamicLayerProcessorFactory
-    // maps were deleted: nothing called them, and their static initialisers
-    // eagerly built every processor singleton while the entries drifted out
-    // of date (missing AudioVisualizer, JobGaugeC, the focus-target layers).
-    // GameController dispatches base + dynamic layers through
-    // LayerProcessorFactory.GetProcessor instead. EffectLayerProcessorFactory
-    // stays - GameController iterates its map for effect-layer dispatch.
+    /// <summary>The effects that every effect layer runs, one after another.</summary>
     public static class EffectLayerProcessorFactory
     {
-        private static readonly Dictionary<EffectLayerType, LayerProcessor> layerProcessors = new Dictionary<EffectLayerType, LayerProcessor>
+        private static readonly Dictionary<EffectLayerType, LayerProcessor> layerProcessors = new()
         {
-            { EffectLayerType.None, NoneProcessor.Instance },
             { EffectLayerType.DutyFinderBell, DutyFinderBellProcessor.Instance },
             { EffectLayerType.DamageFlash, DamageFlashProcessor.Instance },
             { EffectLayerType.GoldSaucerVegas, GoldSaucerVegasProcessor.Instance },
             { EffectLayerType.CutsceneAnimation, CutsceneAnimationProcessor.Instance },
             { EffectLayerType.CastingSuccess, CastingSuccessProcessor.Instance },
-            { EffectLayerType.StatusInflicted, StatusInflictedProcessor.Instance }
+            { EffectLayerType.StatusInflicted, StatusInflictedProcessor.Instance },
         };
 
-        public static Dictionary<EffectLayerType, LayerProcessor> GetProcessors()
-        {
-            return layerProcessors;
-        }
+        public static IReadOnlyDictionary<EffectLayerType, LayerProcessor> GetProcessors() => layerProcessors;
     }
-
-
 }

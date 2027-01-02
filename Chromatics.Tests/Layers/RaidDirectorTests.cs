@@ -74,7 +74,6 @@ public class RaidDirectorTests
 
     [Theory]
     [InlineData("Hunter's Ring", 20149u, 20150u)]
-    [InlineData("Hunting Ground", 20149u, 20150u)]
     [InlineData("Akh Afah Amphitheatre", 230u, 231u)]
     public void AFightThatFollowsItsMusic_WaitsForEachTrack(string zone, uint first, uint second)
     {
@@ -189,16 +188,6 @@ public class RaidDirectorTests
         Assert.Equal(RaidSceneKind.Black, Ask().Kind);
         _moment = _moment with { BgmId = EffectCatalog.ArcadiaPhase2Bgm };
         Assert.Equal("Arcadia P2", Ask().Effect?.Name);
-    }
-
-    [Fact]
-    public void AnotherZoneWithTheSameEffect_StartsItAgain()
-    {
-        Enter("The Ageless Necropolis", 4000);
-        var before = Ask();
-        Enter("The Lightless Abyss", 4000);
-        Assert.Equal(before.Effect, Ask().Effect);
-        Assert.NotEqual(before, Ask());
     }
 
     [Fact]

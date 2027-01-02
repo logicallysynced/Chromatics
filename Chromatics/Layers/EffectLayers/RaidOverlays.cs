@@ -101,7 +101,9 @@ namespace Chromatics.Layers
 
         public void Hide(int layerId)
         {
-            lock (_suppressLock) _suppressedLayerIds.Remove(layerId);
+            bool wasSuppressed;
+            lock (_suppressLock) wasSuppressed = _suppressedLayerIds.Remove(layerId);
+            if (wasSuppressed) ResumeBackground(layerId);
 
             if (!_overlays.TryGetValue(layerId, out var overlay)) return;
             Stop(overlay);
@@ -117,19 +119,32 @@ namespace Chromatics.Layers
             }
 
             lock (_suppressLock) _suppressedLayerIds.Add(layerId);
-            DetachBaseGroups(layerId);
+            SuspendBackground(layerId);
         }
 
-        private static void DetachBaseGroups(int layerId)
+        /// <summary>Takes a background off the device and pauses animations that paint the lights themselves.</summary>
+        internal static void SuspendBackground(int layerId)
         {
             if (!RGBController.GetLiveLayerGroups().TryGetValue(layerId, out var groups)) return;
-            foreach (var group in groups) group?.Detach();
+            foreach (var group in groups)
+            {
+                group.Detach();
+                foreach (var decorator in group.Decorators) decorator.IsEnabled = false;
+            }
+        }
+
+        /// <summary>Lets the animations go on. The background attaches its own group on its next turn.</summary>
+        internal static void ResumeBackground(int layerId)
+        {
+            if (!RGBController.GetLiveLayerGroups().TryGetValue(layerId, out var groups)) return;
+            foreach (var group in groups)
+                foreach (var decorator in group.Decorators) decorator.IsEnabled = true;
         }
 
         private void OnSurfaceUpdating(object? sender, SurfaceUpdateEventArgs args)
         {
             lock (_suppressLock)
-                foreach (var id in _suppressedLayerIds) DetachBaseGroups(id);
+                foreach (var id in _suppressedLayerIds) SuspendBackground(id);
         }
 
         public void Dispose()

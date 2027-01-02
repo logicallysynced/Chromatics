@@ -71,7 +71,6 @@ namespace Chromatics.Layers
             RaidEffectState.raidEffectsRunning = true;
             if (!effect.FollowsMusic) return new(RaidSceneKind.Effect, effect, Zone: moment.Zone);
 
-            RaidEffectState.currentRaidBgmId = moment.BgmId;
             return new(RaidSceneKind.Effect, effect, moment.BgmId, moment.Zone);
         }
 

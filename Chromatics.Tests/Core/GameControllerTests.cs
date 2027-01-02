@@ -42,4 +42,14 @@ public class GameControllerTests
     {
         Assert.Equal(seconds, GameController.RetryDelay(giveUps).TotalSeconds);
     }
+
+    // A short gap in the player data is no logout.
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 5)]
+    [InlineData(true, true, 150)]
+    public void TheTitleScreen_IsBelievedAfterAWhile(bool isInGame, bool isTeleporting, int ticks)
+    {
+        Assert.Equal(ticks, GameController.TitleTicksNeeded(isInGame, isTeleporting));
+    }
 }

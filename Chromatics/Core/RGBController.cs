@@ -852,6 +852,12 @@ namespace Chromatics.Core
                 return new Dictionary<Guid, IRGBDevice>(_devices);
         }
 
+        public static IRGBDevice GetLiveDevice(Guid deviceGuid)
+        {
+            lock (_devicesLock)
+                return _devices.GetValueOrDefault(deviceGuid);
+        }
+
         public static Dictionary<IRGBDevice, bool> GetActiveDevices()
         {
             lock (_activeDevicesLock)
@@ -881,6 +887,12 @@ namespace Chromatics.Core
                     next[existing.Length] = group;
                     return next;
                 });
+        }
+
+        public static void UnregisterLiveLayerGroup(int layerID, EffectLedGroup group)
+        {
+            while (_layergroups.TryGetValue(layerID, out var existing) && Array.IndexOf(existing, group) >= 0)
+                if (_layergroups.TryUpdate(layerID, Array.FindAll(existing, g => g != group), existing)) return;
         }
 
         public static void RemoveLayerGroup(int targetId)

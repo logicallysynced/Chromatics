@@ -12,7 +12,6 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Saved devices](SavedDevices/A
 - `AssemblyLoadGuardTests.cs`: blocked DLL errors are recognised however they are wrapped.
 - `BackgroundFaultPolicyTests.cs`: which background errors are harmless and which still count as crashes.
 - `ColorHelperTests.cs`: colour conversion round trips and interpolation end points.
-- `CustomComparersTests.cs`: layer order comparer.
 - `DelayedSaveTests.cs`: a burst of changes is saved once, and waiting changes are saved on exit.
 - `EnumExtensionsTests.cs`: display names and attribute lookup on enums.
 - `FileOperationsHelperTests.cs`: which JSON counts as a layer file.
@@ -21,7 +20,6 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Saved devices](SavedDevices/A
 - `LayerCopierTests.cs`: default LED mapping when copying layers between devices.
 - `LedKeyHelperTests.cs`: conversion between LED ids and hotbar key names, and key lists per device type.
 - `LogRedactorTests.cs`: support zips lose device keys and the user folder.
-- `MathHelperTests.cs`: clamp, percentage and linear interpolation.
 - `NetworkFailureHelperTests.cs`: which errors mean a network device is unreachable.
 - `PaletteCompatibilityTests.cs`: palettes from older and newer builds, unique status names and display name fixes.
 - `UpdateNotesTests.cs`: trimming release notes to one version's section.

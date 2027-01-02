@@ -7,8 +7,8 @@ namespace Chromatics.Layers
     // brush (a Color+ no-op), so simultaneous effects composite by this
     // order instead of fighting over one shared brush.
     //
-    // Everything here sits above the raid overlays (500 / 600, with a 700
-    // intra-raid flash pin) and the user-draggable layer range.
+    // Everything here sits above the layers the user can order, and above the
+    // raid colours, which end at 700.
     //
     // VegasMode has no constant on purpose: it REPLACES the base layer at
     // the base layer's own zindex so gauges and castbars keep rendering

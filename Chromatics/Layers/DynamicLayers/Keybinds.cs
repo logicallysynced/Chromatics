@@ -9,13 +9,7 @@ using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
-using static Chromatics.Helpers.MathHelper;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Layers
@@ -24,17 +18,6 @@ namespace Chromatics.Layers
     {
         private static KeybindsProcessor _instance;
         private readonly Dictionary<int, Dictionary<Led, EffectLedGroup>> _groups = new();
-        private readonly HashSet<Sharlayan.Core.Enums.Action.Container> hotbarTypes = new HashSet<Sharlayan.Core.Enums.Action.Container>{
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_1,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_2,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_3,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_4,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_5,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_6,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_7,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_8,
-            Sharlayan.Core.Enums.Action.Container.CROSS_PETBAR
-        };
 
         // Private constructor to prevent direct instantiation
         private KeybindsProcessor() { }
@@ -52,17 +35,7 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
-        {
-            if (layer.deviceType != RGBDeviceType.Keyboard) return;
-
-            var reader = layer.Enabled ? GameController.GetGameData()?.Reader : null;
-            var containers = reader != null && reader.CanGetActions() ? reader.GetActions().ActionContainers : null;
-            Show(layer, containers?.Where(c => !hotbarTypes.Contains(c.ContainerType)).SelectMany(c => c.ActionItems), GetPushedModifiers());
-        }
-
-        /// <summary>Shows the actions of the hotbars. Without any, what is on the keys stays.</summary>
-        public void Show(IMappingLayer layer, IEnumerable<Sharlayan.Core.ActionItem> actions, Modifiers pushed)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
             if (layer.deviceType != RGBDeviceType.Keyboard) return;
 
@@ -72,7 +45,8 @@ namespace Chromatics.Layers
                 if (!layer.Enabled) return;
             }
 
-            if (actions != null)
+            var pushed = game.PushedModifiers;
+            if (game.Actions is { } actions)
             {
                 if (!_groups.TryGetValue(layer.layerID, out var groups))
                     _groups[layer.layerID] = groups = new Dictionary<Led, EffectLedGroup>();
@@ -137,21 +111,36 @@ namespace Chromatics.Layers
             var colors = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
             foreach (var action in actions)
             {
-                if (!action.IsKeyBindAssigned || string.IsNullOrEmpty(action.Name) || string.IsNullOrEmpty(action.ActionKey)) continue;
-                if (GetModifiersFromAction(action) != pushed) continue;
-                if (GetActionColor(action, palette, allowBleed) is { } color) colors[action.ActionKey] = color;
+                if (string.IsNullOrEmpty(action.Name) || SplitKeyBind(action.KeyBinds) is not var (modifiers, key)) continue;
+                if (ModifiersFrom(modifiers) != pushed) continue;
+                if (GetActionColor(action, palette, allowBleed) is { } color) colors[key] = color;
             }
             return colors;
         }
 
-        private static Modifiers GetModifiersFromAction(Sharlayan.Core.ActionItem action)
+        /// <summary>
+        /// Takes "Ctrl+Alt+0" apart. A plus at the end is the key itself, as in "Ctrl++"
+        /// or "NUM+". Sharlayan's own split loses it.
+        /// </summary>
+        internal static (string[] Modifiers, string Key)? SplitKeyBind(string keyBind)
         {
-            if (action.Modifiers.Count == 0) return Modifiers.None;
+            keyBind = keyBind?.Trim();
+            if (string.IsNullOrEmpty(keyBind)) return null;
+
+            int split = keyBind.Length < 2 ? -1 : keyBind.LastIndexOf('+', keyBind.Length - 2);
+            return split < 0
+                ? ([], keyBind)
+                : (keyBind[..split].Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), keyBind[(split + 1)..].Trim());
+        }
+
+        private static Modifiers ModifiersFrom(string[] names)
+        {
+            if (names.Length == 0) return Modifiers.None;
 
             // The game writes these in its own language, so they go through the
             // parser rather than being compared against the English spellings.
             var (_ctrl, _alt, _shift) = Helpers.HotbarModifierParser.Parse(
-                action.Modifiers, out var unrecognised);
+                names, out var unrecognised);
 
             if (unrecognised.Count > 0) ReportUnrecognisedModifiers(unrecognised);
             WarnIfModifiersCannotBeRead();
@@ -204,7 +193,7 @@ namespace Chromatics.Layers
                 forwardToSentry: false);
         }
 
-        private static Modifiers GetPushedModifiers()
+        internal static Modifiers GetPushedModifiers()
         {
             if (KeyController.IsCtrlPressed() && KeyController.IsAltPressed() && KeyController.IsShiftPressed())
                 return Modifiers.CTRL_ALT_SHIFT;
@@ -228,11 +217,11 @@ namespace Chromatics.Layers
         public static Color? GetActionColor(Sharlayan.Core.ActionItem action, PaletteColorModel palette, bool allowBleed)
         {
             ColorMapping mapping;
-            if (action.Category is 49 or 51 or 56)
+            if (action.Category is GeneralAction or MainCommand or FieldMarker)
             {
                 mapping = !action.IsAvailable || !action.InRange || !action.ChargeReady || action.CoolDownPercent > 0
                     ? palette.HotbarNotAvailable
-                    : GetCommandColor(action.Name, palette);
+                    : GetCommandColor(action.Category, action.ID, palette);
                 if (mapping == null) return null;
             }
             else if (!action.IsAvailable || !action.ChargeReady) mapping = palette.HotbarNotAvailable;
@@ -245,27 +234,32 @@ namespace Chromatics.Layers
             return ColorHelper.ColorToRGBColor(mapping.Color);
         }
 
-        private static ColorMapping GetCommandColor(string name, PaletteColorModel palette) => name switch
+        // What a hotbar slot holds. The game moves these numbers when it adds a kind.
+        private const int GeneralAction = 57, MainCommand = 59, FieldMarker = 64;
+
+        // By the row of the command in the game's own table. Its name depends on the
+        // language of the game.
+        private static ColorMapping GetCommandColor(int kind, int id, PaletteColorModel palette) => (kind, id) switch
         {
-            "Map" => palette.KeybindMap,
-            "Aether Currents" => palette.KeybindAetherCurrents,
-            "Signs" => palette.KeybindSigns,
-            "Waymarks" => palette.KeybindWaymarks,
-            "Record Ready Check" => palette.KeybindRecordReadyCheck,
-            "Ready Check" => palette.KeybindReadyCheck,
-            "Countdown" => palette.KeybindCountdown,
-            "Emotes" => palette.KeybindEmotes,
-            "Linkshells" => palette.KeybindLinkshells,
-            "Cross-world Linkshell" => palette.KeybindCrossWorldLS,
-            "Contacts" => palette.KeybindContacts,
-            "Sprint" => palette.KeybindSprint,
-            "Teleport" => palette.KeybindTeleport,
-            "Return" => palette.KeybindReturn,
-            "Limit Break" => palette.KeybindLimitBreak,
-            "Duty Action" => palette.KeybindDutyAction,
-            "Repair" => palette.KeybindRepair,
-            "Dig" => palette.KeybindDig,
-            "Inventory" => palette.KeybindInventory,
+            (GeneralAction, 3) => palette.KeybindLimitBreak,
+            (GeneralAction, 4) => palette.KeybindSprint,
+            (GeneralAction, 6) => palette.KeybindRepair,
+            (GeneralAction, 7) or (MainCommand, 35) => palette.KeybindTeleport,
+            (GeneralAction, 8) or (MainCommand, 36) => palette.KeybindReturn,
+            (GeneralAction, 20) => palette.KeybindDig,
+            (GeneralAction, 26 or 27) => palette.KeybindDutyAction,
+            (MainCommand, 10) => palette.KeybindInventory,
+            (MainCommand, 16) => palette.KeybindMap,
+            (MainCommand, 17) => palette.KeybindEmotes,
+            (MainCommand, 18) => palette.KeybindSigns,
+            (MainCommand, 28) => palette.KeybindLinkshells,
+            (MainCommand, 58) or (FieldMarker, _) => palette.KeybindWaymarks,
+            (MainCommand, 59) => palette.KeybindReadyCheck,
+            (MainCommand, 67) => palette.KeybindAetherCurrents,
+            (MainCommand, 73) => palette.KeybindCountdown,
+            (MainCommand, 74) => palette.KeybindContacts,
+            (MainCommand, 79) => palette.KeybindRecordReadyCheck,
+            (MainCommand, 80) => palette.KeybindCrossWorldLS,
             _ => null,
         };
 
@@ -282,7 +276,6 @@ namespace Chromatics.Layers
 
         public enum Modifiers
         {
-            Null,
             None,
             CTRL,
             ALT,

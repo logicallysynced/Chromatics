@@ -14,6 +14,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 - `DeviceProvidersTests.cs`: the provider registry covers every setting, runs changes in order, waits for closed vendor apps, tells Dynamic Lighting about vendor providers and survives blocked libraries.
 - `FakeProvider.cs`: a registry entry and a provider of ours with devices a test plugs in.
 - `GameControllerTests.cs`: exit and getters are safe when the game loop was never set up. Runs last, because exit stops the game loop for good.
+- `GameHealthTests.cs`: repeated read errors are logged once in a while, and the game's version is found.
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice, and each side of a modifier counts on its own.
 - `LoggerTests.cs`: the log files are listed oldest first.
 - `ProviderSetupTests.cs`: saved settings reach each provider, and every setup creates a new one.

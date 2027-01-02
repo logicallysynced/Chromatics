@@ -34,31 +34,11 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
-            // Read once: Dispose runs from the UI thread at app exit and nulls
-            // the field mid-tick, so a second read here would attach to null.
-            var activeSurface = surface;
-            if (activeSurface == null) return;
+            if (surface == null || RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
-            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
-
-            var _layergroups = RGBController.GetLiveLayerGroups();
-            var ledArray     = GetLedArray(layer);
-
-            EffectLedGroup layergroup;
-            if (_layergroups.ContainsKey(layer.layerID))
-            {
-                layergroup = _layergroups[layer.layerID].FirstOrDefault();
-                layergroup.ZIndex = layer.zindex;
-            }
-            else
-            {
-                layergroup = new EffectLedGroup(activeSurface, ledArray) { ZIndex = layer.zindex };
-                _layergroups[layer.layerID] = new[] { layergroup };
-                layergroup.Detach();
-            }
-
+            var layergroup = GroupOf(layer, out _);
             if (!layer.Enabled)
             {
                 layergroup.Brush = new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
@@ -73,8 +53,7 @@ namespace Chromatics.Layers
                     : new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
             }
 
-            layergroup.Attach(activeSurface);
-            _init = true;
+            Attach(layergroup);
             layer.requestUpdate = false;
         }
 

@@ -10,7 +10,6 @@ using Chromatics.Tests.Effects;
 using RGB.NET.Core;
 using RGB.NET.Devices.Debug;
 using Sharlayan.Core;
-using Sharlayan.Core.Enums;
 using Modifiers = Chromatics.Layers.KeybindsProcessor.Modifiers;
 
 namespace Chromatics.Tests.Layers;
@@ -29,6 +28,7 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
     private readonly TestConfigFolder _config = new();
     private readonly PaletteColorModel _palette = RGBController.GetActivePalette();
     private readonly RGBSurface _surface = RGBController.GetLiveSurfaces();
+    private readonly FakeGame _game = new();
     private EffectLedGroup? _below;
     private Layer _layer = null!;
     private IRGBDevice _device = null!;
@@ -53,12 +53,18 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
-        LayerProcessorFactory.Instance.ForgetDeletedLayers([_id]);
+        LayerProcessorFactory.Instance.ForgetDeletedLayers([_layer]);
         LayerProcessorFactory.Instance.ForgetDeletedLayers([]);
         _below?.Detach();
         await DeviceProviders.Unload(_entry);
         RGBController.ForgetSavedDevices();
         _config.Dispose();
+    }
+
+    private void ShowKeys(List<ActionItem>? actions, Modifiers pushed)
+    {
+        (_game.Actions, _game.Pushed) = (actions, pushed);
+        KeybindsProcessor.Instance.Process(_layer, _game.Frame);
     }
 
     private const string Nothing = "#010203";
@@ -86,16 +92,16 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
     public void Keybinds_AKeyGoesOutWhenItsModifierIsLetGo()
     {
         string ready = Hex(_palette.HotbarReady), unused = Hex(_palette.KeybindDisabled);
-        ActionItem[] actions = [Action("Q"), Action("W", "Ctrl")];
+        List<ActionItem> actions = [Action("Q"), Action("W", "Ctrl")];
 
-        KeybindsProcessor.Instance.Show(_layer, actions, Modifiers.None);
+        ShowKeys(actions, Modifiers.None);
         Assert.Equal([ready, unused, unused, unused], Shown());
 
         // Keys without a binding for Ctrl keep their colour.
-        KeybindsProcessor.Instance.Show(_layer, actions, Modifiers.CTRL);
+        ShowKeys(actions, Modifiers.CTRL);
         Assert.Equal([ready, ready, unused, unused], Shown());
 
-        KeybindsProcessor.Instance.Show(_layer, actions, Modifiers.None);
+        ShowKeys(actions, Modifiers.None);
         Assert.Equal([ready, unused, unused, unused], Shown());
     }
 
@@ -116,7 +122,7 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
         {
             foreach (var name in names)
             {
-                KeybindsProcessor.Instance.Show(_layer, [Action(name)], Modifiers.None);
+                ShowKeys([Action(name)], Modifiers.None);
                 Assert.Equal(names.Select(n => n == name ? ready : unused), Shown());
             }
         }
@@ -129,24 +135,10 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
     [Fact]
     public void Keybinds_WithoutGameData_TheKeysStay()
     {
-        KeybindsProcessor.Instance.Show(_layer, [Action("Q")], Modifiers.None);
+        ShowKeys([Action("Q")], Modifiers.None);
         var before = Shown();
-        KeybindsProcessor.Instance.Show(_layer, null, Modifiers.None);
+        ShowKeys(null, Modifiers.None);
         Assert.Equal(before, Shown());
-    }
-
-    [Theory]
-    [InlineData(LayerModes.Interpolate)]
-    [InlineData(LayerModes.Fade)]
-    public void TargetCastbar_EmptiesWithoutATarget(LayerModes mode)
-    {
-        _layer.layerModes = mode;
-        TargetCastbarProcessor.Instance.Show(_layer, 1);
-        Assert.All(Shown(), c => Assert.Equal(Hex(_palette.TargetCastbar), c));
-
-        Assert.Equal(0, TargetCastbarProcessor.ProgressOf(null));
-        TargetCastbarProcessor.Instance.Show(_layer, TargetCastbarProcessor.ProgressOf(new TargetInfo()));
-        Assert.All(Shown(), c => Assert.Equal(Hex(_palette.TargetCastbarEmpty), c));
     }
 
     [Theory]
@@ -159,119 +151,59 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
     [InlineData(0, 0, true)]
     public void HpBar_ShowsTheWarningUntilThePlayerIsDead(int hp, int lit, bool isCritical)
     {
-        HPTrackerProcessor.Instance.Show(_layer, (hp * 1000, 100_000));
+        using var bar = new HPTrackerProcessor();
+        (_game.Me.HPCurrent, _game.Me.HPMax) = (hp * 1000, 100_000);
+        bar.Process(_layer, _game.Frame);
         var colour = Hex(isCritical ? _palette.HpCritical : _palette.HpFull);
         Assert.Equal(Enumerable.Range(0, 4).Select(i => i < lit ? colour : Hex(_palette.HpEmpty)), Shown());
     }
 
-    // The number of lit keys is the same before and after.
     [Fact]
-    public void HpBar_ChangesColourWithoutLosingAKey()
+    public void AnEditedLayer_WaitsUntilTheGameCanBeRead()
     {
-        var hp = HPTrackerProcessor.Instance;
-        hp.Show(_layer, (30, 100));
-        Assert.Equal(Hex(_palette.HpFull), Shown()[0]);
-        hp.Show(_layer, (10, 100));
-        Assert.Equal(Hex(_palette.HpCritical), Shown()[0]);
-        hp.Show(_layer, (30, 100));
-        Assert.Equal(Hex(_palette.HpFull), Shown()[0]);
-    }
-
-    [Theory]
-    [InlineData(LayerModes.Interpolate)]
-    [InlineData(LayerModes.Fade)]
-    public void HpBar_IsPaintedAgainAfterAChange(LayerModes mode)
-    {
-        _layer.layerModes = mode;
-        HPTrackerProcessor.Instance.Show(_layer, (100, 100));
-        _layer.requestUpdate = true;
-        HPTrackerProcessor.Instance.Show(_layer, null);
-        HPTrackerProcessor.Instance.Show(_layer, (100, 100));
-        Assert.All(Shown(), c => Assert.Equal(Hex(_palette.HpFull), c));
-    }
-
-    [Fact]
-    public void HpBar_IsPaintedAgainInEveryMode()
-    {
-        foreach (var mode in new[] { LayerModes.Interpolate, LayerModes.Fade, LayerModes.Interpolate, LayerModes.Fade })
-        {
-            _layer.layerModes = mode;
-            HPTrackerProcessor.Instance.Show(_layer, (100, 100));
-            Assert.All(Shown(), c => Assert.Equal(Hex(_palette.HpFull), c));
-        }
-    }
-
-    public static TheoryData<char, LayerModes> Gauges() => new MatrixTheoryData<char, LayerModes>(['A', 'B', 'C'], [LayerModes.Interpolate, LayerModes.Fade]);
-
-    private void ShowGauge(char gauge, Actor.Job? job, JobGaugeResponse? value)
-    {
+        using var hp = new HPTrackerProcessor();
         _layer.BeginFrame();
-        switch (gauge)
-        {
-            case 'A': JobGaugeAProcessor.Instance.Show(_layer, job, value); break;
-            case 'B': JobGaugeBProcessor.Instance.Show(_layer, job, value); break;
-            case 'C': JobGaugeCProcessor.Instance.Show(_layer, job, value); break;
-        }
-    }
-
-    private static JobGaugeResponse Full(Color color) => new() { currentValue = 5, maxValue = 5, fullColor = color, emptyColor = Rgb.Of(0, 0, 50) };
-
-    [Theory]
-    [MemberData(nameof(Gauges))]
-    public void JobGauge_IsPaintedAgainAfterAChange(char gauge, LayerModes mode)
-    {
-        _layer.layerModes = mode;
-        ShowGauge(gauge, Actor.Job.WAR, Full(Rgb.Of(200, 0, 0)));
-        Assert.All(Shown(), c => Assert.Equal("#C80000", c));
-
-        // The request has to wait until the game can be read.
         _layer.requestUpdate = true;
-        ShowGauge(gauge, null, null);
+        hp.Process(_layer, GameFrame.Unreadable);
         Assert.True(_layer.requestUpdate);
-        ShowGauge(gauge, Actor.Job.WAR, Full(Rgb.Of(200, 0, 0)));
-        Assert.All(Shown(), c => Assert.Equal("#C80000", c));
+
+        _layer.BeginFrame();
+        hp.Process(_layer, _game.Frame);
         Assert.False(_layer.requestUpdate);
-    }
-
-    [Theory]
-    [MemberData(nameof(Gauges))]
-    public void JobGauge_FollowsTheJob(char gauge, LayerModes mode)
-    {
-        _layer.layerModes = mode;
-        ShowGauge(gauge, Actor.Job.WAR, Full(Rgb.Of(200, 0, 0)));
-        ShowGauge(gauge, Actor.Job.MIN, null);
-        Assert.All(Shown(), c => Assert.Equal(Nothing, c));
-
-        ShowGauge(gauge, Actor.Job.WAR, Full(Rgb.Of(200, 0, 0)));
-        Assert.All(Shown(), c => Assert.Equal("#C80000", c));
+        Assert.All(Shown(), c => Assert.Equal(Hex(_palette.HpFull), c));
     }
 
     // Any effect processor can clear the request first, which takes the bell's group away.
     [Fact]
     public void DutyFinderBell_KeepsFlashingWhenItsGroupIsRebuilt()
     {
-        var bell = DutyFinderBellProcessor.Instance;
         var settings = RGBController.GetEffectsSettings();
         bool wasOn = settings.effect_dfbell;
         settings.effect_dfbell = true;
         try
         {
-            bell.Show(_layer, false);
-            bell.Show(_layer, true);
+            Ring(false);
+            Ring(true);
             var flash = Brush();
             Assert.NotEmpty(flash.Decorators);
 
             RGBController.RemoveLayerGroup(_id);
-            bell.Show(_layer, true);
+            Ring(true);
             Assert.Same(flash, Brush());
 
-            bell.Show(_layer, false);
+            Ring(false);
             Assert.Empty(Brush().Decorators);
         }
         finally
         {
-            bell.Show(_layer, false);
+            Ring(false);
             settings.effect_dfbell = wasOn;
+        }
+
+        void Ring(bool popped)
+        {
+            _game.BellPopped = popped;
+            DutyFinderBellProcessor.Instance.Process(_layer, _game.Frame);
         }
 
         SolidColorBrush Brush() => Assert.IsType<SolidColorBrush>(Assert.Single(RGBController.GetLiveLayerGroups()[_id]).Brush);
@@ -307,7 +239,7 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
     [Fact]
     public void ADeletedLayerTakesItsRaidEffectAlong()
     {
-        LayerProcessorFactory.Instance.ForgetDeletedLayers([_id]);
+        LayerProcessorFactory.Instance.ForgetDeletedLayers([_layer]);
         RaidEffectProcessor.Instance.Show(_layer, _flash);
         Assert.All(Shown(), c => Assert.Equal("#FF0000", c));
 

@@ -83,8 +83,8 @@ public class EffectCatalogTests
     [Theory]
     [InlineData("Arcadia", 20242u, nameof(PaletteColorModel.RaidEffectM12SKeyHighlight))]
     [InlineData("Arcadia", 5u, nameof(PaletteColorModel.RaidEffectM12KeyHighlight))]
-    [InlineData("Hunting Ground", 20150u, nameof(PaletteColorModel.RaidEffectM8SKeyHighlight))]
-    [InlineData("The Lightless Abyss", 5u, nameof(PaletteColorModel.RaidEffectNecronKeyHighlight))]
+    [InlineData("Hunter's Ring", 20150u, nameof(PaletteColorModel.RaidEffectM8SKeyHighlight))]
+    [InlineData("The Ageless Necropolis", 5u, nameof(PaletteColorModel.RaidEffectNecronKeyHighlight))]
     public void HighlightedKeysUseTheColourOfTheFight(string zone, uint bgm, string field)
     {
         var palette = new PaletteColorModel();

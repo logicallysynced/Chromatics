@@ -1,131 +1,65 @@
-using Chromatics.Extensions.RGB.NET;
+#nullable enable
+
 using Chromatics.Core;
-using Chromatics.Helpers;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Interfaces;
-using Chromatics.Models;
 using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Linq;
-using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Layers
 {
-    // Standalone raid highlight overlay. Runs once per active dynamic
-    // highlight layer (Highlight, JobClassesHighlight, ReactiveWeatherHighlight)
-    // and paints the user's selected LEDs with the raid highlight colour
-    // for the current zone. ZIndex sits above normal dynamic layers so it
-    // visibly overrides whichever highlight type the user picked.
-    //
-    // Like RaidEffectProcessor, overlays live in a private dictionary and
-    // are not subject to GameController's requestUpdate / type-switch
-    // cleanup of RGBController.GetLiveLayerGroups().
+    /// <summary>
+    /// Gives the keys of a highlight layer the key colour of the running raid effect.
+    /// The groups are its own, so changing a layer's type leaves them alone.
+    /// </summary>
     public sealed class RaidEffectHighlightProcessor : LayerProcessor
     {
-        private static RaidEffectHighlightProcessor _instance;
-        private readonly Dictionary<int, EffectLedGroup> _overlays = new();
-        private bool _disposed;
-
-        // Above normal dynamic layers (typically 1-10) and above
-        // RaidEffectProcessor's base overlay (500) so the highlight's
-        // colour wins on the keys it claims.
+        // Above every layer the user can place, and below the red flash of a raid.
         private const int RaidHighlightZIndex = 600;
+
+        private static RaidEffectHighlightProcessor? _instance;
+        private readonly Dictionary<int, EffectLedGroup> _overlays = [];
 
         private RaidEffectHighlightProcessor() { }
 
         public static RaidEffectHighlightProcessor Instance => _instance ??= new RaidEffectHighlightProcessor();
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
-            if (_disposed) return;
+            var scene = RaidEffectProcessor.Instance.Scene;
 
-            var effectSettings = RGBController.GetEffectsSettings();
+            // The flash covers these keys anyway.
+            if (scene.Kind == RaidSceneKind.RedFlash) return;
 
-            if (!layer.Enabled || !effectSettings.effect_raideffects || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid))
+            if (!layer.Enabled || !RGBController.GetEffectsSettings().effect_raideffects || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid)
+                || scene.Effect?.KeyColor is not { } keyColor)
             {
-                DetachOverlay(layer.layerID);
+                CleanupLayer(layer.layerID);
                 return;
             }
 
-            var handler = GameController.GetGameData();
-            if (handler?.Reader == null || !handler.Reader.CanGetActors())
-            {
-                DetachOverlay(layer.layerID);
-                return;
-            }
+            var leds = GetLedArray(layer);
+            if (!_overlays.TryGetValue(layer.layerID, out var overlay))
+                _overlays[layer.layerID] = overlay = new EffectLedGroup(null, leds) { ZIndex = RaidHighlightZIndex };
+            else if (!overlay.SequenceEqual(leds))
+                overlay.SetLeds(leds);
 
-            var player = handler.Reader.GetCurrentPlayer();
-            if (player.Entity == null)
-            {
-                DetachOverlay(layer.layerID);
-                return;
-            }
-
-            var zone = GameHelper.GetZoneNameById(player.Entity.MapTerritory);
-            var gameState = handler.Reader.GetGameState();
-            uint currentBgmId = gameState.CurrentBgmId;
-
-            // Only RaidEffectProcessor writes this state, before any layer is drawn.
-            if (RaidEffectState.dutyComplete || string.IsNullOrEmpty(zone) || zone == "???")
-            {
-                DetachOverlay(layer.layerID);
-                return;
-            }
-
-            var palette = RGBController.GetActivePalette();
-            if (EffectCatalog.RaidFor(zone, currentBgmId)?.KeyColor is not { } keyColor)
-            {
-                DetachOverlay(layer.layerID);
-                return;
-            }
-
-            var ledArray = GetLedArray(layer);
-            var overlay = GetOrCreateOverlay(layer.layerID, ledArray);
-            overlay.Brush = new SolidColorBrush(ColorHelper.ColorToRGBColor(keyColor(palette).Color));
-            overlay.Attach(surface);
+            var color = ColorOf(keyColor(RGBController.GetActivePalette()));
+            if (overlay.Brush is not SolidColorBrush brush || brush.Color != color) overlay.Brush = new SolidColorBrush(color);
+            Attach(overlay);
         }
 
-        public override void CleanupLayer(int layerID) => DetachOverlay(layerID);
-
-        private EffectLedGroup GetOrCreateOverlay(int layerID, Led[] ledArray)
+        public override void CleanupLayer(int layerID)
         {
-            if (_overlays.TryGetValue(layerID, out var existing))
-            {
-                if (!existing.SequenceEqual(ledArray))
-                {
-                    existing.SetLeds(ledArray);
-                }
-                return existing;
-            }
-
-            var group = new EffectLedGroup(surface, ledArray) { ZIndex = RaidHighlightZIndex };
-            group.Detach();
-            _overlays[layerID] = group;
-            return group;
-        }
-
-        private void DetachOverlay(int layerID)
-        {
-            if (!_overlays.TryGetValue(layerID, out var overlay)) return;
-            overlay.Brush = new SolidColorBrush(Color.Transparent);
-            overlay.Detach();
+            if (_overlays.Remove(layerID, out var overlay)) overlay.Detach();
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (!_disposed)
-            {
-                if (disposing)
-                {
-                    foreach (var overlay in _overlays.Values)
-                    {
-                        overlay.Detach();
-                    }
-                    _overlays.Clear();
-                }
-                _disposed = true;
-            }
+            if (disposing)
+                foreach (var id in _overlays.Keys.ToList()) CleanupLayer(id);
 
             base.Dispose(disposing);
             _instance = null;

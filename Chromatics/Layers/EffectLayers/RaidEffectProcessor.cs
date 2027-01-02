@@ -22,6 +22,9 @@ namespace Chromatics.Layers
         private RaidScene _scene;
         private bool _disposed;
 
+        /// <summary>What every device shows this tick.</summary>
+        public RaidScene Scene => _scene;
+
         private RaidEffectProcessor()
         {
             _overlays = new RaidOverlays(surface);
@@ -33,26 +36,23 @@ namespace Chromatics.Layers
         public static RaidEffectProcessor Instance => _instance ??= new RaidEffectProcessor();
 
         /// <summary>Picks the scene for every device. Call once per tick, before the layers.</summary>
-        public void Update()
+        public void Update(GameFrame game)
         {
             _scene = default;
+            if (game.Player == null) return;
 
-            var reader = GameController.GetGameData()?.Reader;
-            if (reader is null || !reader.CanGetActors() || reader.GetCurrentPlayer().Entity is not { } player) return;
-
-            var game = reader.GetGameState();
-            var zone = GameHelper.GetZoneNameById(player.MapTerritory);
+            var zone = game.Zone ?? "";
             bool inViewer = CutsceneViewerTestMode && game.WatchingCutscene && zone == "Private Mansion - Mist";
 
             // Also while the setting is off, so the fight moves on.
             _scene = _director.Direct(
                 new RaidMoment(
                     zone, game.InInstance || inViewer, game.CurrentBgmId, game.WatchingCutscene,
-                    game.BgmScenes is { Count: > 0 } scenes ? scenes[0].PlayingBgmId : 0u, DateTime.UtcNow),
+                    game.FirstSceneBgmId, DateTime.UtcNow),
                 CutsceneViewerTestMode);
         }
 
-        public override void Process(IMappingLayer layer) => Show(layer, _scene);
+        public override void Process(IMappingLayer layer, GameFrame game) => Show(layer, _scene);
 
         /// <summary>Shows a scene on one layer, unless the user has effects off.</summary>
         public void Show(IMappingLayer layer, RaidScene scene)

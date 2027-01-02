@@ -71,7 +71,8 @@ jobs:
         run: dotnet build Chromatics.sln --configuration Release --no-restore --nologo
 
       - name: Test (Release, no build)
-        run: dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build
+        timeout-minutes: 20
+        run: dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build --timeout 15m
 
       # Validate the Dynamic Lighting sparse-package manifest by packing it
       # with makeappx (no signing, /nv = no schema validation skipping). The

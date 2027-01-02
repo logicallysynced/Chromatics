@@ -12,6 +12,8 @@ The long-lived services behind the app: the game connection and loop, the device
 - `CrashHandler.cs`: single path for fatal errors. Shows the feedback dialog, then kills the process. Does nothing under a debugger.
 - `DeviceControl.cs`: decides when the devices go back to their own apps because FFXIV is not running, and when to take them back.
 - `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
+- `GameFrame.cs`: what the game shows on one tick. Each part is read when a layer first asks, and is null when it cannot be read.
+- `GameHealth.cs`: reports parts of the game that cannot be read, and a game newer than the one Chromatics was checked with.
 - `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
 - `LightIdentifier.cs`: blinks one light over everything else, for Identify in the Mappings tab.
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
@@ -38,7 +40,9 @@ The long-lived services behind the app: the game connection and loop, the device
 
 - `GameLoop` runs on the thread pool. Let processor exceptions reach it, since it alone decides between retry and reconnect.
 - Change the cancellation sources and the memory handler only under `_shutdownLock`.
-- `GetGameData()` returns null until the game is attached. Check it.
+- `GetGameData()` returns null until the game is attached. Check it. Layers use `GameFrame` instead.
+- `ProcessLayers` takes every layer through one tick, and the layer tests call it with a made-up frame.
+- After a game patch, check the layers and raise `GameHealth.CheckedVersion`.
 
 ## Blocked assemblies
 

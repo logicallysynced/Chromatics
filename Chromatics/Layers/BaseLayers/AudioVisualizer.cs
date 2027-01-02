@@ -60,7 +60,7 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
             if (_disposed) return;
             if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
@@ -77,27 +77,7 @@ namespace Chromatics.Layers
             }
 
             var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-
-            EffectLedGroup layergroup;
-            var ledArray = GetLedArray(layer);
-
-            if (_layergroups.ContainsKey(layer.layerID))
-            {
-                layergroup = _layergroups[layer.layerID].FirstOrDefault();
-            }
-            else
-            {
-                layergroup = new EffectLedGroup(surface, ledArray)
-                {
-                    ZIndex = layer.zindex,
-                };
-
-                var lg = new EffectLedGroup[] { layergroup };
-                _layergroups[layer.layerID] = lg;
-                layergroup.Detach();
-            }
-
+            var layergroup = GroupOf(layer, out bool isNew);
             var enabled = layer.Enabled;
 
             if (!enabled || model._effectEnabled != enabled || layer.requestUpdate)
@@ -110,15 +90,14 @@ namespace Chromatics.Layers
                     var baseCol = ColorHelper.ColorToRGBColor(System.Drawing.Color.Black);
                     layergroup.Brush = new SolidColorBrush(baseCol);
                     layergroup.RemoveAllDecorators();
-                    layergroup.Attach(surface);
+                    Attach(layergroup);
 
-                    _init = true;
                     layer.requestUpdate = false;
                     return;
                 }
             }
 
-            if (!model._effectEnabled || layer.requestUpdate)
+            if (!model._effectEnabled || isNew || layer.requestUpdate)
             {
                 layergroup.RemoveAllDecorators();
                 model.Cleanup();
@@ -138,7 +117,6 @@ namespace Chromatics.Layers
                 model._effectEnabled = true;
             }
 
-            _init = true;
             layer.requestUpdate = false;
         }
 
