@@ -22,6 +22,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         private readonly Dictionary<string, YeelightOriginalState> _originals = [];
         private readonly HashSet<string> _withoutMusic = [];
 
+        // Never cleared. A light still counts what it got before we reconnected.
+        private readonly Dictionary<string, YeelightCommandLimiter> _limiters = [];
+
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !IsKeyOpen(d.Id));
 
         protected override void OnDisconnected()
@@ -65,7 +68,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 return null;
             }
 
-            var connection = new YeelightConnection(def.Endpoint);
+            if (!_limiters.TryGetValue(def.Id, out var limiter)) _limiters[def.Id] = limiter = new YeelightCommandLimiter(TimeProvider.System);
+            var connection = new YeelightConnection(def.Endpoint, limiter);
             try
             {
                 await connection.ConnectAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
@@ -73,12 +77,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 if (def.SupportsMusicMode) await TryEnterMusicModeAsync(def, connection).ConfigureAwait(false);
 
                 // Faster than this shows no difference. Without Music Mode the
-                // light accepts only 60 commands a minute.
+                // queue waits longer by itself.
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromMilliseconds(35);
                 loop.HeartbeatInterval = TimeSpan.FromSeconds(60);
 
-                var device = new YeelightDevice(MakeId(def.Id), new YeelightDeviceInfo(def), new YeelightUpdateQueue(loop, def, connection, original), def, connection);
+                var queue = new YeelightUpdateQueue(loop, def, connection, original);
+                var device = new YeelightDevice(MakeId(def.Id), new YeelightDeviceInfo(def), queue, def, connection);
+                queue.SetPace = device.SetPace;
                 if (!PauseIfDisabled(device)) await device.WakeAsync().ConfigureAwait(false);
                 return device;
             }

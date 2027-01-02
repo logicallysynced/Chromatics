@@ -27,8 +27,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
     //   Set up by YeelightConnection.EnterMusicModeAsync. If Music Mode
     //   fails (firewall blocks the reverse TCP, NAT in the way for a
     //   user on a corporate LAN, etc.) we fall back to the outbound
-    //   connection and let the LIFX-equivalent throttle in
-    //   YeelightUpdateQueue keep us under the rate cap.
+    //   connection. YeelightCommandLimiter counts what goes out there, and
+    //   YeelightUpdateQueue waits for it.
     //
     // JSON wire format example (one line, newline-terminated):
     //
@@ -48,6 +48,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         private const int SmoothDurationMs = 30;
 
         private readonly IPEndPoint _endpoint;
+        private readonly YeelightCommandLimiter _limiter;
         private TcpClient _client;
         private NetworkStream _stream;
         private TcpClient _musicClient;
@@ -55,14 +56,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         private int _nextId;
         private volatile bool _isDisposed;
 
-        public YeelightConnection(IPEndPoint endpoint)
+        /// <param name="limiter">Shared by every connection to the same light, which keeps its count when we reconnect.</param>
+        public YeelightConnection(IPEndPoint endpoint, YeelightCommandLimiter limiter = null)
         {
+            _limiter = limiter ?? new YeelightCommandLimiter(TimeProvider.System);
             _endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         }
 
         public IPEndPoint Endpoint => _endpoint;
         public bool IsConnected => _client?.Connected == true;
         public bool IsMusicMode => _musicClient?.Connected == true;
+
+        /// <summary>How long until the light takes this many commands. Always zero in Music Mode.</summary>
+        public TimeSpan GetDelay(int commands) => _musicStream != null ? TimeSpan.Zero : _limiter.GetDelay(commands);
 
         // Establish the outbound control channel. Idempotent — if we're
         // already connected, no-op. Caller should not assume Music Mode is
@@ -329,6 +335,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         private async Task SendRawAsync(NetworkStream stream, string payload, CancellationToken cancellationToken)
         {
+            if (stream != _musicStream) _limiter.Count();
+
             // In one piece, or two commands sent at once get mixed up.
             byte[] bytes = [.. Encoding.UTF8.GetBytes(payload), .. LineTerminator];
             await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);

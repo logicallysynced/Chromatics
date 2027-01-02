@@ -41,6 +41,9 @@ internal sealed class YeelightSimulator : IDisposable
 
     public int MusicConnections;
 
+    /// <summary>How many more commands it takes outside of Music Mode. It ignores the rest.</summary>
+    public int CommandsLeft = 60;
+
     public void CutPower()
     {
         _listener?.Stop();
@@ -82,7 +85,7 @@ internal sealed class YeelightSimulator : IDisposable
         }
     }
 
-    private async Task ServeAsync(TcpClient connection)
+    private async Task ServeAsync(TcpClient connection, bool isMusic = false)
     {
         _connections.Add(connection);
         try
@@ -90,7 +93,8 @@ internal sealed class YeelightSimulator : IDisposable
             var stream = connection.GetStream();
             using var reader = new StreamReader(stream, Encoding.UTF8);
             while (await reader.ReadLineAsync() is { } line)
-                if (Handle(line) is { } reply) await stream.WriteAsync(Encoding.UTF8.GetBytes(reply + "\r\n"));
+                if (!isMusic && Interlocked.Decrement(ref CommandsLeft) < 0) continue;
+                else if (Handle(line) is { } reply) await stream.WriteAsync(Encoding.UTF8.GetBytes(reply + "\r\n"));
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
@@ -133,7 +137,7 @@ internal sealed class YeelightSimulator : IDisposable
         var connection = new TcpClient();
         await connection.ConnectAsync(host, port);
         Interlocked.Increment(ref MusicConnections);
-        await ServeAsync(connection);
+        await ServeAsync(connection, isMusic: true);
     }
 
     private bool Set(string method, JArray values)

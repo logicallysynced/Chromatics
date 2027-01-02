@@ -29,6 +29,54 @@ public sealed class YeelightProviderTests : ProviderTest
         Assert.Empty(lamp.Garbage);
     }
 
+    // Without Music Mode a lamp ignores everything after 60 commands in a minute.
+    [Fact]
+    public async Task ManyColoursWithoutMusicMode_StillEndOnTheLastOneAndAreUndone()
+    {
+        using var lamp = new YeelightSimulator { ["power"] = "off" };
+        var provider = await StartAsync(lamp);
+        for (var i = 0; i < 60; i++)
+        {
+            Paint(Rgb.Of((byte)(255 - i), (byte)(i * 4), 0));
+            await Task.Delay(40, Cancel);
+        }
+        Paint(Rgb.Of(0, 0, 255));
+        await Wait.UntilAsync(() => lamp["rgb"] == Blue && lamp["bright"] == "100");
+        Assert.InRange(lamp.CommandsLeft, 30, 60);
+
+        await provider.StopAsync(Cancel);
+        await Wait.UntilAsync(() => lamp["power"] == "off");
+        Assert.Equal(("2", "50"), (lamp["color_mode"], lamp["bright"]));
+    }
+
+    [Fact]
+    public async Task ManyColoursInMusicMode_AreAllSent()
+    {
+        using var lamp = new YeelightSimulator();
+        await StartAsync(lamp, ["set_music"]);
+        for (var i = 0; i < 40; i++)
+        {
+            Paint(Rgb.Of(255, (byte)(i * 6), 0));
+            var expected = ((255 << 16) + (i * 6 << 8)).ToString();
+            await Wait.UntilAsync(() => lamp["rgb"] == expected);
+        }
+        Assert.InRange(lamp.CommandsLeft, 57, 59);
+    }
+
+    [Fact]
+    public async Task AFade_OnlyChangesTheBrightness()
+    {
+        using var lamp = new YeelightSimulator();
+        await StartAsync(lamp, ["set_music"]);
+        foreach (var (red, bright) in new[] { (255, "100"), (128, "50"), (0, "1") })
+        {
+            Paint(Rgb.Of((byte)red, 0, 0));
+            await Wait.UntilAsync(() => lamp["rgb"] == Red && lamp["bright"] == bright);
+        }
+
+        Assert.Single(lamp.Commands, command => command == "set_rgb");
+    }
+
     [Fact]
     public async Task AColouredLamp_GetsItsColourBack()
     {

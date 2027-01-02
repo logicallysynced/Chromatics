@@ -17,7 +17,8 @@ Drives Yeelight bulbs and strips over the LAN, one colour per light element. Gen
 
 ## Rules
 
-- Without Music Mode a bulb accepts about 60 commands a minute. Treat new commands as costly. The keep-alive runs once a minute.
+- Without Music Mode a bulb ignores everything after 60 commands in a minute. The queue waits for `YeelightCommandLimiter`, which leaves room to put the light back. Treat new commands as costly.
+- Send the colour at full brightness and the brightness by itself. Black keeps the last colour at the lowest brightness.
 - Read the original state once per session. After a power cut the light can show our own colours.
 - Switching on and putting back wait for each other, or quick clicks mix their commands. A light that is already put back is left alone, because the user can have chosen another colour.
 - A light that is off refuses colours. Switch it on first, then send the colour again.

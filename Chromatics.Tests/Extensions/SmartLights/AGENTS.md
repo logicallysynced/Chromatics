@@ -14,7 +14,8 @@ Parent: [extension tests guide](../AGENTS.md). Code under test: [LIFX](../../../
 - `LifxDiscoveryTests.cs`: a search that ends while it is still listening. Uses this PC only.
 - `LifxProviderTests.cs`: bulbs and strips, lost packets, lost power and a light that starts late.
 - `LifxSimulator.cs`: a UDP light with one or more zones.
-- `YeelightProviderTests.cs`: Music Mode, the second light, every colour mode, and reconnecting after a power cut.
+- `YeelightCommandLimiterTests.cs`: never more commands in a minute than a lamp accepts.
+- `YeelightProviderTests.cs`: Music Mode, the command limit without it, the second light, every colour mode, and reconnecting after a power cut.
 - `YeelightSimulator.cs`: a TCP lamp that connects back for Music Mode and refuses colours while it is off.
 
 ## Rules

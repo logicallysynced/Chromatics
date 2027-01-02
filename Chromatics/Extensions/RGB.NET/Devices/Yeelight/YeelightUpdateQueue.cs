@@ -33,11 +33,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
         // Same-frame dedup so a static layer doesn't pelt the bulb with
         // identical set_rgb commands. Per-channel because main and bg
-        // are independent destinations.
+        // are independent destinations. The colour is at full brightness.
         private uint _lastSentRgbMain = uint.MaxValue;
         private int _lastSentBrightnessMain = -1;
         private uint _lastSentRgbBg = uint.MaxValue;
         private int _lastSentBrightnessBg = -1;
+
+        // A frame sets a colour and a brightness for each light. Putting one
+        // back takes a power command as well, and there has to be room for that.
+        private readonly int _commandsPerFrame;
         #endregion
 
         #region Constructors
@@ -49,12 +53,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             _def = def;
             _connection = connection;
             _original = original;
+            _commandsPerFrame = (def.HasBackgroundLight ? 2 : 1) * (2 + 3);
             connection.WatchForLoss(OnLost);
         }
 
         #endregion
 
         #region Methods
+
+        /// <summary>Sets how long to wait until the next frame.</summary>
+        public Action<TimeSpan?> SetPace { get; set; } = _ => { };
 
         protected override void ResetCache()
         {
@@ -131,6 +139,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             lock (_lock)
             {
                 if (IsSilent) return true;
+
+                // The light would ignore this frame. The newest colours go out once it listens again.
+                if (_connection.GetDelay(_commandsPerFrame) is { Ticks: > 0 } delay)
+                {
+                    SetPace(delay);
+                    RequestResend();
+                    return true;
+                }
+
                 _isTaken = true;
 
                 // One colour per channel, the brightest if several LEDs share one.
@@ -140,6 +157,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
                 if (mainColor is { } main) SendChannel(main, isBackground: false, ref _lastSentRgbMain, ref _lastSentBrightnessMain);
                 if (bgColor is { } background) SendChannel(background, isBackground: true, ref _lastSentRgbBg, ref _lastSentBrightnessBg);
+                SetPace(_connection.GetDelay(_commandsPerFrame) is { Ticks: > 0 } wait ? wait : null);
                 return true;
             }
         }
@@ -150,14 +168,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         protected override void KeepAlive()
         {
             uint last;
-            lock (_lock) last = _lastSentRgbMain;
-            if (last == uint.MaxValue)
+            int brightness;
+            lock (_lock) (last, brightness) = (_lastSentRgbMain, _lastSentBrightnessMain);
+            if (brightness < 0)
             {
                 RequestResend();
                 return;
             }
 
-            _connection.SetRgbAsync((byte)(last >> 16), (byte)(last >> 8), (byte)last).ContinueWith(t =>
+            // A light that was black from the start got no colour yet.
+            var repeat = last == uint.MaxValue ? _connection.SetBrightnessAsync(brightness) : _connection.SetRgbAsync((byte)(last >> 16), (byte)(last >> 8), (byte)last);
+            repeat.ContinueWith(t =>
             {
                 if (t.IsCompletedSuccessfully)
                     lock (_lock) _sendFaultSurfaced = false;
@@ -218,8 +239,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                                  ref uint lastSentRgb, ref int lastSentBrightness)
         {
             ToRgb255(color, out byte r, out byte g, out byte b);
-            uint packed = (uint)((r << 16) | (g << 8) | b);
-            int brightnessPct = Math.Max(1, (int)(Math.Max(r, Math.Max(g, b)) * 100.0 / 255.0));
+            int max = Math.Max(r, Math.Max(g, b));
+            int brightnessPct = Math.Max(1, (int)(max * 100.0 / 255.0));
+
+            // At full brightness, so a colour that only fades is one command.
+            // Black has no colour. The last one stays, at the lowest brightness.
+            if (max > 0) (r, g, b) = (Scale(r, max), Scale(g, max), Scale(b, max));
+            uint packed = max > 0 ? (uint)((r << 16) | (g << 8) | b) : lastSentRgb;
 
             bool changedRgb = packed != lastSentRgb;
             bool changedBright = brightnessPct != lastSentBrightness;
@@ -283,6 +309,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 }, TaskContinuationOptions.ExecuteSynchronously);
             }
         }
+
+        private static byte Scale(int value, int max) => (byte)((value * 255 + max / 2) / max);
 
         #endregion
     }

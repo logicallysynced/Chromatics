@@ -10,6 +10,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         /// <summary>The LED of the second light in a bulb that has two.</summary>
         public const LedId BackgroundLight = LedId.Custom2;
 
+        /// <summary>How long this light waits between two frames. Null for as long as the others.</summary>
+        public void SetPace(System.TimeSpan? interval) => MinUpdateInterval = interval;
+
         public override Task RestoreAsync() => updateQueue.RestoreAsync();
 
         public override Task WakeAsync() => updateQueue.SwitchOnAsync();
