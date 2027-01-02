@@ -4,11 +4,11 @@ All notable changes to Chromatics are documented here.
 
 ## 4.5.58
 
-- **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
+- **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Added an "Identify" button to the Mappings tab. Turn it on and click a key to blink its light on your device. You can change the blink colour with "Identify Flash Color" in the Palette tab.
 - **New:** Added a search box to the Palette tab. It searches the category you picked in the filter.
-- If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
+- If Chromatics can't detect which devices or layers to migrate to RGB.NET v4, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
 - The Mappings tab now lists devices by name and shows which ones are not connected.
 - The keyboard in the Mappings tab now has the proportions of a real keyboard, and European (ISO) keyboards show their tall Enter key and both extra keys.
 - You can choose the keyboard's shape with the new "Keyboard Shape" option under Appearance & Language in Settings.

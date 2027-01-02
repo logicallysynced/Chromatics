@@ -28,6 +28,22 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 - CI builds, tests and validates the Dynamic Lighting package manifest on Windows Server 2022 and 2025.
 - Vendor SDK DLLs are not in the repo. A provider whose SDK is missing from the output folder loads no devices.
 
+## Dependencies
+
+Indented packages come with the one above them. The purpose of each is in `THIRD-PARTY-NOTICES.md`.
+
+```
+Chromatics.Tests -> Chromatics.DecoratorHarnessUI -> Chromatics
+Chromatics
+  Avalonia, Markdown.Avalonia.Tight, CommunityToolkit.Mvvm    windows
+    SkiaSharp, HarfBuzzSharp, ANGLE, MicroCom
+  RGB.NET.Core, Rendering, Layout, HID, Devices.*             devices
+    HPPH, HidSharp (also direct), gRPC and Protobuf (Wooting)
+  Sharlayan                                                   game data
+    Lumina (BCnEncoder.NET), NLog, FFXIVClientStructs (merged in)
+  HueApi, NAudio, Newtonsoft.Json, Sentry, Velopack
+```
+
 ## Rules for every change
 
 - **Version.** Bump the patch number in `Chromatics/Chromatics.csproj` once per commit that changes app behaviour or dependencies. Leave the fourth number at 0. Major and minor belong to the maintainer. Tests, CI and docs need no bump.

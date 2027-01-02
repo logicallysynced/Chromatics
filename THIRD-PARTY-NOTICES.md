@@ -34,6 +34,8 @@ Some of these libraries contain code from others: [code inside SkiaSharp and Har
 
 ## RGB.NET and HPPH
 
+RGB.NET finds your RGB devices and sends colours to them. RGB.NET uses HPPH for colour formats.
+
 - Licence: GNU LGPL 2.1
 - Files: `RGB.NET.Core`, `RGB.NET.Rendering`, `RGB.NET.Layout`, `RGB.NET.HID` and `RGB.NET.Devices.*`
 - Files: `HPPH`
@@ -553,6 +555,8 @@ That's all there is to it!
 
 ## HidSharp
 
+Talks to USB devices. Chromatics uses it for Alienware, EVision, Redragon and QMK devices, and RGB.NET uses it for the USB devices it supports.
+
 - Licence: Apache 2.0
 - Files: `HidSharp`
 - Source: <https://software.seekye.com/hidsharp>
@@ -753,6 +757,8 @@ limitations under the License.
 ```
 
 ## gRPC for .NET
+
+RGB.NET uses it to talk to the Wooting RGB service.
 
 - Licence: Apache 2.0
 - Files: `Grpc.Core.Api`, `Grpc.Net.Client`, `Grpc.Net.Common`
@@ -966,6 +972,8 @@ Copyright 2019 The gRPC Authors
 
 ## NLog
 
+Sharlayan uses it to write its log messages.
+
 - Licence: BSD 3-Clause
 - Files: `NLog`
 - Source: <https://nlog-project.org>
@@ -1004,6 +1012,8 @@ THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## Protocol Buffers
+
+RGB.NET uses it for the messages it exchanges with the Wooting RGB service.
 
 - Licence: BSD 3-Clause
 - Files: `Google.Protobuf`
@@ -1046,6 +1056,8 @@ support library is itself covered by the above license.
 
 ## ANGLE
 
+Avalonia uses it to draw the Chromatics windows with your graphics card.
+
 - Licence: BSD 3-Clause
 - Files: `Avalonia.Angle.Windows.Natives`
 - Source: <https://github.com/google/angle>
@@ -1086,6 +1098,8 @@ support library is itself covered by the above license.
 ```
 
 ## Inter font
+
+The font of the text in Chromatics.
 
 - Licence: SIL Open Font License 1.1
 - Files: Inter, inside `Avalonia.Fonts.Inter`
@@ -1188,6 +1202,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Avalonia
 
+Draws the windows, dialogs and controls of Chromatics.
+
 - Licence: MIT
 - Files: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`, `Avalonia.Controls.DataGrid`, `Avalonia.Controls.ColorPicker` and its other `Avalonia.*` parts
 - Source: <https://avaloniaui.net>
@@ -1219,6 +1235,8 @@ SOFTWARE.
 
 ## MicroCom
 
+Avalonia uses it to call Windows features.
+
 - Licence: MIT
 - Files: `MicroCom.Runtime`
 - Source: <https://github.com/kekekeks/MicroCom>
@@ -1248,6 +1266,8 @@ SOFTWARE.
 ```
 
 ## Tmds.DBus
+
+Avalonia uses it on Linux. It comes with Avalonia, and Chromatics does not use it on Windows.
 
 - Licence: MIT
 - Files: `Tmds.DBus.Protocol`
@@ -1280,6 +1300,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Markdown.Avalonia
 
+Shows the release notes in the update window.
+
 - Licence: MIT
 - Files: `Markdown.Avalonia.Tight`, `ColorDocument.Avalonia`, `ColorTextBlock.Avalonia`
 - Source: <https://github.com/whistyun/Markdown.Avalonia>
@@ -1307,6 +1329,8 @@ SOFTWARE.
 ```
 
 ## SkiaSharp and HarfBuzzSharp
+
+Avalonia uses SkiaSharp to draw graphics and HarfBuzzSharp to lay out text.
 
 - Licence: MIT
 - Files: `SkiaSharp`, `HarfBuzzSharp`
@@ -1337,6 +1361,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## .NET Community Toolkit
+
+Connects the windows of Chromatics to their data. BCnEncoder.NET also uses a part of it.
 
 - Licence: MIT
 - Files: `CommunityToolkit.Mvvm`, `CommunityToolkit.HighPerformance`
@@ -1506,6 +1532,8 @@ END OF Sergio0694/ComputeSharp NOTICES AND INFORMATION
 
 ## .NET libraries
 
+RGB.NET, gRPC, Lumina and NAudio use these for logging, memory reuse and fast maths.
+
 - Licence: MIT
 - Files: `Microsoft.Extensions.*`, `System.Numerics.Tensors`
 - Source: <https://github.com/dotnet>
@@ -1540,6 +1568,8 @@ SOFTWARE.
 
 ## C#/WinRT
 
+Gives Chromatics access to Windows features such as Dynamic Lighting.
+
 - Licence: MIT
 - Files: `WinRT.Runtime`, `Microsoft.Windows.SDK.NET`
 - Source: <https://github.com/microsoft/CsWinRT>
@@ -1570,6 +1600,8 @@ SOFTWARE.
 
 ## Newtonsoft.Json
 
+Reads and writes your settings, layers, palettes and translations.
+
 - Licence: MIT
 - Files: `Newtonsoft.Json`
 - Source: <https://www.newtonsoft.com/json>
@@ -1599,6 +1631,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## NAudio
 
+Listens to the sound of your PC for the Audio Visualizer layer.
+
 - Licence: MIT
 - Files: `NAudio`, `NAudio.Core`, `NAudio.Midi`, `NAudio.Wasapi`, `NAudio.WinMM`
 - Source: <https://github.com/naudio/NAudio>
@@ -1614,6 +1648,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ```
 
 ## HueApi
+
+Connects to the Philips Hue bridge and controls its lights.
 
 - Licence: MIT
 - Files: `HueApi`, `HueApi.ColorConverters`
@@ -1643,6 +1679,8 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## Sentry SDK for .NET
+
+Sends crash reports, errors and performance data to the Chromatics developers. The README says what is sent and how to turn it off.
 
 - Licence: MIT
 - Files: `Sentry`
@@ -1674,6 +1712,8 @@ SOFTWARE.
 
 ## Velopack
 
+Installs and updates Chromatics.
+
 - Licence: MIT
 - Files: `Velopack`
 - Source: <https://github.com/velopack/velopack>
@@ -1703,6 +1743,8 @@ DEALINGS IN THE SOFTWARE.
 
 ## Sharlayan
 
+Reads live game data from Final Fantasy XIV.
+
 - Licence: MIT
 - Files: `Sharlayan`
 - Source: <https://github.com/FFXIVAPP/sharlayan>
@@ -1730,6 +1772,8 @@ SOFTWARE.
 ```
 
 ## FFXIVClientStructs
+
+Sharlayan uses it to know where the game keeps its data in memory.
 
 - Licence: MIT
 - Files: FFXIVClientStructs and `InteropGenerator.Runtime`, inside `Sharlayan.dll`
@@ -1761,11 +1805,13 @@ SOFTWARE.
 
 ## Wooting RGB SDK
 
+RGB.NET uses it to control Wooting keyboards.
+
 - Licence: Mozilla Public License 2.0
 - Files: `wooting-rgb-sdk64.dll`, in the x64 folder
 - Source: <https://github.com/WootingKb/wooting-rgb-sdk>
 
-RGB.NET uses this file to control Wooting keyboards. It is not part of the RGB.NET packages, so Chromatics includes it. The source code is at the address above.
+This file is not part of the RGB.NET packages, so Chromatics includes it. The source code is at the address above.
 
 ```text
 Mozilla Public License Version 2.0
@@ -2145,6 +2191,8 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ## BCnEncoder.NET
 
+Lumina uses it to read the textures of the game.
+
 - Licence: Unlicense
 - Files: `BCnEncoder.Net`
 - Source: <https://github.com/Nominom/BCnEncoder.NET>
@@ -2178,6 +2226,8 @@ For more information, please refer to <http://unlicense.org/>
 
 ## Lumina
 
+Sharlayan uses it to read names and other data from the game files.
+
 - Licence: WTFPL
 - Files: `Lumina`, `Lumina.Excel`
 - Source: <https://github.com/NotAdam/Lumina>
@@ -2202,15 +2252,19 @@ One word in the licence below is censored.
 
 ## Vendor SDKs used by RGB.NET
 
+RGB.NET uses these files to control Corsair, Logitech, MSI and Cooler Master devices.
+
 - Files: `CUESDK.dll`, `LogitechLedEnginesWrapper.dll`, `MysticLight_SDK.dll` and `CMSDK.dll`, in the x64 folder
 - Source: <https://github.com/CorsairOfficial/cue-sdk>
 - Source: <https://www.logitechg.com/en-us/innovation/developer-lab.html>
 - Source: <https://www.msi.com/Landing/mystic-light-rgb-gaming-pc>
 - Source: <https://templates.coolermaster.com>
-RGB.NET uses these files to control Corsair, Logitech, MSI and Cooler Master devices. They are not part of the RGB.NET packages, so Chromatics includes them. They are not open source and belong to those companies, who offer them for apps that control their devices.
+
+These files are not part of the RGB.NET packages, so Chromatics includes them. They are not open source and belong to those companies, who offer them for apps that control their devices.
 
 ## Code inside SkiaSharp and HarfBuzzSharp
 
+SkiaSharp and HarfBuzzSharp use this code to draw graphics, read images and lay out text.
 
 ```text
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
@@ -4933,6 +4987,7 @@ mozzconf.h is distributed under the MPL 1.1/GPL 2.0/LGPL 2.1 tri-license.
 
 ## Code inside the .NET libraries
 
+The .NET libraries above contain this code.
 
 ```text
 .NET Runtime uses third-party libraries or other resources that may be
