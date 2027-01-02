@@ -15,7 +15,7 @@ All notable changes to Chromatics are documented here.
 - Fixed the Mappings tab, "Keybinds" layers and some effects lighting the wrong keys on AZERTY and QWERTZ keyboards. If you use one of these, check the keys on your layers.
 - The Mappings tab now shows the symbols printed on AZERTY and QWERTZ keyboards, such as "Ü" and "ù".
 - Mice, headsets and other devices in the Mappings tab now start with their lights in the right places, if the device reports them. Keys you moved stay where you put them.
-- Razer mice in the Mappings tab now show only the lights a Razer mouse can have, with names such as "Logo" and "Scroll wheel" instead of numbers. The Naga V2 Pro shows its two lights.
+- Razer mice in the Mappings tab now show only the lights a Razer mouse can have, with names such as "Logo" and "Scroll wheel" instead of numbers.
 - The Console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
