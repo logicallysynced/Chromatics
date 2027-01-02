@@ -8,7 +8,7 @@ The layer model, the live layer store and the code that picks a processor for ea
 ## Files
 
 - `LayerProcessor.cs`: processor base class and LED lookups, plus `NoneProcessor` and `EffectLayerProcessorFactory`.
-- `LayerProcessorFactory.cs`: maps base, dynamic and effect types to processors, and disposes the ones it handed out.
+- `LayerProcessorFactory.cs`: maps base and dynamic types to processors, disposes the ones it handed out, and tells every processor about deleted layers.
 - `MappingLayers.cs`: the `Layer` class, the live store, per-device settings, keyboard layout remapping, load and import.
 
 ## Child guides
@@ -45,10 +45,10 @@ To add a layer type:
 ## Cleaning up
 
 - Store the layer's LED groups in `RGBController.GetLiveLayerGroups()[layerID]` at the end of `Process`.
-- `LayerProcessorFactory.ForgetDeletedLayers` removes the groups of deleted layers and calls `CleanupLayer`. Override it if a processor keeps groups elsewhere.
+- `LayerProcessorFactory.ForgetDeletedLayers` removes the groups of deleted layers and calls `CleanupLayer` on every processor. Override it if a processor keeps groups elsewhere.
 - `layer.requestUpdate` means the type, keys or settings changed. `GameController` detaches the old groups before it calls the processor. The processor sets it back to false, which clears only the requests made before `BeginFrame`.
 - Base and effect layers also get `RemoveAllDecorators()` there. That call releases the audio capture when a user leaves Audio Visualizer.
-- Override `CleanupLayer` only for state the shared cleanup cannot see. The game loop calls it on dynamic processors, not base or effect ones.
+- Override `CleanupLayer` only for state the shared cleanup cannot see. On a type change the game loop calls it on dynamic processors only.
 - Fade-mode processors must detach and clear their old groups before adding new ones. `Contains` compares references, so a new group never matches an old one and the list grows every tick.
 
 ## Saved mappings

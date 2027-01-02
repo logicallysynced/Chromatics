@@ -9,7 +9,7 @@ Drives QMK keyboards: per-key with the OpenRGB firmware module, or one colour th
 
 - `QmkKeycodeMap.cs`: maps HID usage bytes to `LedId`.
 - `QmkOwnLighting.cs`: what a keyboard showed before Chromatics, kept while it stays plugged in.
-- `QmkRawHidAdoptedDevice.cs`: saved record of one board, matched by vendor id, product id and USB strings.
+- `QmkRawHidAdoptedDevice.cs`: saved record of one board, matched by vendor id, product id and USB strings. Nothing reads its LED count, protocol and keymap key.
 - `QmkRawHidClientDefinition.cs`: runtime settings for one board, plus the per-LED layout entry type.
 - `QmkRawHidDevice.cs`: adds one LED per layout entry, or a single LED for VIA.
 - `QmkRawHidDeviceInfo.cs`: device name, maker and type.

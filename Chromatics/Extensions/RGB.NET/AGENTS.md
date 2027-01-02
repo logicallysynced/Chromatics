@@ -7,7 +7,7 @@ What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 
 ## Files
 
-- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings to the console tab, and the rest with full error details to `verbose.log`.
+- `ConsoleLoggerFactory.cs`: sends RGB.NET's warnings and errors to the console tab, leaves out repeats, and writes the rest with full error details to `verbose.log`.
 - `DeviceHost.cs`: turns providers on and off, prepares new devices, and reports them found, lost, returned and removed.
 - `EffectLedGroup.cs`: an LED group that takes effects and can be enumerated.
 - `GradientMotion.cs`: movers and brushes for gradients, with speeds in degrees a second or cycles per beat.
@@ -26,5 +26,5 @@ What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 - A provider in the `Ready` state has not listed its devices yet, and can still fail. Do not tell the user it is connected on that alone.
 - `DeviceHost` events come from provider threads. Move to the UI thread before touching a view model.
 - The surface needs `ClearAfterCommit` and `CompositeOverBlack` set to false. The defaults turn LEDs black when an effect leaves them alone.
-- RGB.NET has no `new Color(int, int, int)`, and the version with alpha compiles, even for bytes, and always throws. Use `Rgb.Of` and `Rgb.FromArgb`.
+- RGB.NET has no `new Color(int, int, int)`, and the version with alpha is a compile error. Use `Rgb.Of` and `Rgb.FromArgb`.
 - RGB.NET steps a brush or gradient effect only while its brush is drawn. `SurfaceDecorator` steps on every update.

@@ -28,6 +28,8 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 - File picker titles for import, export and log saving
 - Version, progress and failure text in `UpdateDialog`
 - File picker titles in the Mapping, Palette and Settings tabs, and the palette import error
+- Theme, layer mode, palette entry and palette category names, and layer names in the Copy layers window
+- The log collection dialogs and the crash window
 - The tray menu in `App.axaml`, because native menus do not accept the binding
 
 ## Rules
@@ -37,7 +39,7 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 
 ## Keyboard layouts
 
-Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape.
+Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape. The grid has no place for the two extra ISO keys, and the last seven keys of QWERTY differ from the other two lists.
 
 A `LedId` names a place on a US keyboard, not the printed letter. The key left of W's place is `Keyboard_Q` on every layout, and an AZERTY list labels it "A". So all layouts share `QWERTY_Grid`, and a key keeps its light when the layout changes.
 

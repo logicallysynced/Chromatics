@@ -24,4 +24,5 @@ Checks that every lighting effect still looks the way it did on RGB.NET 3.2. Par
 - A new effect is picked up by itself if it is a public, top-level class that implements `IGroupDecorator` or `IBrushDecorator`. If the recorder does not know a constructor argument, teach it in `EffectRecorder.Argument`.
 - Add new variants at the end of the list, so the earlier part of every recording stays the same.
 - `AudioVisualizerEffect` is left out because it listens to real audio.
-- These tests share the effect seed and the keyboard layout setting, so they never run beside other tests.
+- These tests share the effect seed, so they never run beside other tests.
+- Not recorded: devices placed in the Mappings tab, `AudioVisualizerEffect`, and time steps other than 50 ms.

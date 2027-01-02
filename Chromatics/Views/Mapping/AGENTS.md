@@ -11,7 +11,7 @@ Parent: [views guide](../AGENTS.md). State lives in the [Mapping view models](..
 
 - `LayerListView.axaml`: layer cards with type, mode, key editing, delete and drag to reorder.
 - `MappingView.axaml`: tab layout, device picker, preview, layer import and export. Import replaces the layers of every device.
-- `VirtualDeviceView.axaml`: keycap canvas with drag to reposition, brightness, layout reset and layer copy.
+- `VirtualDeviceView.axaml`: keycap canvas with drag to reposition, identify, brightness, layout reset and layer copy.
 
 ## Rules
 

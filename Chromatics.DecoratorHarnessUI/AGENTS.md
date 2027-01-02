@@ -40,7 +40,7 @@ A new decorator needs two things:
 - Play effects the way the app does: one effect per device, and the same surface options.
 - Never save to the user's settings. Providers save the whole settings file when they find a light, so `UseCopyOfSettings` has to run first.
 - The surface updates 20 times a second, not at the app's refresh rate.
-- On BPM, `/4` divides the BPM. On beats per cycle, `/4` sets a quarter of a beat.
+- On BPM, `/4` divides the BPM. On beats per cycle, `/4` sets four beats and `x4` a quarter of a beat.
 - Providers come from the app's `ProviderSetup` and load through a `DeviceHost`. `Dispose` closes the host before the surface.
 - Nullable reference types are on in this project, unlike Chromatics.
 - UI text is plain English here. It does not use `loc:Tr`.

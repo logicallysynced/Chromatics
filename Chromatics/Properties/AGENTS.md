@@ -1,6 +1,6 @@
 # Generated .NET properties
 
-Designer-generated resource and settings classes with their source files. Parent guide: [Chromatics](../AGENTS.md).
+Designer-generated resource and settings classes with their source files. Nothing in the app uses either class. Parent guide: [Chromatics](../AGENTS.md).
 
 **Belongs here:** `.resx` and `.settings` files and the code generated from them.
 **Does not belong here:** app settings ([Models](../Models/AGENTS.md)) and UI images, which go in `Chromatics/Resources` with an `AvaloniaResource` entry in the project file.

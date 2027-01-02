@@ -58,9 +58,9 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 - Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. [Recordings](../../../../Chromatics.Tests/Effects/AGENTS.md) check this.
 - Get random numbers from `EffectRandom.Create()`, never `new Random()` or the clock. Recordings depend on it.
 - Group effects use `EffectLedGroup`, `SurfaceDecorator`, `IGroupDecorator`, `Rgb.Of` and `led.Paint` from the [parent folder](../AGENTS.md).
-- Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It tries the keyboard layout, then Mappings tab positions, then a made-up rectangle.
+- Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It uses the US keyboard grid if the group has any of its keys, then Mappings tab positions, then a made-up rectangle.
 - Paint LEDs missing from the grid with the base colour. Check a strip and a single LED.
-- Animate from elapsed time, never a frame count. The update rate changes when idle.
+- Animate from elapsed time, never a frame count. The update rate follows `rgbRefreshRate`, and frames can run late. `BPMStarfieldDecorator` is the exception: it rounds a beat up to whole frames, and its tempos were tuned that way.
 - `beatsPerCycle` is beats per cycle: 1.0 is one per beat, lower is faster, fractions are valid. Each effect sets its own minimum.
 - Every `IGroupDecorator` detaches its group in `OnAttached` and calls `led.Paint` itself. `OnDetached` does not attach it again.
 - Those writes happen before brushes render, so an opaque group attached to the same LEDs paints over them. To composite, write an `IBrushDecorator`.
@@ -73,4 +73,4 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 
 ## Adding one
 
-Add one line for it to `EffectSamples` in the harness in the same commit. A test fails without it.
+Add one line for it to `EffectSamples` in the harness and record it in the same commit. Tests fail without either.

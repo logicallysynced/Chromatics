@@ -8,7 +8,7 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 ## Files
 
 - `App.axaml`: theme colours, global styles and the tray menu. Code-behind opens the first-run wizard or main window and handles exit.
-- `Program.cs`: entry point. Runs Velopack, the single-instance check, crash hooks, data migration, settings and elevation, then starts Avalonia.
+- `Program.cs`: entry point. Runs Velopack, the single-instance check, crash hooks, Sentry, data migration, settings, elevation, the 7.0 palette migration and the Dynamic Lighting package registration, which restarts the app once. Then it starts Avalonia.
 
 ## Child guides
 
@@ -28,7 +28,7 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 | [ViewModels](ViewModels/AGENTS.md) | View state and commands |
 | [Properties](Properties/AGENTS.md) | Generated resource and settings classes |
 
-`locale/` holds the translation JSON and `Resources/` holds images and embedded data. Neither has a guide.
+`locale/` holds the translation JSON and `Resources/` holds images and the Dynamic Lighting package (`SparsePackage/`). Neither has a guide.
 
 ## Rules
 
@@ -38,4 +38,4 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 - Wrap work that can throw during window construction and send the exception to `CrashHandler`. Otherwise the app can sit in the tray with no window.
 - Anything `Program` runs that names an RGB.NET type goes inside an `AssemblyLoadGuard.TryRun` lambda. See [Core](Core/AGENTS.md).
 - A new image for the UI needs an `AvaloniaResource` entry in `Chromatics.csproj`.
-- `app.manifest` is the default. The two `app.fusion*.manifest` files are for published builds, and a manifest change usually belongs in all three.
+- `app.manifest` is the default. The two `app.fusion*.manifest` files are for published builds, and a manifest change usually belongs in all three. The `msix` values in the fusion manifests must match the package manifests in `Resources/SparsePackage`.

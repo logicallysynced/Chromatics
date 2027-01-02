@@ -27,7 +27,7 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 - A bug fix comes with a test that fails without it. Mention the Sentry id if there is one.
 - Never touch the user's real files. Every run already saves to a temporary folder. A test that reads back what it saved uses its own `TestConfigFolder`. Nothing may point the app at the real folder again, not even at the end of a test, because other saves can still be running.
-- Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time.
+- Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time. So does a class that uses `TestConfigFolder`, because the folder is set for the whole process.
 - Pass `TestContext.Current.CancellationToken` to async calls that accept a token.
 - Tests must pass with no game, no RGB hardware and no internet. Use a local simulator for network devices, as `NanoleafSimulator` does.
 - Folders mostly follow the app's folders.
@@ -40,7 +40,9 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 | `JobCoverageTests`, `WeatherCoverageTests` | a job or weather has no colours |
 | `PaletteRenameMigrationTests`, `PaletteCompatibilityTests` | an old palette no longer loads properly |
 | `FileOperationsMigrationTests` | files from older versions no longer migrate |
+| `DeviceUpgradeTests`, `SavedFilesTests` | devices from older versions lose their layers |
+| `EffectGoldenTests`, `EffectCatalogTests` | an effect looks or times differently |
 
 ## References
 
-The project references the Sharlayan package directly. Keep its version, and the version of `RGB.NET.Devices.Debug`, in step with the app project.
+The project references the Sharlayan package directly. Keep its version in step with the app project, and `RGB.NET.Devices.Debug` in step with the RGB.NET packages there and in the harness.

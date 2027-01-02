@@ -10,7 +10,7 @@ Drives bulbs through a Hue bridge using HueApi and CLIP v2. Each bulb is one LED
 - `AsyncHelper.cs`: runs a task to completion from synchronous code on the default scheduler.
 - `HueAdoptedDevice.cs`: saved record of one bulb, keyed by its CLIP v2 light id.
 - `HueBridgeDiscovery.cs`: finds bridges through the Philips cloud discovery address.
-- `HueClientDefinition.cs`: bridge IP and keys handed to the provider.
+- `HueClientDefinition.cs`: bridge IP and the app name to register with. The key comes from the settings.
 - `HueDevice.cs`: picks the LED id, size and shape from the bulb's model id.
 - `HueDeviceInfo.cs`: takes the device name and model from the bridge.
 - `HueRGBDeviceProvider.cs`: registers with the bridge, builds adopted bulbs, and restores them one by one when it stops.
@@ -22,7 +22,7 @@ Drives bulbs through a Hue bridge using HueApi and CLIP v2. Each bulb is one LED
 - The bridge does not repaint a bulb that lost its power. `CheckOpenDevicesAsync` asks it every 30 seconds which bulbs are back.
 - Judge each bridge by itself. Bulbs behind one that does not answer stay as they are, and lost ones stay lost until it does.
 - A reply can report success and still list errors. Check `HasErrors` after every write, and stop repeating after a few, because a bulb without power always has them. `CheckOpenDevicesAsync` repaints a bulb that has power and refused its last colour.
-- HueApi cannot cancel a request. Ask through `AskAsync`, which stops waiting after 10 seconds.
+- HueApi cannot cancel a request. Searches ask through `AskAsync`, which stops waiting after 10 seconds. Painting and putting lights back do not.
 - Restore bulbs one at a time with a pause. The bridge drops parallel writes.
 - Send brightness as `Dimming`. Scaling RGB does not change the colour point the bulb receives.
 - Send black as `On = false`, and keep brightness between 1 and 100.

@@ -45,11 +45,11 @@ Read this file first, then the `AGENTS.md` in the folder you are changing. Every
 - Use short, plain sentences in comments, UI text, changelog entries and commit messages. Avoid em dashes, hedging and marketing words.
 - Use `System.Threading.Lock` for new locks.
 - Use `Debug.WriteLine` for debug output. It compiles out of Release, so it needs no `#if DEBUG`.
-- Text files are LF in the repo and CRLF in a Windows checkout. `.gitattributes` handles the conversion.
+- Text files are LF in the repo and CRLF in a checkout, apart from scripts. `.gitattributes` handles the conversion.
 
 ## Platform decisions to keep
 
-- The app targets `net10.0-windows10.0.19041.0` and ships as x64 only.
+- The app targets `net10.0-windows10.0.19041.0` and ships as x64 only. The oldest Windows it supports is 10 version 1809.
 - `Chromatics.csproj` references the Windows Desktop framework explicitly because NAudio stopped bringing it in. `System.Drawing` comes from there. Do not add `UseWindowsForms` or the `System.Drawing.Common` package.
 - `app.manifest` stays `asInvoker`. Reading the game needs administrator rights, and `AdminElevationHelper` asks for them at startup.
 - RGB.NET packages are pinned to one exact version, because a prerelease can change anything. Update all of them together, here, in the tests and in the harness.

@@ -17,5 +17,5 @@ Drives single-zone Redragon mice over HID feature reports. It adopts every one i
 
 - Keep the 15 Hz default. Each commit dips the LED output, and faster rates flicker.
 - Send profile 0 and static mode before colours, or a firmware animation overrides them.
-- A timeout is tried again. Any other failed write ends the connection, and the next search opens the mouse again.
+- A failed write ends the connection, and the next search opens the mouse again.
 - The mouse cannot say which effect it shows, so it keeps the Chromatics colour after closing.

@@ -21,5 +21,5 @@ Drives paired Nanoleaf controllers: REST for control and UDP for colour frames. 
 - Do not power on or start streaming on a disabled device. Streaming stops the user's scene.
 - Every re-enable must start streaming again, because restore leaves it.
 - Retry REST writes. Never retry UDP frames.
-- `_lock` guards only the socket and endpoint. Reuse the frame buffers on the hot path.
+- `_lock` guards only the socket and endpoint. Reuse the scratch arrays on the hot path.
 - Change behaviour together with the tests and simulator in [Chromatics.Tests](../../../../../Chromatics.Tests/AGENTS.md).

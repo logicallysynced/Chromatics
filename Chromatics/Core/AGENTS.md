@@ -51,7 +51,7 @@ Windows App Control can block unsigned vendor DLLs. The failure happens when .NE
 
 ## Logging, crashes and startup
 
-- `Logger.WriteConsole` sends error lines to Sentry. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app.
+- `Logger.WriteConsole` sends error lines to Sentry as events and attaches them to later reports. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app.
 - `Logger.WriteVerbose` writes to the log file only.
 - `OnConsoleLogged` fires on the caller's thread inside the logger's lock. A subscriber posts to the UI thread and returns.
 - Add harmless background errors to `BackgroundFaultPolicy` in Helpers, with a test. The crash dialog and the Sentry filter both use it.

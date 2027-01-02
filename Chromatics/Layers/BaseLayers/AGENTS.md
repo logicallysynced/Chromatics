@@ -17,7 +17,7 @@ Processors that paint a device's background, under every other layer. Read the [
 
 ## Rules
 
-- Return early while `RGBController.IsBaseLayerEffectRunning()`. Another effect owns the background then.
+- Return early while `RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)`. Another effect owns the background then.
 - Keep one group per layer at `layer.zindex` and reuse it. After `requestUpdate` it is gone from the registry, so build it again.
 - A disabled base layer paints black.
 - Tie audio capture and similar resources to a decorator and release them in `OnDetached`. A type change only removes decorators and detaches groups.

@@ -9,7 +9,7 @@ Parent: [Core](../AGENTS.md).
 
 ## Files
 
-- `DeviceProviderEntry.cs`: what the app knows about one provider, and the result of loading it.
+- `DeviceProviderEntry.cs`: what the app knows about one provider, and the result of loading it. A provider that is switched off also loads as `NotSetUp`.
 - `DeviceProviders.cs`: the entries in launch order, with load, unload, saving the setting and sharing devices with Dynamic Lighting.
 - `ProviderSetup.cs`: turns saved settings into a provider that is ready to load. Adopts devices on first use.
 

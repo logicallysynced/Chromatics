@@ -40,11 +40,13 @@ Parent: [app guide](../AGENTS.md). Child guides: [dialogs](Dialogs/AGENTS.md), [
 - A `ToggleButton` changes `IsChecked` before it runs its command. React in `partial void OnFooChanged(bool value)` instead.
 - `DispatcherPriority.Render` runs before `Loaded`, and `Background` runs after both. Use `Loaded` or lower for work that needs the first layout to finish.
 - An `ItemsControl` in a tab that has never been shown can come up empty. Set `ItemsSource` to null and back when it attaches to the visual tree.
+- A tab loses its `DataContext` when another tab is selected, and `AttachedToVisualTree` fires before it is back.
+- `TabControl.SelectionChanged` also fires for a `ComboBox` inside a tab. Check `e.Source`.
 - Put `Canvas.Left` and `Canvas.Top` styles inside the `ItemsControl.Styles`. Higher up, they affect other controls.
 - Buttons mark pointer presses as handled. Drag code needs `AddHandler(..., handledEventsToo: true)` on a parent.
 - Set `e.Handled = true` in an inner `Tapped` handler to stop the outer one running too.
 
 ## Mapping tab
 
-- `KeycapViewModel` has two constructors. Use the eight-argument one when a saved position exists, or Reset goes back to the wrong place.
+- Keycaps are built at their default position. `VirtualDeviceViewModel.PlaceKeys` then moves them to the saved one, so Reset knows where to go back to.
 - `LayerItemViewModel._dynamicLayerOrder` decides what number is saved for a layer type. Read the [layers guide](../Layers/AGENTS.md) before touching it.

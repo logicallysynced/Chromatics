@@ -33,7 +33,7 @@ Keeps each user's layers on the right device when Chromatics moves from RGB.NET 
 - A new device gets its own id straight away. It stays `isNew`, so the user can still give it another device's layers from Settings.
 - A device is converted once. `MappingLayers` keeps the list in the layer file, with a marker in `disabledDevices` that survives a save by 4.4.
 - Nanoleaf light ids move whenever the wall changes. `panelOrders` in the layer file says which panel each id means.
-- Devices of our own providers are never converted, because they kept the light ids of 4.4. They are not marked either, so RGB.NET's own provider can take one over and convert it then.
+- Devices of our own providers are never converted, because they kept the light ids of 4.4. They are not marked either, so RGB.NET's own provider can take one over and convert it then. Dynamic Lighting keyboards are the exception, because their keys moved from letter to place.
 - A device of ours that gets other lights reports its old ones as `EarlierLights`. Layers that covered all of them then cover all the new ones, once.
 - Read vendor types in `FoundDevices` in a method per vendor. App Control can block one library and must not take the others with it.
 - Keep the provider name options at their defaults. Hardware ids start with them.

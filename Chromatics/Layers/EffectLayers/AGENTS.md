@@ -24,7 +24,7 @@ Effects that cover a device, or override the user's layers, when something happe
 ## Rules
 
 - Every processor in `EffectLayerProcessorFactory` runs against each effect layer, and each owns its own group.
-- Add the group with `RGBController.RegisterLiveLayerGroup` and rebuild it once it leaves the registry. An earlier processor can clear `requestUpdate` in the same tick. Give the new group the old brush, or an effect that is playing disappears.
+- Add the group with `RGBController.RegisterLiveLayerGroup` and rebuild it once it leaves the registry. An earlier processor can clear `requestUpdate` in the same tick. Give the new group the old brush or rebuild the effect, or one that is playing disappears. A ripple is short, so it may be dropped.
 - Take the z-index from `EffectZIndex`. When idle, use a transparent brush or detach.
 - Effect processors live as long as the app. `DisposeAll` does not reach them, so reset state inside `Process`.
 - `SetBaseLayerEffect` is a flag per device. While Vegas mode holds it, the base processor skips that device.

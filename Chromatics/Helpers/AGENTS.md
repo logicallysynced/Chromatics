@@ -43,7 +43,7 @@ These files hold hours of a user's work:
 - Write them through `WriteJsonAtomic`, so a crash mid-save leaves the old file intact. Exports of layer files use it too.
 - Load files from every earlier version. Missing fields get defaults.
 - A newer file opened in an older build must not crash it. Reset values the build does not know.
-- Call `BackUpUserFiles` before any one-way migration, and only when there is something to convert. Stop if it returns null.
+- Call `BackUpUserFiles` before any one-way migration, and only when there is something to convert. Stop if it returns null. Layer files that change on load use `CreateLayersBackup` instead.
 - `SetConfigDirectoryOverride` is for tests, and cannot be undone. The test project calls it before the first test, so no test reaches real user files.
 
 ## Layer file schema
@@ -52,7 +52,7 @@ Bump `schemaVersion` when a layer file can hold something new, including a new l
 
 Add a line to the version history above `MappingFileV3`. `SanitizeLayerTypeIndexes` in `MappingLayers` resets unknown layer types on load and import.
 
-Other files have no `schemaVersion`. The palette has `PaletteColorModel.CurrentVersion`, which triggers a re-save on load. When you rename a palette entry, add a migration and a test like `PaletteRenameMigrationTests`.
+Palette, effects and settings have no `schemaVersion`. `devices.chromatics4` has one, always 1, and nothing reads it yet. The palette has `PaletteColorModel.CurrentVersion`, which triggers a re-save on load. When you rename a palette entry, add a migration and a test like `PaletteRenameMigrationTests`.
 
 ## Other traps
 

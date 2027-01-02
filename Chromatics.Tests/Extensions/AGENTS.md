@@ -4,7 +4,7 @@ Tests for the code under `Chromatics/Extensions`.
 
 Parent: [tests guide](../AGENTS.md). Child guides: [DynamicLighting](DynamicLighting/AGENTS.md), [Nanoleaf](Nanoleaf/AGENTS.md), [SmartLights](SmartLights/AGENTS.md), [Usb](Usb/AGENTS.md). Code under test: [Extensions](../../Chromatics/Extensions/AGENTS.md).
 
-**Belongs here:** screen capture and effect helper tests, and device provider tests in a folder per provider.
+**Belongs here:** screen capture and effect helper tests, Alienware protocol checks, and device provider tests in a folder per provider.
 **Does not belong here:** colour and other helper tests, which go in [Helpers](../Helpers/AGENTS.md). Enum extension tests sit there too.
 
 ## Files

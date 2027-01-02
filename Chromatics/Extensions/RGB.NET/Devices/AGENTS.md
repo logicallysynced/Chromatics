@@ -48,9 +48,9 @@ Nanoleaf is the best one to copy. Simulators for it and the other smart lights a
 - **`Paint` gets only the LEDs that changed**, unless the whole frame is sent again. Keep per-LED state in the queue and patch it. Return false when the frame did not arrive, and mark LEDs as sent only after it did.
 - **The first frame is sent in full.** A device still shows its last colours, so LEDs that start black count too.
 - **One update loop serves all devices of a provider.** A slow or sleeping `Paint` delays the others.
-- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf, Yeelight and QMK do. Alienware, EVision and Redragon cannot be asked what they show.
+- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf, Yeelight and QMK do. Alienware, EVision and Redragon cannot be asked what they show, and neither can Windows, so Dynamic Lighting turns its lamps dark.
 - **`MakeId` names the hardware.** Use a serial or MAC address, or the USB ids and product name. An address or port in it makes a moved device a new one.
-- **A provider object is used once.** Turning it on again creates another, so keep nothing static.
+- **A provider object can stop and start again.** That happens when devices are released to other apps, so reset the state of a session in `OnDisconnected`. Turning a provider on again in Settings creates a new object, so keep nothing static.
 - **The device closes its own connection** in `Close`. The base class calls it after the restore.
 - **Look for missing devices again.** Override `IsAnyMissing`, skip devices that `IsKeyOpen` finds, and report a missing one with `ReportMissing`. Call `LoseConnection` when a connection dies, so the device is opened again.
 - **RGB.NET does not search on a schedule.** `OwnDeviceProvider` does, every 30 seconds while `IsAnyMissing` or `KeepsSearching` is true. Call `TryAgainLater` for a device that is there but could not be opened.
