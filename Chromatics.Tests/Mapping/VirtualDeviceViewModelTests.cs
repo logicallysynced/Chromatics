@@ -214,6 +214,21 @@ public class VirtualDeviceViewModelTests
                     $"{a.LedType} overlaps {b.LedType}");
     }
 
+    // RGB.NET numbers the lights that Razer names from 1 to 22.
+    [Fact]
+    public void ARazerMouseShowsOnlyTheLightsRazerNames()
+    {
+        var names = RazerMouseLights.Names("DeathAdder Elite");
+
+        Assert.Equal(Enumerable.Range(0, 22).Select(i => LedId.Mouse1 + i), names.Keys.Order());
+        Assert.Equal(22, names.Values.Distinct().Count());
+        Assert.Equal(("Left 1", "Right 7", "Bottom 5"), (names[LedId.Mouse1], names[LedId.Mouse17], names[LedId.Mouse22]));
+    }
+
+    [Fact]
+    public void TheNagaV2ProHasTwoLights() =>
+        Assert.Equal([(LedId.Mouse9, "Keypad"), (LedId.Mouse16, "Logo")], RazerMouseLights.Names("Naga V2 Pro").Select(n => (n.Key, n.Value)).Order());
+
     [Fact]
     public void BuildForKeyboard_ReportsWidthAndHeightCoveringAllKeys()
     {

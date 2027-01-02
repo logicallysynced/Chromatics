@@ -1099,5 +1099,11 @@
   "Your device has no light for {0}. Click another key.": "お使いのデバイスには {0} のライトがありません。別のキーをクリックしてください。",
   "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 個のハイライトまたはキーバインドのレイヤーは、キーに印字された文字に基づいてキーを使用しています。新しいレイアウトでも同じ文字が点灯し続けるように変換しますか？",
   "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} 個のハイライトまたはキーバインドのレイヤーは、キーに印字された文字に基づいてキーを使用しています。新しいレイアウトでも同じ文字が点灯し続けるように変換しますか？",
-  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.": "{0} がデバイス上で点滅しています。別のキーをクリックするか、もう一度 {0} をクリックして識別をオフにしてください。"
+  "{0} is blinking on your device. Click it again to stop it, or click another key.": "{0} がデバイス上で点滅しています。停止するにはもう一度クリックするか、別のキーをクリックしてください。",
+  "Scroll wheel": "ホイール",
+  "Backlight": "バックライト",
+  "Logo": "ロゴ",
+  "Left {0}": "左 {0}",
+  "Right {0}": "右 {0}",
+  "Bottom {0}": "下部 {0}"
 }

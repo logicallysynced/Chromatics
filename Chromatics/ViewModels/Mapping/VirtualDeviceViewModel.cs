@@ -94,7 +94,6 @@ namespace Chromatics.ViewModels.Mapping
         partial void OnIsIdentifyingChanged(bool value)
         {
             Blink(null);
-            if (value) IdentifyMessage = LocalizationService.Instance["Identify is on. Click a key to blink its light on your device."];
         }
 
         partial void OnCanIdentifyChanged(bool value)
@@ -107,11 +106,15 @@ namespace Chromatics.ViewModels.Mapping
             _identified = led;
             bool isBlinking = _blinkCallback?.Invoke(led) ?? false;
             foreach (var keycap in Keycaps) keycap.IsBlinking = isBlinking && keycap.LedType == led;
-            if (led == null) return;
+            if (led == null)
+            {
+                IdentifyMessage = LocalizationService.Instance["Identify is on. Click a key to blink its light on your device."];
+                return;
+            }
 
             var label = Keycaps.First(k => k.LedType == led).Label.Replace("\r\n", " ");
             IdentifyMessage = string.Format(LocalizationService.Instance[isBlinking
-                ? "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off."
+                ? "{0} is blinking on your device. Click it again to stop it, or click another key."
                 : "Your device has no light for {0}. Click another key."], label);
         }
 
@@ -120,8 +123,7 @@ namespace Chromatics.ViewModels.Mapping
         public void SetPickKeyCallback(Action<LedId> callback) => _pickKeyCallback = callback;
         public void InvokePickKey(LedId ledId)
         {
-            if (IsIdentifying && ledId == _identified) IsIdentifying = false;
-            else if (IsIdentifying) Blink(ledId);
+            if (IsIdentifying) Blink(ledId == _identified ? null : ledId);
             else _pickKeyCallback?.Invoke(ledId);
         }
 

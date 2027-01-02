@@ -12,7 +12,7 @@ namespace Chromatics.ViewModels.Mapping
     // into a Canvas without re-deriving row layout.
     public sealed partial class KeycapViewModel : ObservableObject
     {
-        public string Label { get; }
+        [ObservableProperty] private string _label;
         public LedId LedType { get; }
         public double Width { get; }
         public double Height { get; }
@@ -47,7 +47,7 @@ namespace Chromatics.ViewModels.Mapping
                                double defaultX, double defaultY,
                                double width, double height)
         {
-            Label = label;
+            _label = label;
             LedType = ledType;
             _x = x;
             _y = y;

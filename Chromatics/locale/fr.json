@@ -1098,5 +1098,11 @@
   "Your device has no light for {0}. Click another key.": "Votre appareil n’a pas d’éclairage pour {0}. Cliquez sur une autre touche.",
   "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 calque de surbrillance ou de raccourcis utilise les touches selon la lettre imprimée dessus. Le traduire afin que les mêmes lettres restent éclairées sur votre nouvelle disposition ?",
   "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} calques de surbrillance ou de raccourcis utilisent les touches selon la lettre imprimée dessus. Les traduire afin que les mêmes lettres restent éclairées sur votre nouvelle disposition ?",
-  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.": "{0} clignote sur votre appareil. Cliquez sur une autre touche, ou cliquez à nouveau sur {0} pour désactiver l’identification."
+  "{0} is blinking on your device. Click it again to stop it, or click another key.": "{0} clignote sur votre appareil. Cliquez à nouveau dessus pour l’arrêter, ou cliquez sur une autre touche.",
+  "Scroll wheel": "Molette",
+  "Backlight": "Rétroéclairage",
+  "Logo": "Logo",
+  "Left {0}": "Gauche {0}",
+  "Right {0}": "Droite {0}",
+  "Bottom {0}": "Bas {0}"
 }

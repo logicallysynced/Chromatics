@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.44
+## 4.5.45
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -13,6 +13,7 @@ All notable changes to Chromatics are documented here.
 - You can choose the keyboard's shape with the new "Keyboard Shape" option under Appearance & Language in Settings.
 - Fixed the Mappings tab, "Keybinds" layers and some effects lighting the wrong keys on AZERTY and QWERTZ keyboards. If you use one of these, check the keys on your layers.
 - Mice, headsets and other devices in the Mappings tab now start with their lights in the right places, if the device reports them. Keys you moved stay where you put them.
+- Razer mice in the Mappings tab now show only the lights a Razer mouse can have, with names such as "Logo" and "Scroll wheel" instead of numbers. The Naga V2 Pro shows its two lights.
 - The Console tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.

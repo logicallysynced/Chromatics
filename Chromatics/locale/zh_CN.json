@@ -1098,5 +1098,11 @@
   "Your device has no light for {0}. Click another key.": "你的设备没有 {0} 对应的灯光。请点击另一个按键。",
   "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 个高亮或按键绑定层按键帽上印刷的字母来使用按键。是否将其转换，以便相同的字母在新布局中保持亮起？",
   "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} 个高亮或按键绑定层按键帽上印刷的字母来使用按键。是否将它们转换，以便相同的字母在新布局中保持亮起？",
-  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.": "{0} 正在你的设备上闪烁。点击另一个按键，或再次点击 {0} 以关闭识别。"
+  "{0} is blinking on your device. Click it again to stop it, or click another key.": "你设备上的 {0} 正在闪烁。再次点击它可停止闪烁，或点击另一个按键。",
+  "Scroll wheel": "滚轮",
+  "Backlight": "背光",
+  "Logo": "徽标",
+  "Left {0}": "左侧 {0}",
+  "Right {0}": "右侧 {0}",
+  "Bottom {0}": "底部 {0}"
 }

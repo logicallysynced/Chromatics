@@ -148,7 +148,22 @@ namespace Chromatics.ViewModels.Mapping
         private void OnLocalizationVersionChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(LocalizationService.Version))
+            {
                 OnPropertyChanged(nameof(RotatingTip));
+                TranslateMouseLights();
+            }
+        }
+
+        private void TranslateMouseLights()
+        {
+            foreach (var drawn in VirtualDevices)
+            {
+                if (_connectedDevices == null || !_connectedDevices.TryGetValue(drawn.DeviceId, out var device)) continue;
+                if (!RazerMouseLights.IsRazerMouse(device)) continue;
+
+                var names = RazerMouseLights.Names(device.DeviceInfo.Model);
+                foreach (var keycap in drawn.Keycaps) keycap.Label = names.GetValueOrDefault(keycap.LedType, keycap.Label);
+            }
         }
 
         public void Dispose()
@@ -659,9 +674,18 @@ namespace Chromatics.ViewModels.Mapping
                 // keyboards fall through here too: their LedIds (Keyboard_Custom1..N
                 // or a handful of named keys) get the same flat grid render as
                 // any non-keyboard device.
+                var centres = LightPositions.Read(device);
+                IReadOnlyDictionary<LedId, string> names = null;
+                if (RazerMouseLights.IsRazerMouse(device))
+                {
+                    names = RazerMouseLights.Names(device.DeviceInfo.Model);
+                    available.IntersectWith(names.Keys);
+                    centres = centres.Where(c => available.Contains(c.Key)).ToDictionary();
+                }
+
                 var keys = available
                     .OrderBy(id => (int)id)
-                    .Select(id => new KeyboardKey(id.ToString(), id))
+                    .Select(id => new KeyboardKey(names?[id] ?? id.ToString(), id))
                     .ToList();
                 // For zone-lit keyboards, report LedMatrix as the VM's device
                 // type so VirtualDeviceViewModel.Build()'s internal routing
@@ -674,7 +698,7 @@ namespace Chromatics.ViewModels.Mapping
                 // LayerCopier, raid-effect device-type gates).
                 var vmDeviceType = isKeyboard ? RGBDeviceType.LedMatrix : device.DeviceInfo.DeviceType;
                 vdvm = VirtualDeviceViewModel.BuildFromKeys(deviceId, device.DeviceInfo.DeviceName, vmDeviceType, keys, available,
-                                                            LightPositions.Read(device));
+                                                            centres);
             }
 
             vdvm.SetPickKeyCallback(PickKey);
@@ -829,7 +853,11 @@ namespace Chromatics.ViewModels.Mapping
         {
             var device = SelectedVirtualDevice;
             if (device == null) return;
-            var ledToIndex = _pendingKeySelection.ToDictionary(kvp => kvp.Value, kvp => kvp.Key);
+            // Older layers can hold lights that are no longer drawn. Number only
+            // the ones on screen.
+            var drawn = device.Keycaps.Select(k => k.LedType).ToHashSet();
+            var ledToIndex = _pendingKeySelection.Where(kvp => drawn.Contains(kvp.Value)).OrderBy(kvp => kvp.Key)
+                .Select((kvp, i) => (kvp.Value, Number: i + 1)).ToDictionary(k => k.Value, k => k.Number);
             bool anyEditing = Layers.Any(l => l.IsEditing);
             foreach (var keycap in device.Keycaps)
             {

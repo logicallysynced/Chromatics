@@ -15,6 +15,7 @@ Parent: [view models guide](../AGENTS.md). Controls are in [Mapping views](../..
 - `LayerTypeOption.cs`: one entry in a layer type list.
 - `LightPositions.cs`: turns the light positions a device reports into keycap positions. Returns null when they are no use.
 - `MappingViewModel.cs`: devices, layer list, key picking, preview, and default layers for a device with none.
+- `RazerMouseLights.cs`: the names of the lights a Razer mouse can have. Add a model here once somebody has checked it.
 - `VirtualDeviceViewModel.cs`: keycap geometry. Keyboards show the full layout. Other devices show draggable keys at their reported positions, or on a grid.
 
 ## Rules
