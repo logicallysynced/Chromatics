@@ -10,6 +10,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
     {
         public override string DevicePath => def.DeviceId;
 
+        /// <summary>The ids 4.4 gave keys that are now named by their place, and the ids they have now.</summary>
+        public IReadOnlyDictionary<LedId, LedId> MovedKeys { get; private set; } = new Dictionary<LedId, LedId>();
+
         // Windows cannot say what the lamps showed before. Most devices keep the last
         // frame, and setting LampArray.IsEnabled to false broke turning them on again
         // in the same session.
@@ -69,7 +72,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     assigned.Add(lampIndex);
                 }
 
-                NameKeysByPlace(keys, lamps);
+                MovedKeys = NameKeysByPlace(keys, lamps);
                 assigned = [.. keys.Values];
                 foreach (var (ledId, lampIndex) in keys)
                 {
@@ -131,8 +134,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             [LedId.Keyboard_EqualsAndPlus] = LedId.Keyboard_BracketRight,
         };
 
-        // The lamp positions tell which way Windows looked the keys up.
-        public static void NameKeysByPlace(Dictionary<LedId, int> keys, ILamps lamps)
+        /// <summary>Renames the keys if the lamp positions show that Windows looked them up by their code.</summary>
+        /// <returns>Old id to new, for the keys that were renamed.</returns>
+        public static IReadOnlyDictionary<LedId, LedId> NameKeysByPlace(Dictionary<LedId, int> keys, ILamps lamps)
         {
             float? Y(LedId key) => keys.TryGetValue(key, out int lamp) ? lamps.PositionOf(lamp)?.Y : null;
 
@@ -142,14 +146,20 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
             var codes = IsInRowOf(LedId.Keyboard_Q, LedId.Keyboard_G, LedId.Keyboard_T) ? _codesOnAzerty
                 : IsInRowOf(LedId.Keyboard_Y, LedId.Keyboard_B, LedId.Keyboard_T) ? _codesOnQwertz : null;
-            if (codes == null) return;
+            var moved = new Dictionary<LedId, LedId>();
+            if (codes == null) return moved;
 
             var found = new Dictionary<LedId, int>(keys);
             foreach (var (place, code) in codes)
             {
-                if (found.TryGetValue(code, out int lamp)) keys[place] = lamp;
+                if (found.TryGetValue(code, out int lamp))
+                {
+                    keys[place] = lamp;
+                    moved[code] = place;
+                }
                 else keys.Remove(place);
             }
+            return moved;
         }
 
         private void AddLed(LedCollection.Builder leds, ILamps lamps, int lampIndex, LedId ledId, float mmToUnits)

@@ -1,5 +1,6 @@
 #nullable enable
 using Chromatics.Extensions.RGB.NET.Devices;
+using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
 using RGB.NET.Core;
 using RGB.NET.Devices.Novation;
 using RGB.NET.Devices.OpenRGB;
@@ -12,7 +13,11 @@ namespace Chromatics.Helpers.SavedDevices
     /// <summary>Reads what the saved files need to know from a connected device.</summary>
     public static class FoundDevices
     {
-        public static FoundDevice Describe(IRGBDevice device) => Describe(device.Id, device.DeviceInfo, device is IOwnDevice);
+        public static FoundDevice Describe(IRGBDevice device)
+        {
+            var found = Describe(device.Id, device.DeviceInfo, device is IOwnDevice);
+            return device is DynamicLightingDevice lighting ? found with { MovedKeys = lighting.MovedKeys } : found;
+        }
 
         public static FoundDevice Describe(DeviceId id, IRGBDeviceInfo info, bool isOurs)
         {

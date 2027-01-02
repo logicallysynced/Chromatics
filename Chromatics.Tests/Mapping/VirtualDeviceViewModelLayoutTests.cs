@@ -153,4 +153,29 @@ public class VirtualDeviceViewModelLayoutTests : IDisposable
         Assert.Equal((72.0, 0.0), (vm.Keycaps[1].X, vm.Keycaps[1].Y));
         Assert.NotEqual(vm.Keycaps[1].X, vm.Keycaps[1].DefaultX);
     }
+
+    // An import changes the positions of a device that is already drawn.
+    [Fact]
+    public void PositionsAreAppliedTheSameWayLater()
+    {
+        var id = NewDevice();
+        var vm = Draw(id, (10, 0), (0, 20), (10, 10));
+        var start = Places(vm);
+
+        MappingLayers.SetDeviceKeyPosition(id, LedId.Mouse1, 0, 92);
+        vm.ApplySavedPositions();
+        Assert.Equal(Places(Draw(id, (10, 0), (0, 20), (10, 10))), Places(vm));
+        AssertNoOverlap(vm);
+
+        MappingLayers.SetDeviceKeyPosition(id, LedId.Mouse1, 1200, 700);
+        vm.ApplySavedPositions();
+        Assert.Equal((1264.0, 738.0), (vm.Width, vm.Height));
+
+        MappingLayers.ClearDeviceLayoutOverrides(id);
+        vm.ApplySavedPositions();
+        Assert.Equal(start, Places(vm));
+        Assert.Equal((960.0, 520.0), (vm.Width, vm.Height));
+
+        static List<(double, double)> Places(VirtualDeviceViewModel vm) => [.. vm.Keycaps.Select(k => (k.X, k.Y))];
+    }
 }

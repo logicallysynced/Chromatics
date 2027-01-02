@@ -290,7 +290,7 @@ namespace Chromatics.Helpers
 
                 var wrapper = new MappingFileV3
                 {
-                    schemaVersion = MappingFileV3.SchemaFor(convertedSnapshot),
+                    schemaVersion = MappingFileV3.CurrentSchema,
                     layers = layersSnapshot,
                     deviceLayouts = layoutsSnapshot,
                     deviceBrightness = brightnessSnapshot,
@@ -546,6 +546,8 @@ namespace Chromatics.Helpers
                             Converters = { new DictionaryConverter() }
                         }));
 
+                    if ((int)obj["schemaVersion"] < MappingFileV3.MovementKeysByPlace) MappingLayers.RestoreMovementKeys(layers);
+
                     var deviceLayouts = obj["deviceLayouts"]?
                         .ToObject<Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>>()
                         ?? new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>();
@@ -598,6 +600,7 @@ namespace Chromatics.Helpers
                     {
                         Converters = { new DictionaryConverter() }
                     }));
+                MappingLayers.RestoreMovementKeys(legacy);
                 return (legacy,
                     new Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>>(),
                     new Dictionary<Guid, int>(),
@@ -679,7 +682,7 @@ namespace Chromatics.Helpers
 
                 var wrapper = new MappingFileV3
                 {
-                    schemaVersion = MappingFileV3.SchemaFor(convertedDevices),
+                    schemaVersion = MappingFileV3.CurrentSchema,
                     layers = layersCopy,
                     deviceLayouts = NumberKeys(deviceLayouts),
                     convertedDevices = [.. convertedDevices ?? []],

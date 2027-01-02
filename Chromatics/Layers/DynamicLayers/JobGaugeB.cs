@@ -43,7 +43,7 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
-            var reader = GameController.GetGameData()?.Reader;
+            var reader = layer.Enabled ? GameController.GetGameData()?.Reader : null;
             if (reader != null && reader.CanGetActors() && reader.CanGetJobResources())
             {
                 var player = reader.GetCurrentPlayer();

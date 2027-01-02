@@ -267,52 +267,51 @@ namespace Chromatics.ViewModels.Mapping
             var keycaps = new ObservableCollection<KeycapViewModel>();
             var shown = keys.Where(k => availableLeds == null || availableLeds.Contains(k.LedType)).ToList();
 
-            var grid = new Dictionary<LedId, (double X, double Y)>();
-            for (int i = 0; i < shown.Count; i++)
-                grid[shown[i].LedType] = (i % NonKbColumnCap * (NonKbKeyWidth + NonKbGap), i / NonKbColumnCap * (NonKbKeyHeight + NonKbGap));
-
             var defaults = LightPositions.Arrange(lightCentres, NonKbKeyWidth + NonKbGap, NonKbKeyHeight + NonKbGap, NonKbMinCanvasHeight);
-            if (defaults == null || shown.Any(k => !defaults.ContainsKey(k.LedType))) defaults = grid;
+            if (defaults == null || shown.Any(k => !defaults.ContainsKey(k.LedType))) defaults = Grid([.. shown.Select(k => k.LedType)]);
+
+            foreach (var key in shown)
+            {
+                var (x, y) = defaults[key.LedType];
+                keycaps.Add(new KeycapViewModel(key.visualName ?? key.LedType.ToString(), key.LedType, x, y, NonKbKeyWidth, NonKbKeyHeight));
+            }
+
+            var device = new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, NonKbMinCanvasWidth, NonKbMinCanvasHeight);
+            device.PlaceKeys(overrides);
+            return device;
+        }
+
+        /// <summary>Puts every key where the user moved it, or back at its start. Keyboards have no moved keys.</summary>
+        public void ApplySavedPositions()
+        {
+            if (SupportsDragReposition) PlaceKeys(MappingLayers.GetDeviceLayoutOverrides(DeviceId));
+        }
+
+        private void PlaceKeys(IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
+        {
+            var defaults = new Dictionary<LedId, (double X, double Y)>();
+            foreach (var key in Keycaps) defaults[key.LedType] = (key.DefaultX, key.DefaultY);
+            var grid = Grid([.. Keycaps.Select(k => k.LedType)]);
 
             // Older versions put every key on the grid and saved only the ones
             // people moved. Leave the rest on the grid if the new places would
             // put them under a moved key.
-            var start = CoversMovedKey(defaults, overrides) && !CoversMovedKey(grid, overrides) ? grid : defaults;
+            var start = CoversMovedKey(defaults, moved) && !CoversMovedKey(grid, moved) ? grid : defaults;
 
-            double maxX = 0;
-            double maxY = 0;
+            foreach (var key in Keycaps)
+                (key.X, key.Y) = moved != null && moved.TryGetValue(key.LedType, out var pos) ? (pos.X, pos.Y) : start[key.LedType];
 
-            foreach (var key in shown)
-            {
-                var (defaultX, defaultY) = defaults[key.LedType];
-                var (x, y) = start[key.LedType];
+            // Reset moves keys without calling this, so the canvas has to fit both.
+            Width = Math.Max(NonKbMinCanvasWidth, Keycaps.Select(k => Math.Max(k.X, k.DefaultX) + NonKbKeyWidth).DefaultIfEmpty().Max());
+            Height = Math.Max(NonKbMinCanvasHeight, Keycaps.Select(k => Math.Max(k.Y, k.DefaultY) + NonKbKeyHeight).DefaultIfEmpty().Max());
+        }
 
-                // A position the user set wins. The default is kept as
-                // DefaultX/Y so Reset can go back to it.
-                if (overrides != null && overrides.TryGetValue(key.LedType, out var pos))
-                {
-                    x = pos.X;
-                    y = pos.Y;
-                }
-
-                keycaps.Add(new KeycapViewModel(
-                    key.visualName ?? key.LedType.ToString(),
-                    key.LedType,
-                    x, y,
-                    defaultX, defaultY,
-                    NonKbKeyWidth, NonKbKeyHeight));
-
-                if (x + NonKbKeyWidth > maxX) maxX = x + NonKbKeyWidth;
-                if (y + NonKbKeyHeight > maxY) maxY = y + NonKbKeyHeight;
-            }
-
-            // Reset moves keys without a rebuild, so the canvas has to fit both.
-            foreach (var (defaultX, _) in defaults.Values)
-                maxX = Math.Max(maxX, defaultX + NonKbKeyWidth);
-
-            double canvasWidth  = Math.Max(maxX, NonKbMinCanvasWidth);
-            double canvasHeight = Math.Max(maxY, NonKbMinCanvasHeight);
-            return new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, canvasWidth, canvasHeight);
+        private static Dictionary<LedId, (double X, double Y)> Grid(IReadOnlyList<LedId> keys)
+        {
+            var grid = new Dictionary<LedId, (double X, double Y)>();
+            for (int i = 0; i < keys.Count; i++)
+                grid[keys[i]] = (i % NonKbColumnCap * (NonKbKeyWidth + NonKbGap), i / NonKbColumnCap * (NonKbKeyHeight + NonKbGap));
+            return grid;
         }
 
         private static bool CoversMovedKey(Dictionary<LedId, (double X, double Y)> places,

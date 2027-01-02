@@ -9,17 +9,17 @@ namespace Chromatics.Core;
 public static class TrayUpdateCheck
 {
     /// <summary>
-    /// Returns the update, or null when there is none or the window opened, which
-    /// does its own check. Right after Windows starts there is often no network
+    /// Returns the update, or null when there is none or the window has opened, which
+    /// does its own check. Closing the window to the tray does not start this again. Right after Windows starts there is often no network
     /// yet, so a check that could not finish is repeated.
     /// </summary>
-    public static async Task<T?> RunAsync<T>(Func<Task<(T? Update, bool Completed)>> check, Func<bool> isWindowOpen, TimeSpan pause, CancellationToken stop)
+    public static async Task<T?> RunAsync<T>(Func<Task<(T? Update, bool Completed)>> check, Func<bool> hasWindowOpened, TimeSpan pause, CancellationToken stop)
         where T : class
     {
-        while (!isWindowOpen())
+        while (!hasWindowOpened())
         {
             var (update, completed) = await check();
-            if (isWindowOpen()) return null;
+            if (hasWindowOpened()) return null;
             if (update != null || completed) return update;
             await Task.Delay(pause, stop);
         }

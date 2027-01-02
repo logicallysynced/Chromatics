@@ -136,9 +136,11 @@ public class SavedFilesTests : IDisposable
 
     // Versions before 4.5.43 lit W, A, S and D on AZERTY instead of the movement keys.
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OnlyTheUntouchedOldMovementKeysOfAzertyAreCorrected(bool imported)
+    [InlineData(false, 9)]
+    [InlineData(true, 9)]
+    [InlineData(false, 10)]
+    [InlineData(true, 10)]
+    public void OnlyTheUntouchedOldMovementKeysOfAzertyAreCorrected(bool imported, int schema)
     {
         var old = LedKeyHelper.OldDefaultKeys_ReactiveWeather_AZERTY;
         var changed = new Dictionary<int, LedId>(old) { [1] = LedId.Keyboard_P };
@@ -151,18 +153,28 @@ public class SavedFilesTests : IDisposable
         if (imported)
         {
             MappingLayers.ExportMappingsToPath(file);
+            SetSchema(file);
             Import("old.chromatics4", _device, RGBDeviceType.Keyboard);
         }
         else
         {
             MappingLayers.SaveMappings();
+            SetSchema(Path.Combine(_folder, "layers.chromatics4"));
             Assert.True(MappingLayers.LoadMappings());
         }
 
-        Assert.Equal(LedKeyHelper.DefaultKeys_ReactiveWeather, KeysOf(1));
+        // In a newer file the same keys are the user's own choice.
+        Assert.Equal(schema < 10 ? LedKeyHelper.DefaultKeys_ReactiveWeather : old, KeysOf(1));
         Assert.Equal(changed, KeysOf(2));
         Assert.Equal(old, KeysOf(3));
 
+        void SetSchema(string path)
+        {
+            var json = JObject.Parse(File.ReadAllText(path));
+            Assert.Equal(10, (int)json["schemaVersion"]!);
+            json["schemaVersion"] = schema;
+            File.WriteAllText(path, json.ToString());
+        }
         void Add(int zindex, DynamicLayerType type, Dictionary<int, LedId> keys) =>
             MappingLayers.AddLayer(zindex, LayerType.DynamicLayer, _device, RGBDeviceType.Keyboard, (int)type, zindex, true, new(keys), false, LayerModes.None);
         Dictionary<int, LedId> KeysOf(int zindex) =>
@@ -199,7 +211,6 @@ public class SavedFilesTests : IDisposable
         MappingLayers.RegisterChange(_device, _swap);
         MappingLayers.ConvertDevice(_device, _swap);
         MappingLayers.ExportMappingsToPath(Path.Combine(_folder, "new.chromatics4"));
-        Assert.Equal(9, (int)JObject.Parse(File.ReadAllText(Path.Combine(_folder, "new.chromatics4")))["schemaVersion"]!);
 
         Import("new.chromatics4", _device, OldNames.Art);
 
@@ -232,7 +243,6 @@ public class SavedFilesTests : IDisposable
         Import("old.chromatics4", _device, RGBDeviceType.LedMatrix);
 
         Assert.Equal([LedId.Custom1, LedId.Custom2, LedId.Custom9], LightsOf(Assert.Single(MappingLayers.GetLayers().Values)));
-        Assert.Equal(8, (int)SavedLayers()["schemaVersion"]!);
     }
 
     [Fact]
@@ -246,15 +256,13 @@ public class SavedFilesTests : IDisposable
 
         Assert.False(MappingLayers.ConvertDevice(_device, _swap));
         Assert.Equal(LedId.Custom2, MappingLayers.GetLayer(_layer).deviceLeds[0]);
-        Assert.Equal(9, (int)SavedLayers()["schemaVersion"]!);
     }
 
     [Fact]
-    public void UntilADeviceIsConvertedTheFileStaysVersion8()
+    public void WithoutAConvertedDeviceTheFileListsNone()
     {
         MappingLayers.SaveMappings();
 
-        Assert.Equal(8, (int)SavedLayers()["schemaVersion"]!);
         Assert.Null(SavedLayers()["convertedDevices"]);
     }
 

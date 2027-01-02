@@ -47,7 +47,7 @@ These files hold hours of a user's work:
 
 ## Layer file schema
 
-Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. `MappingFileV3.SchemaFor` in `Layers/MappingLayers.cs` picks the number for both saving and exporting. Version 9 is only written once a device uses RGB.NET 4.0 light ids. Users go back to 4.4 and forward again, so a version 9 file must load there and survive a save.
+Bump `schemaVersion` when a layer file can hold something new, including a new layer type that leaves the shape unchanged. The number is `MappingFileV3.CurrentSchema` in `Layers/MappingLayers.cs`, for both saving and exporting. Users go back to 4.4 and forward again, so today's file must load there and survive a save.
 
 Add a line to the version history above `MappingFileV3`. `SanitizeLayerTypeIndexes` in `MappingLayers` resets unknown layer types on load and import.
 

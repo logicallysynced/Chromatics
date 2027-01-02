@@ -106,8 +106,10 @@ namespace Chromatics.Helpers.SavedDevices
         private bool Convert(Guid guid, FoundDevice device, IReadOnlyList<LedId> lights)
         {
             // Not marked as converted either, so RGB.NET's own provider can still
-            // take the device over and convert it then.
-            if (device.IsOurs) return false;
+            // take the device over and convert it then. A Dynamic Lighting keyboard
+            // is marked even if no key moved, because that changes when the user
+            // picks another keyboard layout in Windows.
+            if (device.IsOurs && !device.IsDynamicLightingKeyboard) return false;
 
             if (OldLights.Describe(device, lights) is not { } change)
             {

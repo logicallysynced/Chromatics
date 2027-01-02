@@ -1,6 +1,7 @@
 #nullable enable
 using RGB.NET.Core;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 
 namespace Chromatics.Helpers.SavedDevices
 {
@@ -11,6 +12,12 @@ namespace Chromatics.Helpers.SavedDevices
     {
         /// <summary>One of our own providers. They kept the names, types and light ids they had in 4.4.</summary>
         public bool IsOurs { get; init; }
+
+        /// <summary>A keyboard from our Dynamic Lighting provider, which named keys by their letter in 4.4 and names them by their place now.</summary>
+        public bool IsDynamicLightingKeyboard => IsOurs && Provider == "DynamicLighting" && DeviceType == RGBDeviceType.Keyboard;
+
+        /// <summary>Old light id to new, for a provider of ours that renamed some.</summary>
+        public IReadOnlyDictionary<LedId, LedId> MovedKeys { get; init; } = ReadOnlyDictionary<LedId, LedId>.Empty;
 
         public string Serial { get; init; } = "";
 

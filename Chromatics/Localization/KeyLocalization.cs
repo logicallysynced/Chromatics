@@ -18,6 +18,17 @@ namespace Chromatics.Localization
         {
             [LedId.Keyboard_Y] = "Z",
             [LedId.Keyboard_Z] = "Y",
+            [LedId.Keyboard_GraveAccentAndTilde] = "^",
+            [LedId.Keyboard_MinusAndUnderscore] = "ß",
+            [LedId.Keyboard_EqualsAndPlus] = "´",
+            [LedId.Keyboard_BracketLeft] = "Ü",
+            [LedId.Keyboard_BracketRight] = "+",
+            [LedId.Keyboard_Backslash] = "#",
+            [LedId.Keyboard_NonUsTilde] = "#",
+            [LedId.Keyboard_SemicolonAndColon] = "Ö",
+            [LedId.Keyboard_ApostropheAndDoubleQuote] = "Ä",
+            [LedId.Keyboard_NonUsBackslash] = "<",
+            [LedId.Keyboard_SlashAndQuestionMark] = "-",
         };
 
         private static readonly Dictionary<LedId, string> _printedOnAzerty = new()
@@ -31,7 +42,34 @@ namespace Chromatics.Localization
             [LedId.Keyboard_CommaAndLessThan] = ";",
             [LedId.Keyboard_PeriodAndBiggerThan] = ":",
             [LedId.Keyboard_SlashAndQuestionMark] = "!",
+            [LedId.Keyboard_GraveAccentAndTilde] = "²",
+            [LedId.Keyboard_MinusAndUnderscore] = ")",
+            [LedId.Keyboard_BracketLeft] = "^",
+            [LedId.Keyboard_BracketRight] = "$",
+            [LedId.Keyboard_Backslash] = "*",
+            [LedId.Keyboard_NonUsTilde] = "*",
+            [LedId.Keyboard_ApostropheAndDoubleQuote] = "ù",
+            [LedId.Keyboard_NonUsBackslash] = "<",
         };
+
+        private static readonly Dictionary<LedId, string> _numberKeysOnAzerty = new()
+        {
+            [LedId.Keyboard_1] = "&",
+            [LedId.Keyboard_2] = "é",
+            [LedId.Keyboard_3] = "\"",
+            [LedId.Keyboard_4] = "'",
+            [LedId.Keyboard_5] = "(",
+            [LedId.Keyboard_6] = "-",
+            [LedId.Keyboard_7] = "è",
+            [LedId.Keyboard_8] = "_",
+            [LedId.Keyboard_9] = "ç",
+            [LedId.Keyboard_0] = "à",
+        };
+
+        // AZERTY types a symbol on the number row without Shift, and the game may
+        // name the key by that instead of the digit.
+        public static string NumberKeySymbol(LedId led, KeyboardLocalization locale) =>
+            locale == KeyboardLocalization.azerty ? _numberKeysOnAzerty.GetValueOrDefault(led) : null;
 
         // What the key says if the layout moved it, or null if it matches a US keyboard.
         public static string MovedKeyName(LedId led, KeyboardLocalization locale) => locale switch
@@ -92,7 +130,7 @@ namespace Chromatics.Localization
                         break;
                     case LedId.Keyboard_LeftShift:
                         keys.Add(new KeyboardKey(key.visualName, key.LedType, true, false, 12, 7, 0, 38.75));
-                        keys.Add(new KeyboardKey(locale == KeyboardLocalization.qwerty ? "\\" : "< >", LedId.Keyboard_NonUsBackslash));
+                        keys.Add(new KeyboardKey(locale == KeyboardLocalization.qwerty ? "\\" : "<", LedId.Keyboard_NonUsBackslash));
                         break;
                     default:
                         keys.Add(key);
@@ -276,7 +314,7 @@ namespace Chromatics.Localization
             new KeyboardKey("SCRL\r\nLOCK", LedId.Keyboard_ScrollLock, true, false, 9),
             new KeyboardKey("PAUSE", LedId.Keyboard_PauseBreak, true, true, 9),
 
-            new KeyboardKey("~", LedId.Keyboard_GraveAccentAndTilde, true, false, 12, 7, 8.75),
+            new KeyboardKey("^", LedId.Keyboard_GraveAccentAndTilde, true, false, 12, 7, 8.75),
             new KeyboardKey("1", LedId.Keyboard_1),
             new KeyboardKey("2", LedId.Keyboard_2),
             new KeyboardKey("3", LedId.Keyboard_3),
@@ -287,8 +325,8 @@ namespace Chromatics.Localization
             new KeyboardKey("8", LedId.Keyboard_8),
             new KeyboardKey("9", LedId.Keyboard_9),
             new KeyboardKey("0", LedId.Keyboard_0),
-            new KeyboardKey("-", LedId.Keyboard_MinusAndUnderscore),
-            new KeyboardKey("=", LedId.Keyboard_EqualsAndPlus),
+            new KeyboardKey("ß", LedId.Keyboard_MinusAndUnderscore),
+            new KeyboardKey("´", LedId.Keyboard_EqualsAndPlus),
             new KeyboardKey("BACKSPACE", LedId.Keyboard_Backspace, true, false, 12, 7, 0, 65),
 
             new KeyboardKey("INS", LedId.Keyboard_Insert, true, false, 9, 8.75),
@@ -311,9 +349,9 @@ namespace Chromatics.Localization
             new KeyboardKey("I", LedId.Keyboard_I),
             new KeyboardKey("O", LedId.Keyboard_O),
             new KeyboardKey("P", LedId.Keyboard_P),
-            new KeyboardKey("{", LedId.Keyboard_BracketLeft),
-            new KeyboardKey("}", LedId.Keyboard_BracketRight),
-            new KeyboardKey("\\", LedId.Keyboard_Backslash, true, false, 12, 7, 0, 47.5),
+            new KeyboardKey("Ü", LedId.Keyboard_BracketLeft),
+            new KeyboardKey("+", LedId.Keyboard_BracketRight),
+            new KeyboardKey("#", LedId.Keyboard_Backslash, true, false, 12, 7, 0, 47.5),
 
             new KeyboardKey("DEL", LedId.Keyboard_Delete, true, false, 9, 8.75),
             new KeyboardKey("END", LedId.Keyboard_End, true, false, 9),
@@ -334,8 +372,8 @@ namespace Chromatics.Localization
             new KeyboardKey("J", LedId.Keyboard_J),
             new KeyboardKey("K", LedId.Keyboard_K),
             new KeyboardKey("L", LedId.Keyboard_L),
-            new KeyboardKey(":", LedId.Keyboard_SemicolonAndColon),
-            new KeyboardKey("\"", LedId.Keyboard_ApostropheAndDoubleQuote),
+            new KeyboardKey("Ö", LedId.Keyboard_SemicolonAndColon),
+            new KeyboardKey("Ä", LedId.Keyboard_ApostropheAndDoubleQuote),
             new KeyboardKey("ENTER", LedId.Keyboard_Enter, true, false, 12, 7, 0, 73.75),
 
             new KeyboardKey("4", LedId.Keyboard_Num4, true, false, 12, 122.5),
@@ -350,9 +388,9 @@ namespace Chromatics.Localization
             new KeyboardKey("B", LedId.Keyboard_B),
             new KeyboardKey("N", LedId.Keyboard_N),
             new KeyboardKey("M", LedId.Keyboard_M),
-            new KeyboardKey("<", LedId.Keyboard_CommaAndLessThan),
-            new KeyboardKey(">", LedId.Keyboard_PeriodAndBiggerThan),
-            new KeyboardKey("?", LedId.Keyboard_SlashAndQuestionMark),
+            new KeyboardKey(",", LedId.Keyboard_CommaAndLessThan),
+            new KeyboardKey(".", LedId.Keyboard_PeriodAndBiggerThan),
+            new KeyboardKey("-", LedId.Keyboard_SlashAndQuestionMark),
             new KeyboardKey("SHIFT", LedId.Keyboard_RightShift, true, false, 12, 7, 0, 91.25),
 
             new KeyboardKey("UP", LedId.Keyboard_ArrowUp, true, false, 9, 43.75),
@@ -427,7 +465,7 @@ namespace Chromatics.Localization
             new KeyboardKey("SCRL\r\nLOCK", LedId.Keyboard_ScrollLock, true, false, 9),
             new KeyboardKey("PAUSE", LedId.Keyboard_PauseBreak, true, true, 9),
 
-            new KeyboardKey("~", LedId.Keyboard_GraveAccentAndTilde, true, false, 12, 7, 8.75),
+            new KeyboardKey("²", LedId.Keyboard_GraveAccentAndTilde, true, false, 12, 7, 8.75),
             new KeyboardKey("1", LedId.Keyboard_1),
             new KeyboardKey("2", LedId.Keyboard_2),
             new KeyboardKey("3", LedId.Keyboard_3),
@@ -438,7 +476,7 @@ namespace Chromatics.Localization
             new KeyboardKey("8", LedId.Keyboard_8),
             new KeyboardKey("9", LedId.Keyboard_9),
             new KeyboardKey("0", LedId.Keyboard_0),
-            new KeyboardKey("-", LedId.Keyboard_MinusAndUnderscore),
+            new KeyboardKey(")", LedId.Keyboard_MinusAndUnderscore),
             new KeyboardKey("=", LedId.Keyboard_EqualsAndPlus),
             new KeyboardKey("BACKSPACE", LedId.Keyboard_Backspace, true, false, 12, 7, 0, 65),
 
@@ -462,9 +500,9 @@ namespace Chromatics.Localization
             new KeyboardKey("I", LedId.Keyboard_I),
             new KeyboardKey("O", LedId.Keyboard_O),
             new KeyboardKey("P", LedId.Keyboard_P),
-            new KeyboardKey("{", LedId.Keyboard_BracketLeft),
-            new KeyboardKey("}", LedId.Keyboard_BracketRight),
-            new KeyboardKey("\\", LedId.Keyboard_Backslash, true, false, 12, 7, 0, 47.5),
+            new KeyboardKey("^", LedId.Keyboard_BracketLeft),
+            new KeyboardKey("$", LedId.Keyboard_BracketRight),
+            new KeyboardKey("*", LedId.Keyboard_Backslash, true, false, 12, 7, 0, 47.5),
 
             new KeyboardKey("DEL", LedId.Keyboard_Delete, true, false, 9, 8.75),
             new KeyboardKey("END", LedId.Keyboard_End, true, false, 9),

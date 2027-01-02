@@ -36,7 +36,7 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
-            var reader = GameController.GetGameData()?.Reader;
+            var reader = layer.Enabled ? GameController.GetGameData()?.Reader : null;
             var player = reader != null && reader.CanGetActors() ? reader.GetCurrentPlayer().Entity : null;
             Show(layer, player is null ? null : (player.HPCurrent, player.HPMax));
         }

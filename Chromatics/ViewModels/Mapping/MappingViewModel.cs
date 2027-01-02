@@ -546,30 +546,10 @@ namespace Chromatics.ViewModels.Mapping
             RefreshLayers();
         }
 
-        // Applies the current MappingLayers device-layout overrides to every
-        // keycap on every virtual device. Called after import so newly-loaded
-        // positions take effect without tearing down and rebuilding the VMs.
-        // Keys with no override are returned to their grid-computed defaults.
+        // After an import, so the new positions show without rebuilding the devices.
         private void RefreshVirtualDevicePositions()
         {
-            foreach (var device in VirtualDevices)
-            {
-                if (device.DeviceType == RGBDeviceType.Keyboard) continue;
-                var overrides = MappingLayers.GetDeviceLayoutOverrides(device.DeviceId);
-                foreach (var keycap in device.Keycaps)
-                {
-                    if (overrides != null && overrides.TryGetValue(keycap.LedType, out var pos))
-                    {
-                        keycap.X = pos.X;
-                        keycap.Y = pos.Y;
-                    }
-                    else
-                    {
-                        keycap.X = keycap.DefaultX;
-                        keycap.Y = keycap.DefaultY;
-                    }
-                }
-            }
+            foreach (var device in VirtualDevices) device.ApplySavedPositions();
         }
 
         private void OnKeyboardLayoutChanged(object sender, KeyboardLayoutChangedEventArgs e)

@@ -34,7 +34,7 @@ namespace Chromatics.Helpers.SavedDevices
                 return new DeviceChange(oldType, device.DeviceType, moved, order);
             }
 
-            var changed = device.Provider switch
+            IReadOnlyDictionary<LedId, LedId> changed = device.Provider switch
             {
                 "PlayStation" => Shift(lights, LedId.Custom1, LedId.GameController1),
                 "Asus" when device.DeviceType == OldNames.Chassis => Shift(lights, LedId.Unknown1, Chassis1),
@@ -42,7 +42,8 @@ namespace Chromatics.Helpers.SavedDevices
                 "Asus" when device.DeviceType == RGBDeviceType.Keyboard =>
                     Shift([.. lights.Where(light => light is >= F13 and <= F13 + 2)], LedId.Keyboard_Custom1, F13),
                 "OpenRGB" => OpenRgb(oldType, lights),
-                _ => []
+                _ when device.IsDynamicLightingKeyboard => device.MovedKeys,
+                _ => new Dictionary<LedId, LedId>()
             };
             return new DeviceChange(oldType, device.DeviceType, changed);
         }

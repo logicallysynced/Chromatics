@@ -88,10 +88,14 @@ public class DynamicLightingProviderTests : ProviderTest
         for (int lamp = 0; lamp < places.Count; lamp++)
             if (codes.GetValueOrDefault(places[lamp].Name, places[lamp].Name) is { Length: > 0 } code) keys[Key(code)] = lamp;
 
-        DynamicLightingDevice.NameKeysByPlace(keys, lamps);
+        var old = new Dictionary<LedId, int>(keys);
+        var renamed = DynamicLightingDevice.NameKeysByPlace(keys, lamps);
 
         var expected = places.Select((place, lamp) => (place.Name, lamp)).Where(p => codes.GetValueOrDefault(p.Name) != "");
         Assert.Equal(expected.Select(p => (Key(p.Name), p.lamp)), keys.Select(k => (k.Key, k.Value)).OrderBy(k => k.Value));
+        // A saved layer follows its light.
+        Assert.Equal(old.Where(k => !keys.Contains(k)).Select(k => k.Key).Order(), renamed.Keys.Order());
+        Assert.All(renamed, r => Assert.Equal(old[r.Key], keys[r.Value]));
 
         static LedId Key(string name) => Enum.Parse<LedId>("Keyboard_" + name);
     }

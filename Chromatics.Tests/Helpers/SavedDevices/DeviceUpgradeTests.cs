@@ -79,6 +79,51 @@ public class DeviceUpgradeTests : IDisposable
         Assert.False(MappingLayers.IsConverted(N("Wall")) || MappingLayers.IsConverted(N("Bulb")));
     }
 
+    private static readonly FoundDevice _lighting =
+        new("DynamicLighting", "1", RGBDeviceType.Keyboard, "Maker", "Lighting", "Lighting") { IsOurs = true };
+    private static readonly Dictionary<LedId, LedId> _azerty = new()
+    {
+        [LedId.Keyboard_A] = LedId.Keyboard_Q, [LedId.Keyboard_Q] = LedId.Keyboard_A,
+        [LedId.Keyboard_Z] = LedId.Keyboard_W, [LedId.Keyboard_W] = LedId.Keyboard_Z,
+    };
+
+    // 4.4 named the keys of a Dynamic Lighting keyboard by their letter.
+    [Fact]
+    public void LayersOfADynamicLightingKeyboardFollowTheirKeysOnce()
+    {
+        AddLayer(N("Lighting"), RGBDeviceType.Keyboard, LedId.Keyboard_A, LedId.Keyboard_Z, LedId.Keyboard_E);
+
+        for (var launch = 0; launch < 3; launch++)
+        {
+            Launch().Add(_lighting with { MovedKeys = _azerty }, [LedId.Keyboard_Q]);
+            Assert.Equal([LedId.Keyboard_Q, LedId.Keyboard_W, LedId.Keyboard_E], Lights(N("Lighting")));
+        }
+        Assert.Single(Backups());
+    }
+
+    [Fact]
+    public void AnotherWindowsLayoutLaterDoesNotMoveLayers()
+    {
+        AddLayer(N("Lighting"), RGBDeviceType.Keyboard, LedId.Keyboard_A, LedId.Keyboard_Z);
+
+        Launch().Add(_lighting, [LedId.Keyboard_A]);
+        Launch().Add(_lighting with { MovedKeys = _azerty }, [LedId.Keyboard_A]);
+
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_Z], Lights(N("Lighting")));
+    }
+
+    // Loading already turned the old default into the movement keys.
+    [Fact]
+    public void TheMovementKeysOfADynamicLightingKeyboardAreNotMovedTwice()
+    {
+        MappingLayers.AddLayer(0, LayerType.DynamicLayer, N("Lighting"), RGBDeviceType.Keyboard, (int)DynamicLayerType.ReactiveWeatherHighlight, 1, true,
+            new(LedKeyHelper.DefaultKeys_ReactiveWeather), false, LayerModes.None);
+
+        Launch().Add(_lighting with { MovedKeys = _azerty }, [LedId.Keyboard_Q]);
+
+        Assert.Equal(LedKeyHelper.DefaultKeys_ReactiveWeather.OrderBy(k => k.Key).Select(k => k.Value), Lights(N("Lighting")));
+    }
+
     [Fact]
     public void LayersAreConvertedOnceAndBackedUpFirst()
     {

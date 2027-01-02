@@ -20,7 +20,7 @@ namespace Chromatics.Tests.Layers;
 public sealed class LayersOnADeviceTests : IAsyncLifetime
 {
     private static int _lastId = 90100;
-    private static readonly LedId[] _keys = [LedId.Keyboard_Q, LedId.Keyboard_W, LedId.Keyboard_E, LedId.Keyboard_R];
+    private static readonly LedId[] _keys = [LedId.Keyboard_Q, LedId.Keyboard_W, LedId.Keyboard_4, LedId.Keyboard_BracketLeft];
 
     // Layer processors remember a layer by its id.
     private readonly int _id = ++_lastId;
@@ -99,12 +99,14 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
         Assert.Equal([ready, unused, unused, unused], Shown());
     }
 
-    // The keys are at the places of the US keys Q, W, E and R.
+    // The keys are at the places of the US keys Q, W, 4 and [.
     [Theory]
-    [InlineData(KeyboardLocalization.qwerty, "Q", "W")]
-    [InlineData(KeyboardLocalization.qwertz, "Q", "W")]
-    [InlineData(KeyboardLocalization.azerty, "A", "Z")]
-    public void Keybinds_LightTheKeyWithThatLetterPrintedOnIt(KeyboardLocalization layout, string first, string second)
+    [InlineData(KeyboardLocalization.qwerty, "Q", "W", "4", "[")]
+    [InlineData(KeyboardLocalization.qwertz, "Q", "W", "4", "Ü")]
+    [InlineData(KeyboardLocalization.qwertz, "q", "w", "4", "ü")]
+    [InlineData(KeyboardLocalization.azerty, "A", "Z", "4", "^")]
+    [InlineData(KeyboardLocalization.azerty, "A", "Z", "'", "^")]
+    public void Keybinds_LightTheKeyWithThatNamePrintedOnIt(KeyboardLocalization layout, params string[] names)
     {
         string ready = Hex(_palette.HotbarReady), unused = Hex(_palette.KeybindDisabled);
         var settings = AppSettings.GetSettings();
@@ -112,10 +114,11 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
         settings.keyboardLayout = layout;
         try
         {
-            KeybindsProcessor.Instance.Show(_layer, [Action(first)], Modifiers.None);
-            Assert.Equal([ready, unused, unused, unused], Shown());
-            KeybindsProcessor.Instance.Show(_layer, [Action(second)], Modifiers.None);
-            Assert.Equal([unused, ready, unused, unused], Shown());
+            foreach (var name in names)
+            {
+                KeybindsProcessor.Instance.Show(_layer, [Action(name)], Modifiers.None);
+                Assert.Equal(names.Select(n => n == name ? ready : unused), Shown());
+            }
         }
         finally
         {

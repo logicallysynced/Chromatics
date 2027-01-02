@@ -433,8 +433,13 @@ namespace Chromatics.Layers
         private static void MoveLights(Layer layer, DeviceChange change)
         {
             layer.deviceType = change.Type;
+            if (HasMovementKeys(layer, LedKeyHelper.DefaultKeys_ReactiveWeather)) return;
             layer.deviceLeds = layer.deviceLeds?.ToDictionary(led => led.Key, led => change.Changed.GetValueOrDefault(led.Value, led.Value));
         }
+
+        private static bool HasMovementKeys(Layer layer, Dictionary<int, LedId> keys) =>
+            layer.rootLayerType == LayerType.DynamicLayer && layer.layerTypeindex == (int)DynamicLayerType.ReactiveWeatherHighlight
+            && layer.deviceType == RGBDeviceType.Keyboard && layer.deviceLeds?.Count == keys.Count && !layer.deviceLeds.Except(keys).Any();
 
         private static bool MoveKeyPositions(Guid deviceId, DeviceChange change)
         {
@@ -473,7 +478,6 @@ namespace Chromatics.Layers
             if (tempLayers == null) return false;
 
             SanitizeLayerTypeIndexes(tempLayers);
-            RestoreMovementKeys(tempLayers);
 
             // Device layout overrides live in a separate top-level field in the
             // V3 file, so they come through as-is without going near the layer
@@ -566,18 +570,15 @@ namespace Chromatics.Layers
             return true;
         }
 
-        // Only the untouched old default changes. For keys people chose
+        // For files from before MappingFileV3.MovementKeysByPlace. Only the
+        // untouched old default changes. For keys people chose
         // themselves there is no way to tell whether the letter or the light was
         // meant, so those keep their lights.
-        private static void RestoreMovementKeys(ConcurrentDictionary<int, Layer> layers)
+        public static void RestoreMovementKeys(ConcurrentDictionary<int, Layer> layers)
         {
             foreach (var layer in layers.Values)
             {
-                if (layer.rootLayerType != LayerType.DynamicLayer || layer.layerTypeindex != (int)DynamicLayerType.ReactiveWeatherHighlight) continue;
-                if (layer.deviceType != RGBDeviceType.Keyboard || layer.deviceLeds == null) continue;
-
-                var old = LedKeyHelper.OldDefaultKeys_ReactiveWeather_AZERTY;
-                if (layer.deviceLeds.Count == old.Count && !layer.deviceLeds.Except(old).Any())
+                if (HasMovementKeys(layer, LedKeyHelper.OldDefaultKeys_ReactiveWeather_AZERTY))
                     layer.deviceLeds = new Dictionary<int, LedId>(LedKeyHelper.DefaultKeys_ReactiveWeather);
             }
         }
@@ -647,8 +648,6 @@ namespace Chromatics.Layers
             if (layers != null)
             {
                 SanitizeLayerTypeIndexes(layers);
-                RestoreMovementKeys(layers);
-
 
                 var migratedLayers = new Dictionary<int, Layer>();
                 var layersToMigrate = layers.Where(l => l.Value.layerVersion == "1").GroupBy(l => (l.Value.deviceType, Has40Lights(l.Value)));
@@ -826,15 +825,20 @@ namespace Chromatics.Layers
     //       positions (base 6 / dynamic 18) added in 4.3.28. Same
     //       SanitizeLayerTypeIndexes guard covers them.
     //   v9: + convertedDevices (devices whose light ids and device type are
-    //       the RGB.NET 4.0 ones). Only written once a device is converted,
-    //       so a build on 3.2 keeps writing v8. 4.4 drops fields it does not
+    //       the RGB.NET 4.0 ones). 4.4 drops fields it does not
     //       know when it saves, so each converted device also has a marker in
     //       disabledDevices, which 4.4 keeps. Also panelOrders, and lightIds
     //       on exported layers. deviceLayouts keys are numbers, because 4.4
     //       refuses the whole file over a light name it does not know.
+    //   v10: no shape change. In older files the default keys of a Reactive
+    //       Weather layer on AZERTY are the letters W, A, S and D. From here
+    //       on they are the movement keys, so loading leaves them alone.
     public class MappingFileV3
     {
-        public static int SchemaFor(IReadOnlyCollection<Guid> convertedDevices) => convertedDevices is { Count: > 0 } ? 9 : 8;
+        public const int CurrentSchema = 10;
+
+        /// <summary>The first schema whose movement keys are right on every keyboard layout.</summary>
+        public const int MovementKeysByPlace = 10;
 
         /// <summary>The value of <see cref="Layer.lightIds"/> for a layer with RGB.NET 4.0 light ids.</summary>
         public const int LightIds40 = 4;
@@ -842,7 +846,7 @@ namespace Chromatics.Layers
         /// <summary>Stands in for a converted device in <see cref="disabledDevices"/>.</summary>
         public static Guid MarkerFor(Guid deviceId) => Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid("converted " + deviceId);
 
-        public int schemaVersion { get; set; } = 8;
+        public int schemaVersion { get; set; } = CurrentSchema;
         public ConcurrentDictionary<int, Layer> layers { get; set; } = new ConcurrentDictionary<int, Layer>();
         public Dictionary<Guid, Dictionary<int, DeviceKeyPosition>> deviceLayouts { get; set; }
             = new Dictionary<Guid, Dictionary<int, DeviceKeyPosition>>();

@@ -236,6 +236,7 @@ namespace Chromatics.Views
         private Task _backendStart;
         private bool _backendStopped;
         private bool _askingAboutDevices;
+        private bool _hasOpened;
         private bool _updateChecked;
         private bool _updateCheckRunning;
         private TrayNotice _updateNotice;
@@ -243,6 +244,7 @@ namespace Chromatics.Views
 
         private async void OnOpened(object sender, EventArgs e)
         {
+            _hasOpened = true;
             _updateNotice?.Dispose();
             _updateNotice = null;
             ForceTaskbarIcon();
@@ -368,7 +370,7 @@ namespace Chromatics.Views
             try
             {
                 var update = await TrayUpdateCheck.RunAsync(
-                    () => UpdateService.CheckAsync(AppSettings.GetSettings().betaChannel), () => IsVisible, TimeSpan.FromMinutes(5), _closing.Token);
+                    () => UpdateService.CheckAsync(AppSettings.GetSettings().betaChannel), () => _hasOpened, TimeSpan.FromMinutes(5), _closing.Token);
                 if (update == null) return;
 
                 var loc = LocalizationService.Instance;

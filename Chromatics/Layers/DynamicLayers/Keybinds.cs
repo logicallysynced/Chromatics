@@ -54,7 +54,9 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer)
         {
-            var reader = GameController.GetGameData()?.Reader;
+            if (layer.deviceType != RGBDeviceType.Keyboard) return;
+
+            var reader = layer.Enabled ? GameController.GetGameData()?.Reader : null;
             var containers = reader != null && reader.CanGetActions() ? reader.GetActions().ActionContainers : null;
             Show(layer, containers?.Where(c => !hotbarTypes.Contains(c.ContainerType)).SelectMany(c => c.ActionItems), GetPushedModifiers());
         }
@@ -89,7 +91,7 @@ namespace Chromatics.Layers
                         groups[led] = group;
                     }
 
-                    if (colors.TryGetValue(GetKeyName(led.Id), out var color))
+                    if (GetKeyColor(colors, led.Id) is { } color)
                         Paint(group, color);
                     // While Ctrl, Alt or Shift is held, keys without a binding for it
                     // keep their colour.
@@ -115,8 +117,12 @@ namespace Chromatics.Layers
         }
 
         // The game names a key by what is printed on it.
-        private static string GetKeyName(LedId led) =>
-            KeyLocalization.MovedKeyName(led, AppSettings.GetSettings().keyboardLayout) ?? LedKeyHelper.LedIdToHotbarKeyConverter(led);
+        private static Color? GetKeyColor(Dictionary<string, Color> colors, LedId led)
+        {
+            var layout = AppSettings.GetSettings().keyboardLayout;
+            if (colors.TryGetValue(KeyLocalization.MovedKeyName(led, layout) ?? LedKeyHelper.LedIdToHotbarKeyConverter(led), out var color)) return color;
+            return KeyLocalization.NumberKeySymbol(led, layout) is { } symbol && colors.TryGetValue(symbol, out color) ? color : null;
+        }
 
         private static void Paint(EffectLedGroup group, Color color)
         {
@@ -128,7 +134,7 @@ namespace Chromatics.Layers
         private static Dictionary<string, Color> GetKeyColors(
             IEnumerable<Sharlayan.Core.ActionItem> actions, Modifiers pushed, PaletteColorModel palette, bool allowBleed)
         {
-            var colors = new Dictionary<string, Color>();
+            var colors = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
             foreach (var action in actions)
             {
                 if (!action.IsKeyBindAssigned || string.IsNullOrEmpty(action.Name) || string.IsNullOrEmpty(action.ActionKey)) continue;
