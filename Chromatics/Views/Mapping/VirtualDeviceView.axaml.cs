@@ -21,7 +21,7 @@ namespace Chromatics.Views.Mapping
     //
     // Handlers are registered via AddHandler with handledEventsToo:true because
     // the keycap Button marks PointerPressed as handled during its own click
-    // tracking — XAML-attached handlers with the default handledEventsToo=false
+    // tracking - XAML-attached handlers with the default handledEventsToo=false
     // never fire. Catching on the UserControl also lets us observe the move
     // and release events that Avalonia routes through the captured Button's
     // ancestor chain.
@@ -50,7 +50,7 @@ namespace Chromatics.Views.Mapping
 
         // See LayerListView.OnAttached: force the keycap ItemsControl to
         // regenerate its containers on first visual-tree attach. Same class of
-        // Avalonia bug — an ItemsControl bound to a pre-populated collection
+        // Avalonia bug - an ItemsControl bound to a pre-populated collection
         // inside an initially-deselected TabItem can come up with empty
         // containers until a full re-realisation.
         private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
@@ -111,7 +111,7 @@ namespace Chromatics.Views.Mapping
 
             // Only track while the primary button is actually held. In Avalonia
             // a stray PointerMoved can arrive after the Button's click logic
-            // has released capture — without this guard we'd "drag" the key
+            // has released capture - without this guard we'd "drag" the key
             // around as the cursor wanders.
             var props = e.GetCurrentPoint(items).Properties;
             if (!props.IsLeftButtonPressed)
@@ -146,7 +146,7 @@ namespace Chromatics.Views.Mapping
 
             if (_dragKeycap == null)
             {
-                // No drag was in progress — this is a plain click. If a layer is
+                // No drag was in progress - this is a plain click. If a layer is
                 // in edit mode, forward the led to MappingViewModel's PickKey.
                 if (clickedKeycap != null)
                     DeviceVm?.InvokePickKey(clickedKeycap.LedType);
@@ -162,7 +162,7 @@ namespace Chromatics.Views.Mapping
 
             if (!wasDragged)
             {
-                // Drag tracking started but never left the deadzone — treat as click.
+                // Drag tracking started but never left the deadzone - treat as click.
                 if (clickedKeycap != null)
                     DeviceVm?.InvokePickKey(clickedKeycap.LedType);
                 return;
@@ -175,7 +175,7 @@ namespace Chromatics.Views.Mapping
             // mutates touches Newtonsoft reflection paths that haven't been
             // JIT'd yet (Dictionary<LedId, DeviceKeyPosition>), producing a
             // visible stutter on the first release. Subsequent saves reuse
-            // cached contracts and are instant — and we don't need to block
+            // cached contracts and are instant - and we don't need to block
             // the UI thread for either case since there's no read-back.
             System.Threading.Tasks.Task.Run(() => MappingLayers.SaveMappings());
             e.Handled = true;

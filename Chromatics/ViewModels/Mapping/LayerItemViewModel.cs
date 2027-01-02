@@ -38,13 +38,13 @@ namespace Chromatics.ViewModels.Mapping
         public LayerType RootLayerType => _layer.rootLayerType;
         public Guid DeviceId => _layer.deviceGuid;
 
-        // Base and Effect are structural — not user-addable, not user-removable,
+        // Base and Effect are structural - not user-addable, not user-removable,
         // not draggable. The UI uses this to hide/disable the corresponding
         // affordances (drag grip, delete, copy).
         public bool IsLocked => _layer.rootLayerType != LayerType.DynamicLayer;
         public bool IsDraggable => !IsLocked;
 
-        // Effect layers don't expose any user-selectable variant — their combo
+        // Effect layers don't expose any user-selectable variant - their combo
         // is hidden entirely in the card and the badge itself carries the name.
         // Base layers keep their combo (user picks a BaseLayerType variant);
         // Dynamic layers are fully editable.
@@ -75,7 +75,7 @@ namespace Chromatics.ViewModels.Mapping
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedMode))] private LayerModes _mode;
         [ObservableProperty] private bool _allowBleed;
 
-        // Visual state only — owned by MappingViewModel, which toggles it so
+        // Visual state only - owned by MappingViewModel, which toggles it so
         // exactly one layer is in edit mode at a time.
         [ObservableProperty] private bool _isEditing;
 
@@ -174,7 +174,7 @@ namespace Chromatics.ViewModels.Mapping
             //      stale ledgroups on the next frame. Without this, effect-
             //      class groups sit frozen on their last brush evaluation and
             //      obscure the underlying base / dynamic painting.
-            //   2. Tagged effects (startup, title) reconciled per-device —
+            //   2. Tagged effects (startup, title) reconciled per-device -
             //      detach this device's group OR build a fresh one. Other
             //      devices' groups are untouched, so their animation phase
             //      isn't disturbed.
@@ -187,7 +187,7 @@ namespace Chromatics.ViewModels.Mapping
         partial void OnZIndexChanged(int value)
         {
             Commit(l => l.zindex = value);
-            // BadgeText derives from ZIndex for dynamic layers — nudge the
+            // BadgeText derives from ZIndex for dynamic layers - nudge the
             // view so the card updates after a reorder.
             OnPropertyChanged(nameof(BadgeText));
         }

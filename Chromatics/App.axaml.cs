@@ -85,7 +85,7 @@ namespace Chromatics
                         // Construct MainWindow on the next dispatcher tick
                         // rather than synchronously inside Closed. Avalonia's
                         // avares:// resource pipeline can race against the
-                        // wizard teardown — if MainWindow.axaml is parsed
+                        // wizard teardown - if MainWindow.axaml is parsed
                         // mid-shutdown the icon resource sometimes resolves
                         // empty, leaving a blank taskbar entry. Posting at
                         // Background priority lets the wizard finish its

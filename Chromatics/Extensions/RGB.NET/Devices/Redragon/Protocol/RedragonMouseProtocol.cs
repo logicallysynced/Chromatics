@@ -9,22 +9,22 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
     //
     // Three commands cover everything Chromatics needs:
     //
-    //   Address-write (0xF3) — set N payload bytes at a 16-bit address.
+    //   Address-write (0xF3) - set N payload bytes at a 16-bit address.
     //     [0x02, 0xF3, addrLo, addrHi, len, 0, 0, 0, payload[0..len]...]
-    //   Apply/commit (0xF1)  — flush staged writes to the LED hardware.
+    //   Apply/commit (0xF1)  - flush staged writes to the LED hardware.
     //     [0x02, 0xF1, 0x02, 0x04, 0, ..., 0]
     //
     // Three addresses cover the LED state machine:
     //
-    //   0x002C  — active profile slot (1 byte: 0..4). Init writes 0x00
+    //   0x002C  - active profile slot (1 byte: 0..4). Init writes 0x00
     //             so the rest of our writes land in the same profile slot
     //             across reboots.
-    //   0x044C  — effect mode block: [enable, speed, mode_byte].
-    //             Mode=0x02 is the firmware's Static colour mode — that's
+    //   0x044C  - effect mode block: [enable, speed, mode_byte].
+    //             Mode=0x02 is the firmware's Static colour mode - that's
     //             the one we set at init so subsequent 0x0449 writes paint
     //             a real RGB triplet rather than restart a hardware
     //             animation.
-    //   0x0449  — current colour: [R, G, B].
+    //   0x0449  - current colour: [R, G, B].
     //
     // Per-frame, all we send is an address-write to 0x0449 followed by an
     // apply. Two HID feature reports per dirty colour change.
@@ -61,7 +61,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
             buf.Clear();
             buf[0] = ReportId;
             buf[1] = Cmd_WriteAddress;
-            buf[2] = (byte)(address & 0xFF);          // low byte first — LE
+            buf[2] = (byte)(address & 0xFF);          // low byte first - LE
             buf[3] = (byte)((address >> 8) & 0xFF);
             buf[4] = (byte)payload.Length;
             // bytes 5-7 stay zero
@@ -69,7 +69,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
                 payload.CopyTo(buf.Slice(8, payload.Length));
         }
 
-        // Build the commit/apply command. No address, no payload — the
+        // Build the commit/apply command. No address, no payload - the
         // firmware reads the staged register state and pushes it to the
         // LEDs. Required after any of the address writes above.
         public static void BuildApply(Span<byte> buf)

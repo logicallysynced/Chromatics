@@ -11,7 +11,7 @@ namespace Chromatics.Helpers
     //
     // Background:
     //   RGB.NET's LogitechPerKeyRGBDevice.InitializeLayout ships every LED as
-    //   `new Point(pos++ * 19, 0)` — a flat single-row layout at Y=0 — with
+    //   `new Point(pos++ * 19, 0)` - a flat single-row layout at Y=0 - with
     //   the comment "// TODO: ... they would need to be separated". The
     //   Logitech Lighting SDK has no API for "where is the F1 key?", so the
     //   provider has nothing to query and just lays LEDs out left-to-right.
@@ -25,7 +25,7 @@ namespace Chromatics.Helpers
     //   the RGB.NET-Resources repo, but that repo is archived and isn't
     //   being maintained for new boards. Rather than depend on those XMLs
     //   we derive the layout algorithmically from KeyLocalization's QWERTY
-    //   grid — which we already maintain for keyboard-localization purposes
+    //   grid - which we already maintain for keyboard-localization purposes
     //   and which already encodes (row, col) per LedId for the entire ANSI
     //   104. The only thing we need to invent is a cell size; multiplying
     //   the grid coordinates by that yields a topologically correct layout
@@ -36,7 +36,7 @@ namespace Chromatics.Helpers
     //   per-keyboard accuracy (G513 vs G915 keycap offsets are slightly
     //   different in reality), and any non-keyboard LedIds (G-keys, media
     //   keys, mouse / headset LEDs) keep RGB.NET's default Y=0 because
-    //   they're absent from the QWERTY grid. Acceptable trade — the
+    //   they're absent from the QWERTY grid. Acceptable trade - the
     //   alternative was either freezing on archived layout files or
     //   re-curating them ourselves.
     public static class LogitechLayoutFixup
@@ -69,7 +69,7 @@ namespace Chromatics.Helpers
             // grid, and track the bounding box. LEDs not in the grid
             // (G-keys, media keys, mode indicators) get handled below.
             // Without that second pass they keep RGB.NET's default
-            // single-row layout at (pos*19, 0) — fine numerically but
+            // single-row layout at (pos*19, 0) - fine numerically but
             // their X values run up into the thousands, which blows out
             // device.Size and makes ConicalGradientTexture sample the
             // visible keys from a thin strip on one side. Visible
@@ -96,7 +96,7 @@ namespace Chromatics.Helpers
             // to thousand-pixel widths. Wrap at the same column count as
             // the main grid so the layout stays roughly square. Position
             // is just for spatial decorators (conical/radial gradients)
-            // to have a sensible coord — these LEDs don't show up in the
+            // to have a sensible coord - these LEDs don't show up in the
             // virtual keyboard render at all.
             int colsPerRow = maxCol + 1;
             for (int i = 0; i < unmappedLeds.Count; i++)

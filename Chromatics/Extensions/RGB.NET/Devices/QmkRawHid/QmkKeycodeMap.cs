@@ -115,7 +115,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 // ResolveKeycodePositionAware rather than here. The standard
                 // map below covers HID usage IDs only.
 
-                // Consumer (Mac F-row) keycodes — Keychron Mac base layer
+                // Consumer (Mac F-row) keycodes - Keychron Mac base layer
                 // populates F1-F12 with brightness/media keys (KC_BRID,
                 // KC_MCTRL, KC_MPRV, KC_MUTE, etc.) whose low byte falls
                 // into the 0xA8..0xC2 consumer range. The firmware exposes

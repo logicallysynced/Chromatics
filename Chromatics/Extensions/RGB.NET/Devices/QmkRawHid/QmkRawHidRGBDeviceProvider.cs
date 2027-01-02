@@ -155,7 +155,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         // Maps each LED to a semantic LedId via its firmware-reported keycode.
         // Underglow LEDs and vendor-custom keycodes (Keychron FN, brightness
-        // cycle, etc. — usually 0xA0+) return LedId.Invalid from
+        // cycle, etc. - usually 0xA0+) return LedId.Invalid from
         // QmkKeycodeMap.FromKeycodeByte and fall back to Custom1+i so they
         // remain individually addressable on the Mappings tab. Position on
         // the rendered keyboard uses the firmware's (x, y) pixel coords
@@ -207,7 +207,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         // row near y=64, and the alpha keys between roughly y=26 and y=49.
         // We override the standard mapping for the low-byte values that
         // Keychron's c3_pro_8k custom-keycode enum claims, but only when the
-        // LED is in the matching row range — alpha keys at y∈[26,49] keep
+        // LED is in the matching row range - alpha keys at y∈[26,49] keep
         // their KC_A..KC_Z mappings.
         private const byte FRowYMax       = 10;
         private const byte ModRowYMin     = 60;
@@ -226,9 +226,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 {
                     case 0x00: return LedId.Keyboard_F3;          // KC_MAC_MISSION_CONTROL
                     case 0x01: return LedId.Keyboard_F4;          // KC_MAC_LAUCHPAD
-                    case 0x06: return LedId.Invalid;              // KC_MAC_SIRI — collides with KC_C, no LedId target
+                    case 0x06: return LedId.Invalid;              // KC_MAC_SIRI - collides with KC_C, no LedId target
                     case 0x09: return LedId.Keyboard_PrintScreen; // KC_MAC_SCREEN_SHOT (KC_SNAP)
-                    case 0x21: return LedId.Invalid;              // UG_NEXT — collides with KC_4
+                    case 0x21: return LedId.Invalid;              // UG_NEXT - collides with KC_4
                     case 0x27: return LedId.Keyboard_F6;          // UG_VALU at the F6 position
                     case 0x28: return LedId.Keyboard_F5;          // UG_VALD at the F5 position
                 }
@@ -239,7 +239,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
                 // physical positions.
                 switch (keycode)
                 {
-                    case 0x01: return LedId.Keyboard_Application; // MO(MAC_FN) — FN_MAC at the Right App / Menu position. Low byte is the layer index (1 for MAC_FN).
+                    case 0x01: return LedId.Keyboard_Application; // MO(MAC_FN) - FN_MAC at the Right App / Menu position. Low byte is the layer index (1 for MAC_FN).
                     case 0x02: return LedId.Keyboard_LeftAlt;    // KC_LOPTN
                     case 0x03: return LedId.Keyboard_RightAlt;   // KC_ROPTN
                     case 0x04: return LedId.Keyboard_LeftGui;    // KC_LCMMD (overrides KC_A here)

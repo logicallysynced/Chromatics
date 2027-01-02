@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
     // of every reply.
     //
     // Wire format: every request is `cmd_byte | request_payload`. Replies
-    // echo cmd_byte in byte 0. Raw HID endpoint size is firmware-defined —
+    // echo cmd_byte in byte 0. Raw HID endpoint size is firmware-defined -
     // OpenRGB-QMK overrides it to 64 bytes via `#define RAW_EPSIZE 64`.
     // Pass slices sized to the device's actual OutputReportByteLength minus
     // the leading report-id byte; callers in this codebase get that size
@@ -66,7 +66,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 
         // Switch the firmware's active rgb_matrix effect. To paint individual
         // LEDs via DirectModeSetLeds, the active mode must be the OPENRGB_DIRECT
-        // custom effect — the firmware writes SET_LEDS payload bytes into
+        // custom effect - the firmware writes SET_LEDS payload bytes into
         // g_openrgb_direct_mode_colors[] regardless of active mode, but those
         // colors only reach the hardware when OPENRGB_DIRECT is the active
         // mode.
@@ -100,8 +100,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         // ── Reply parsers ─────────────────────────────────────────────
 
         // Firmware reply: [0]=echo, [1]=OPENRGB_PROTOCOL_VERSION (single byte
-        // — 0x0B or 0x0C in the trees we've seen). We accept any non-zero
-        // version as "this is OpenRGB-QMK speaking" — the END_OF_MESSAGE
+        // - 0x0B or 0x0C in the trees we've seen). We accept any non-zero
+        // version as "this is OpenRGB-QMK speaking" - the END_OF_MESSAGE
         // terminator already disambiguates from VIA at the discovery layer.
         public static byte TryParseProtocolVersion(ReadOnlySpan<byte> reply)
         {
@@ -157,12 +157,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             x       = reply[off + 0];
             y       = reply[off + 1];
             flags   = reply[off + 2];
-            // r,g,b at off+3..+5 — current direct-mode colour, not interesting here.
+            // r,g,b at off+3..+5 - current direct-mode colour, not interesting here.
             keycode = reply[off + 6];
             return true;
         }
 
-        // Per-device "max LEDs per packet" calc — header is 3 bytes
+        // Per-device "max LEDs per packet" calc - header is 3 bytes
         // (cmd | first_led | number_leds), payload is RGB triplets.
         public static int MaxLedsPerSetLeds(int payloadBytes)
         {

@@ -24,7 +24,7 @@ namespace Chromatics.Helpers
     public static class FileOperationsHelper
     {
         // Chromatics 4 data filenames. Legacy Chromatics-3 variants are migrated
-        // on startup by MigrateLegacyChromatics3Files — see that method for the
+        // on startup by MigrateLegacyChromatics3Files - see that method for the
         // full migration algorithm and preservation policy.
         internal const string LayersFile   = "layers.chromatics4";
         internal const string PaletteFile  = "palette.chromatics4";
@@ -39,7 +39,7 @@ namespace Chromatics.Helpers
 
         // Test-only redirect. When set (via SetConfigDirectoryOverride), every
         // call to GetConfigDirectory returns this path instead of %AppData%.
-        // Production code must never set this — it exists so unit tests can
+        // Production code must never set this - it exists so unit tests can
         // point SaveMappings/SaveLayerMappings at a temp directory and not
         // clobber the user's real .chromatics4 files when `dotnet test` runs.
         private static string _configDirectoryOverride;
@@ -134,7 +134,7 @@ namespace Chromatics.Helpers
                     if (File.Exists(dst))
                     {
                         Logger.WriteVerbose(
-                            $"{name} already present in AppData — leaving exe-dir copy untouched.");
+                            $"{name} already present in AppData - leaving exe-dir copy untouched.");
                         continue;
                     }
 
@@ -161,7 +161,7 @@ namespace Chromatics.Helpers
         //   - If .chromatics3.migrated already exists (from a prior run that
         //     somehow re-created the .chromatics3), delete the duplicate so we
         //     don't fight ourselves next launch.
-        // Safe to call every startup — no-op when no .chromatics3 files exist.
+        // Safe to call every startup - no-op when no .chromatics3 files exist.
         // Returns the list of filenames that were freshly migrated this run.
         public static IReadOnlyList<string> MigrateLegacyChromatics3Files()
             => MigrateLegacyChromatics3Files(GetConfigDirectory());
@@ -200,7 +200,7 @@ namespace Chromatics.Helpers
                     else
                     {
                         Logger.WriteConsole(Enums.LoggerTypes.System,
-                            $"{newName} already present — preserving existing {legacyName} as {legacyName}.migrated without overwriting.");
+                            $"{newName} already present - preserving existing {legacyName} as {legacyName}.migrated without overwriting.");
                     }
 
                     if (File.Exists(migratedPath))
@@ -494,7 +494,7 @@ namespace Chromatics.Helpers
 
         // Validates a raw JSON string as a Chromatics palette file.
         // Returns (true, null) when valid; (false, reason) when not.
-        // Does not cover the legacy .chromatics XML format — that path is
+        // Does not cover the legacy .chromatics XML format - that path is
         // handled by the XmlSerializer branch in ImportColorMappingsFromPath.
         public static (bool valid, string reason) ValidatePaletteJson(string json)
         {
@@ -661,9 +661,9 @@ namespace Chromatics.Helpers
             return false;
         }
 
-        // Import — callers supply the path (picked via Avalonia StorageProvider).
+        // Import - callers supply the path (picked via Avalonia StorageProvider).
         // Imported files don't propagate the disabledDevices list (the user is
-        // bringing in mapping data, not a disable history) — that part of the
+        // bringing in mapping data, not a disable history) - that part of the
         // tuple is dropped here. Any caller wanting the full v5 payload should
         // call LoadLayerMappings against the live config dir instead.
         public static (ConcurrentDictionary<int, Layer> layers,
@@ -721,7 +721,7 @@ namespace Chromatics.Helpers
                     deviceBrightness = deviceBrightness != null
                         ? new Dictionary<Guid, int>(deviceBrightness)
                         : new Dictionary<Guid, int>(),
-                    // Exported files don't carry a disabledDevices list — the
+                    // Exported files don't carry a disabledDevices list - the
                     // user is sharing mappings, not their personal disable
                     // history. Empty list keeps the schema valid.
                     disabledDevices = new List<Guid>()

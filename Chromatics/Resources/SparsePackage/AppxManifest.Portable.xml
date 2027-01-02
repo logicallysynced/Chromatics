@@ -8,7 +8,7 @@
   Personalization → Dynamic Lighting → Background light control).
 
   Having two distinct package identities lets the installer and the
-  portable coexist on the same machine — each registers its own sparse
+  portable coexist on the same machine - each registers its own sparse
   package against its own ExternalLocationUri without trampling the
   other. Without this, the Win32 fusion-identity loader rejects
   whichever install isn't the currently-registered one with

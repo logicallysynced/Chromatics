@@ -42,7 +42,7 @@ namespace Chromatics.Views.Mapping
         // First-realisation workaround for the "layers invisible on startup" bug.
         // When the Mappings tab isn't the initial TabControl selection, this
         // UserControl only gets its visual-tree attach the first time the user
-        // clicks the tab — and by then the bound ObservableCollection has
+        // clicks the tab - and by then the bound ObservableCollection has
         // already been populated during backend startup. Avalonia's ItemsControl
         // container generator sometimes comes up empty in that order (the
         // visual tree loads with zero containers and the populated collection's
@@ -82,7 +82,7 @@ namespace Chromatics.Views.Mapping
             catch (Exception)
             {
                 // DoDragDrop can throw on session abort (window losing focus mid-drag).
-                // Swallow — the VM state hasn't changed, so no recovery needed.
+                // Swallow - the VM state hasn't changed, so no recovery needed.
             }
             finally
             {
@@ -94,7 +94,7 @@ namespace Chromatics.Views.Mapping
 
         // Handles taps on the layer card body to toggle selection (key highlight
         // on the virtual device). Taps that originate inside a Button, ComboBox,
-        // or CheckBox are ignored — those controls own their own interactions.
+        // or CheckBox are ignored - those controls own their own interactions.
         private void OnLayerCardTapped(object sender, TappedEventArgs e)
         {
             if (IsInsideInteractiveControl(e.Source as Visual)) return;
@@ -214,14 +214,14 @@ namespace Chromatics.Views.Mapping
 
                 // Suppress the indicator when the computed slot is:
                 //   • the dragged item's own position (no-op drop)
-                //   • above the Effect pin (locked boundary — can't go there)
+                //   • above the Effect pin (locked boundary - can't go there)
                 bool above = targetIndex == i
                           && i <= last
                           && targetIndex != from
                           && !(i == 0 && effectAtTop);
 
                 // Suppress the "append after last" indicator when Base is pinned
-                // at the bottom — nothing can go below it.
+                // at the bottom - nothing can go below it.
                 bool below = targetIndex > last && i == last && !baseAtBottom;
 
                 if (layer.IsDropTargetAbove != above) layer.IsDropTargetAbove = above;

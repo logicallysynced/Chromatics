@@ -13,7 +13,7 @@ public class HueDeviceInfo : IRGBDeviceInfo
         Manufacturer = "Philips";
         // Hardware model id (e.g. "LCA001") joined from the Device endpoint by
         // the provider. Falls back to light.Type ("light") if the device fetch
-        // failed — HueDevice's switch will then hit its default branch but the
+        // failed - HueDevice's switch will then hit its default branch but the
         // light still works.
         Model = !string.IsNullOrEmpty(modelId) ? modelId : light.Type;
     }

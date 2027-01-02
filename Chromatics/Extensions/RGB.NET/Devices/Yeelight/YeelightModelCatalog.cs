@@ -11,11 +11,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
     //
     // Source for model strings: https://www.yeelight.com/en_US/developer
     // (the Inter-Operation Spec) plus the LAN-spec community wiki. New
-    // models periodically ship with new strings — when an unknown one is
+    // models periodically ship with new strings - when an unknown one is
     // encountered we call it a bulb, which is the most common form.
     //
     // **Single-LED constraint.** The Yeelight LAN protocol's set_rgb /
-    // bg_set_rgb commands paint an entire device one colour at a time —
+    // bg_set_rgb commands paint an entire device one colour at a time -
     // there's no per-zone API for light strips, gradient bulbs, or matrix
     // devices. Models that have a "background light" element (Bedside Lamp
     // 2, some ceiling lights) are the only exception and get two LEDs via
@@ -79,7 +79,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             ["lamp1"]    = new("lamp1",    "Lamp 1",               RGBDeviceType.LedController),
             ["lamp15"]   = new("lamp15",   "Smart Lamp",           RGBDeviceType.LedController),
 
-            // Ceiling lights — single-colour from the LAN protocol's perspective
+            // Ceiling lights - single-colour from the LAN protocol's perspective
             ["ceiling"]   = new("ceiling",   "Ceiling Light",      RGBDeviceType.LedController),
             ["ceiling1"]  = new("ceiling1",  "Ceiling Light 1",    RGBDeviceType.LedController),
             ["ceiling2"]  = new("ceiling2",  "Ceiling Light 2",    RGBDeviceType.LedController),
@@ -104,7 +104,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         };
 
         // Look up a model. Unknown models fall back to a generic bulb
-        // entry — Yeelight ships new bulbs faster than we can catalog them
+        // entry - Yeelight ships new bulbs faster than we can catalog them
         // and the LAN protocol behaviour is consistent across the line.
         public static ProductInfo GetOrDefault(string model)
         {

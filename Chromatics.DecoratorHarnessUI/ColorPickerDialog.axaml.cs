@@ -12,7 +12,7 @@ public partial class ColorPickerDialog : Window
 
     public ColorPickerDialog(Color initial, string label) : this()
     {
-        Title = $"Pick Color — {label}";
+        Title = $"Pick Color - {label}";
 
         // Avalonia 12's ColorView only derives its HSV state from Color
         // once the control's template is applied. Setting Color in the

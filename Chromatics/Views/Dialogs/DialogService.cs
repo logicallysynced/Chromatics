@@ -32,7 +32,7 @@ namespace Chromatics.Views.Dialogs
         // Shows a dialog modal to `owner` when the owner is alive and
         // visible, falling back to a stand-alone Show() + TaskCompletionSource
         // otherwise. ShowDialog throws InvalidOperationException("Cannot show
-        // window with non-visible owner.") if the owner is hidden — which
+        // window with non-visible owner.") if the owner is hidden - which
         // happens whenever the user minimised to tray between the call site
         // initiating an async operation and the dialog actually opening
         // (CHROMATICS-16, was Sentry'd from OnCheckUpdatesClick). Treat

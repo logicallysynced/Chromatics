@@ -36,7 +36,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             // Most callers compute `count / 4`, which rounds down to 0 on
             // 1–3 LED devices (Hue bulbs, DualShock 4 lightbar, single-LED
             // accessories). With 0 stars, no LED ever enters fadingInLeds /
-            // fadingOutLeds, so the device shows nothing — the animation
+            // fadingOutLeds, so the device shows nothing - the animation
             // appears completely missing on small devices. Clamping to 1
             // ensures the single LED becomes the "star" and cycles through
             // highlight colours, which is the correct visual analogue.

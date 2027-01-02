@@ -23,7 +23,7 @@ namespace Chromatics.Core
         private static readonly List<OnConsoleLoggedEventArgs> _buffer = new();
         private static readonly System.Threading.Lock _gate = new();
 
-        // Verbose log — written by both WriteConsole and WriteVerbose.
+        // Verbose log - written by both WriteConsole and WriteVerbose.
         // WriteVerbose-only messages are suppressed from the Console tab.
         private static string _logDirectory;
         private static readonly System.Threading.Lock _fileLock = new();
@@ -85,7 +85,7 @@ namespace Chromatics.Core
             }
         }
 
-        // Writes only to verbose.log — never shown in the Console tab.
+        // Writes only to verbose.log - never shown in the Console tab.
         // Use for noisy startup/migration messages and internal diagnostics.
         public static void WriteVerbose(string message)
         {

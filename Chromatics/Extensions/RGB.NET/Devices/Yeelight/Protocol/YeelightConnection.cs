@@ -18,7 +18,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
     //
     //   Yeelight's LAN protocol caps outbound commands at 60 per minute
     //   per bulb in the normal direction. That's well below any usable
-    //   paint rate. Music Mode flips the direction — we tell the bulb our
+    //   paint rate. Music Mode flips the direction - we tell the bulb our
     //   IP + a listening TCP port via `set_music`, the bulb opens a TCP
     //   connection BACK to us, and that reverse channel has no rate cap.
     //   Once Music Mode is on we can send 60+Hz updates without the bulb
@@ -70,7 +70,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         /// <summary>How long until the light takes this many commands. Always zero in Music Mode.</summary>
         public TimeSpan GetDelay(int commands) => _musicStream != null ? TimeSpan.Zero : _limiter.GetDelay(commands);
 
-        // Establish the outbound control channel. Idempotent — if we're
+        // Establish the outbound control channel. Idempotent - if we're
         // already connected, no-op. Caller should not assume Music Mode is
         // on; use EnterMusicModeAsync separately and let it fall back.
         public async Task ConnectAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -97,7 +97,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         // Hand the bulb our IP + a local listening TCP port; the bulb will
         // open a TCP connection back to us. Returns true if Music Mode is
-        // active afterwards. Falls back gracefully on any failure — the
+        // active afterwards. Falls back gracefully on any failure - the
         // outbound channel remains usable.
         //
         // We accept the reverse connection synchronously up to `acceptTimeout`,
@@ -141,7 +141,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
                     return true;
                 }
 
-                // Accept lost the race — observe the task and discard any
+                // Accept lost the race - observe the task and discard any
                 // late-arriving connection so the socket isn't leaked.
                 _ = acceptTask.ContinueWith(
                     t => { try { t.Result?.Dispose(); } catch { /* discard */ } },

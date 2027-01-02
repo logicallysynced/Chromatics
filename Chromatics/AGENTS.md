@@ -26,7 +26,6 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 | [Localization](Localization/AGENTS.md) | Translation lookup and keyboard layouts |
 | [Views](Views/AGENTS.md) | Windows and dialogs |
 | [ViewModels](ViewModels/AGENTS.md) | View state and commands |
-| [Properties](Properties/AGENTS.md) | Generated resource and settings classes |
 
 `locale/` holds the translation JSON and `Resources/` holds images and the Dynamic Lighting package (`SparsePackage/`). Neither has a guide.
 

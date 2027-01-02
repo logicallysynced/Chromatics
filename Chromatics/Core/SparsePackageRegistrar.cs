@@ -13,13 +13,13 @@ namespace Chromatics.Core
     // install gains package identity. The AmbientLightingServer that fronts
     // Windows Dynamic Lighting only accepts background lighting controllers
     // from packaged processes declaring the com.microsoft.windows.lighting
-    // AppExtension — without this registration Chromatics can only paint DL
+    // AppExtension - without this registration Chromatics can only paint DL
     // devices while it has foreground focus, which is useless during gameplay.
     //
     // Idempotent, per-user, no admin needed. Silently no-ops on:
     //   - Builds without a bundled Chromatics.appx (dev/debug runs, unsigned local builds)
     //   - Registration errors, such as Windows older than the manifest allows (22621): logged and swallowed so foreground DL still works
-    // 19041 = Win10 2004 — required for AddPackageOptions.ExternalLocationUri,
+    // 19041 = Win10 2004 - required for AddPackageOptions.ExternalLocationUri,
     // the sparse-package mechanism we use. Callers must guard with
     // OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) or carry the same
     // [SupportedOSPlatform] attribute or the CA1416 analyzer will flag them.
@@ -30,7 +30,7 @@ namespace Chromatics.Core
         // AppxManifest.xml (or AppxManifest.Portable.xml for the portable
         // build). publish.py sets -p:PortableBuild=true on the portable's
         // dotnet publish pass, which defines PORTABLE_BUILD and embeds
-        // app.fusion.portable.manifest in the exe — so the installer's
+        // app.fusion.portable.manifest in the exe - so the installer's
         // and portable's SparsePackageRegistrar each register their own
         // distinct package family and the two installs don't trample each
         // other's fusion-identity binding on the same machine.
@@ -58,7 +58,7 @@ namespace Chromatics.Core
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] EnsureRegistered failed at top level: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] EnsureRegistered failed at top level: {ex.GetType().Name} - {ex.Message}");
                 Debug.WriteLine(ex);
                 return false;
             }
@@ -67,7 +67,7 @@ namespace Chromatics.Core
         // Reports whether the running process has been granted package
         // identity (i.e. whether Windows.ApplicationModel.Package.Current is
         // available). Bound at CreateProcess time by the OS loader scanning
-        // the embedded fusion manifest — never changes during the lifetime
+        // the embedded fusion manifest - never changes during the lifetime
         // of a process. Program.cs uses this on startup to decide whether
         // to relaunch after a fresh sparse-package registration: the process
         // that performs the registration started BEFORE the package existed,
@@ -91,7 +91,7 @@ namespace Chromatics.Core
         // is what wires the running process to the registered sparse package;
         // if it's missing or malformed, this returns null and background
         // Dynamic Lighting won't work no matter what's registered in Settings.
-        // Logged once at startup as a diagnostic — visible in the Console tab
+        // Logged once at startup as a diagnostic - visible in the Console tab
         // so users can verify the identity binding without digging into logs.
         public static void LogPackageIdentity()
         {
@@ -102,29 +102,29 @@ namespace Chromatics.Core
             }
             catch (InvalidOperationException)
             {
-                Logger.WriteVerbose("[SparsePackage] Process has NO package identity — background Dynamic Lighting will not work (foreground only)");
+                Logger.WriteVerbose("[SparsePackage] Process has NO package identity - background Dynamic Lighting will not work (foreground only)");
                 LogEmbeddedManifestCheck();
 
                 // Only surface a user-visible hint on Console when this install
-                // *expected* to be packaged — i.e. when the bundled Chromatics
+                // *expected* to be packaged - i.e. when the bundled Chromatics
                 // .appx exists alongside the exe. Debug/unsigned builds skip
                 // the registrar entirely (no .appx), so there's no value in
-                // telling those users that DL background access is missing —
+                // telling those users that DL background access is missing -
                 // it was never intended to work for that build.
                 if (HasBundledAppx())
                 {
                     Logger.WriteConsole(LoggerTypes.Devices,
-                        "[DynamicLighting] Background access is unavailable — Chromatics will only paint Dynamic Lighting devices while it has foreground focus. " +
+                        "[DynamicLighting] Background access is unavailable - Chromatics will only paint Dynamic Lighting devices while it has foreground focus. " +
                         "Try Settings → Advanced → Reset Chromatics to re-register the sparse package, then relaunch.");
                 }
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Identity check failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Identity check failed: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
-        // True when Chromatics.appx ships alongside Chromatics.exe — i.e.
+        // True when Chromatics.appx ships alongside Chromatics.exe - i.e.
         // when this is a release / portable / installer build that
         // *expects* to be packaged. Debug builds and IDE F5 runs ship
         // without the .appx, so package identity will never bind for
@@ -200,7 +200,7 @@ namespace Chromatics.Core
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Manifest content check failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Manifest content check failed: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
@@ -247,7 +247,7 @@ namespace Chromatics.Core
                 }
                 catch (PlatformNotSupportedException ex)
                 {
-                    Logger.WriteVerbose($"[SparsePackage] Skipped: PackageManager unsupported on this OS — {ex.Message}");
+                    Logger.WriteVerbose($"[SparsePackage] Skipped: PackageManager unsupported on this OS - {ex.Message}");
                     return false;
                 }
 
@@ -273,7 +273,7 @@ namespace Chromatics.Core
 
                 // Already registered at the same version AND for this exe's path?
                 // No-op. The path check matters when the user has both the
-                // installer build and the portable build on the same machine —
+                // installer build and the portable build on the same machine -
                 // sparse-package identity is bound to ExternalLocationUri, so
                 // a package registered for path A won't grant identity to a
                 // process started from path B. Without this, switching between
@@ -322,17 +322,17 @@ namespace Chromatics.Core
             }
             catch (COMException ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Registration failed: COM HRESULT 0x{ex.HResult:X8} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Registration failed: COM HRESULT 0x{ex.HResult:X8} - {ex.Message}");
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Registration failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Registration failed: {ex.GetType().Name} - {ex.Message}");
                 Debug.WriteLine(ex);
             }
             return false;
         }
 
-        // Called from Velopack's OnBeforeUninstallFastCallback — must run sync
+        // Called from Velopack's OnBeforeUninstallFastCallback - must run sync
         // and exit fast (no UI, no network) because Velopack kills the process
         // shortly after the callback returns. Removes the sparse package entry
         // so Chromatics stops appearing in Settings → Personalization →
@@ -345,7 +345,7 @@ namespace Chromatics.Core
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Deregister failed at top level: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Deregister failed at top level: {ex.GetType().Name} - {ex.Message}");
                 Debug.WriteLine(ex);
             }
         }
@@ -378,11 +378,11 @@ namespace Chromatics.Core
             }
             catch (COMException ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Deregister failed: COM HRESULT 0x{ex.HResult:X8} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Deregister failed: COM HRESULT 0x{ex.HResult:X8} - {ex.Message}");
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Deregister failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SparsePackage] Deregister failed: {ex.GetType().Name} - {ex.Message}");
                 Debug.WriteLine(ex);
             }
         }

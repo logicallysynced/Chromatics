@@ -4,11 +4,11 @@ using System.Collections.Generic;
 namespace Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol
 {
     // Capability map keyed by LIFX product id (returned in StateVersion).
-    // Source: https://github.com/LIFX/products/blob/master/products.json — every
+    // Source: https://github.com/LIFX/products/blob/master/products.json - every
     // product currently published. Keep in sync when LIFX adds new SKUs.
     //
     // Unknown products fall back to a "single colour bulb" entry via
-    // GetOrDefault, which is the safe default — the bulb still works as a
+    // GetOrDefault, which is the safe default - the bulb still works as a
     // single LED via SetColor.
     internal static class LifxProductCatalog
     {

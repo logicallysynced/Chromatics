@@ -13,10 +13,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
     // Frame protocol (must run in order each paint frame):
     //
     //   1. Reset report, then a status report and reading its answer.
-    //   2. One or more colour-block reports — each carries up to 15
+    //   2. One or more colour-block reports - each carries up to 15
     //      lights packed as 4-byte (id+1, R, G, B) tuples.
-    //   3. Loop report — marks the end of the colour-block sequence.
-    //   4. Update report — commits the frame; firmware applies the
+    //   3. Loop report - marks the end of the colour-block sequence.
+    //   4. Update report - commits the frame; firmware applies the
     //      colours after this lands.
     //
     // V5 uses HID feature reports (HidD_SetFeature on the native side),
@@ -78,7 +78,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             }
         }
 
-        // Loop report — marks the end of a sequence of colour-set reports.
+        // Loop report - marks the end of a sequence of colour-set reports.
         // Required between the last SetColor and the Update; without it
         // the firmware silently drops the frame.
         public static void BuildLoop(Span<byte> buffer)
@@ -90,7 +90,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             buffer[2] = 0x13; // COMMV5_loop[1]
         }
 
-        // Update report — commits the frame. Sent once after the Loop
+        // Update report - commits the frame. Sent once after the Loop
         // marker; firmware applies the freshly-set colours when it lands.
         public static void BuildUpdate(Span<byte> buffer)
         {

@@ -377,7 +377,7 @@ namespace Chromatics.ViewModels
             }
 
             // Reset is the user's "nuke everything Chromatics-related" path, so
-            // also tear down the Dynamic Lighting sparse package registration —
+            // also tear down the Dynamic Lighting sparse package registration -
             // otherwise Chromatics would keep appearing in Settings →
             // Personalization → Dynamic Lighting → Background light control
             // even after the user wiped local state. Fire-and-forget so the

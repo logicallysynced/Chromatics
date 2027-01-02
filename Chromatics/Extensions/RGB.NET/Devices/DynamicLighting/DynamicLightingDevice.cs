@@ -39,7 +39,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             int lampCount = lamps.Count;
 
             // Bounding box is in millimetres. RGB.NET uses arbitrary
-            // units, but ratios are what matter for decorators — so
+            // units, but ratios are what matter for decorators - so
             // multiply by a fixed scale that keeps positions in the
             // same numerical range as our other providers (Custom1..N
             // grids use a 30-unit cell). 10 units per mm produces a
@@ -81,7 +81,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
             // Anything not claimed by the semantic mapping (non-keyboard
             // devices, plus keyboard lamps that aren't standard ANSI keys
-            // — function row extras, status LEDs, logos) gets Custom1..N
+            // - function row extras, status LEDs, logos) gets Custom1..N
             // in lamp-index order. This guarantees every lamp the OS
             // exposes is addressable from Chromatics.
             int customCounter = 0;

@@ -12,8 +12,8 @@ using Velopack.Sources;
 
 namespace Chromatics.Helpers
 {
-    // IsBeta     — which feed URL to use for download (routing only).
-    // IsPreRelease — whether to display the update as a beta/pre-release in the UI.
+    // IsBeta     - which feed URL to use for download (routing only).
+    // IsPreRelease - whether to display the update as a beta/pre-release in the UI.
     //   With marker-file-based channel identity these are always equal, but the
     //   two concepts stay separate so future schemes (e.g. pre-release suffixed
     //   stable builds) remain expressible.
@@ -73,7 +73,7 @@ namespace Chromatics.Helpers
         // Stable releases (including any a beta install migrates to) never have it,
         // so after a beta→stable migration the title drops the [BETA] suffix cleanly.
         //
-        // Velopack's own channel metadata is ignored for identity purposes —
+        // Velopack's own channel metadata is ignored for identity purposes -
         // publish.py no longer sets --channel, and the feed JSON files are aliased
         // under every channel name so any client can fetch them regardless of what
         // Velopack thinks its installed channel is.
@@ -114,7 +114,7 @@ namespace Chromatics.Helpers
             // (Windows would reject it with "The process has no package
             // identity"). Portable users update by downloading a fresh
             // Chromatics-win-Portable-X.Y.Z.zip from the website.
-            Logger.WriteVerbose("[Update] Portable build — in-app update check skipped.");
+            Logger.WriteVerbose("[Update] Portable build - in-app update check skipped.");
             return (null, true);
 #else
             var probeMgr = new UpdateManager(new SimpleWebSource(StableFeedUrl));
@@ -144,7 +144,7 @@ namespace Chromatics.Helpers
         }
 
         // Fetches one feed and returns null (silently) when the feed is unreachable
-        // or does not yet contain a release JSON — expected when the channel has
+        // or does not yet contain a release JSON - expected when the channel has
         // never had a release published, and the server then answers 404.
         private static async Task<(UpdateResult? Update, bool Reached)> CheckFeed(string feedUrl, bool isBeta)
         {

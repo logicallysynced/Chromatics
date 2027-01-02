@@ -88,14 +88,14 @@ namespace Chromatics
 
             // Only install our crash hooks when no debugger is attached. Under
             // a debugger we want the IDE's exception break / continue flow to
-            // work exactly as if Sentry didn't exist — no MessageBox, no
+            // work exactly as if Sentry didn't exist - no MessageBox, no
             // Sentry capture, no feedback dialog.
             if (!Debugger.IsAttached)
                 AppDomain.CurrentDomain.UnhandledException += UnhandledExceptionHandler;
 
             // The Velopack installer declares this prerequisite via --framework and
             // installs it before first run, so Setup.exe users never see this warning.
-            // Users launching the ZIP-portable build directly skip that path — this
+            // Users launching the ZIP-portable build directly skip that path - this
             // probe catches the gap so devices don't fail later with a cryptic DLL error.
             RuntimePrerequisiteCheck.WarnIfMissing();
 
@@ -111,7 +111,7 @@ namespace Chromatics
                 TaskScheduler.UnobservedTaskException += UnobservedTaskExceptionHandler;
 
             // Relocate any user data files from the exe directory into
-            // %AppData%\Chromatics first — the Velopack portable updater wipes
+            // %AppData%\Chromatics first - the Velopack portable updater wipes
             // the install tree on every update, so exe-dir storage is unsafe.
             // Then run the legacy .chromatics3 → .chromatics4 migration inside
             // the now-canonical AppData location. Both are idempotent.
@@ -129,7 +129,7 @@ namespace Chromatics
             if (!Debugger.IsAttached)
                 AdminElevationHelper.CheckAndElevateIfNeeded(appSettings);
 
-            // First-run device-provider wizard runs after Avalonia boots — see
+            // First-run device-provider wizard runs after Avalonia boots - see
             // App.axaml.cs / FirstRunDialog. The expansion migration is
             // independent of the wizard and always runs on cold start.
             RunExpansionMigrationIfNeeded(appSettings);
@@ -199,7 +199,7 @@ namespace Chromatics
         // Relaunches the current Chromatics.exe with a sentinel argv flag so the
         // new process picks up package identity bound by the sparse-package
         // registration that just completed. The current process started before
-        // the package existed, so its identity is forever absent — only a fresh
+        // the package existed, so its identity is forever absent - only a fresh
         // CreateProcess can pick up the new binding. Releases the single-instance
         // mutex first so the new process doesn't have to wait through the
         // ThereCanOnlyBeOne 3-second grace window before claiming it.
@@ -222,7 +222,7 @@ namespace Chromatics
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SparsePackage] Relaunch failed: {ex.GetType().Name} — {ex.Message}. Continuing without identity (foreground DL only).");
+                Logger.WriteVerbose($"[SparsePackage] Relaunch failed: {ex.GetType().Name} - {ex.Message}. Continuing without identity (foreground DL only).");
                 // Re-acquire the mutex so this surviving process still passes
                 // single-instance checks downstream. Best-effort; if it fails
                 // we soldier on rather than killing the surviving instance.
@@ -245,7 +245,7 @@ namespace Chromatics
 
         // Hard process termination via OS TerminateProcess. SentryService.Shutdown
         // does a 3-second sync flush first so pending events leave the wire,
-        // then Process.Kill is uninterruptible — no risk of being held hostage
+        // then Process.Kill is uninterruptible - no risk of being held hostage
         // by Sentry's AppDomain.ProcessExit handler or Sentry.Profiling's
         // EventPipe teardown, both of which can stall Environment.Exit
         // indefinitely on a slow network.
@@ -263,7 +263,7 @@ namespace Chromatics
             try { Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
             try { SentryService.Shutdown(); } catch { }
             try { Process.GetCurrentProcess().Kill(); } catch { }
-            // Should never reach here — Kill terminates synchronously.
+            // Should never reach here - Kill terminates synchronously.
             Environment.Exit(exitCode);
         }
 
@@ -321,7 +321,7 @@ namespace Chromatics
             // Exception to that rule: socket aborts during shutdown (Hue
             // entertainment client, OpenRGB TCP client, AutoUpdater HTTPS)
             // surface as unobserved SocketException with WSAEINTR /
-            // WSAECONNABORTED / OperationAborted. They're cosmetic — the
+            // WSAECONNABORTED / OperationAborted. They're cosmetic - the
             // dependent task is already on its way out. Crashing the whole
             // app for them spams users with the crash dialog.
             if (Helpers.BackgroundFaultPolicy.IsBenign(e.Exception))
@@ -359,7 +359,7 @@ namespace Chromatics
             }
             catch (AbandonedMutexException)
             {
-                // Previous holder died without releasing — we now own it.
+                // Previous holder died without releasing - we now own it.
                 return true;
             }
 
@@ -373,7 +373,7 @@ namespace Chromatics
             // User asked us to take over. Find any "Chromatics" process other
             // than us, kill it, and re-acquire the mutex once the OS has
             // released it. We only enumerate by name *after* the mutex check
-            // confirms there really is another instance — the previous
+            // confirms there really is another instance - the previous
             // implementation enumerated unconditionally and false-positived
             // on lingering background threads in our own process.
             var thisProcess = Process.GetCurrentProcess();

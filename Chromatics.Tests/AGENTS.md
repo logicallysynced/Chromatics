@@ -20,14 +20,14 @@ dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --filter-class "*
 
 - `ConsoleLog.cs`: collects console and `verbose.log` lines for a test.
 - `TestConfigFolder.cs`: sends everything the tests save to a temporary folder.
-- `TestConfigFolderTests.cs`: the real settings folder is out of reach.
+- `TestConfigFolderTests.cs`: the real settings folder is out of reach, and tests that change the folder cannot overlap.
 - `Wait.cs`: waits for something another thread does, for at most 10 seconds.
 
 ## Rules
 
 - A bug fix comes with a test that fails without it. Mention the Sentry id if there is one.
 - Never touch the user's real files. Every run already saves to a temporary folder. A test that reads back what it saved uses its own `TestConfigFolder`. Nothing may point the app at the real folder again, not even at the end of a test, because other saves can still be running.
-- Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time. So does a class that uses `TestConfigFolder`, because the folder is set for the whole process.
+- Tests that use `MappingLayers` share static state. Mark the class `[Collection("MappingLayers")]` so they run one at a time. So does a class that uses `TestConfigFolder`, because the folder is set for the whole process. The `Effects` and `Language` collections are also safe for that, because they never run beside another test.
 - Pass `TestContext.Current.CancellationToken` to async calls that accept a token.
 - Tests must pass with no game, no RGB hardware and no internet. Use a local simulator for network devices, as `NanoleafSimulator` does.
 - Folders mostly follow the app's folders.

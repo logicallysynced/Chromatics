@@ -13,7 +13,7 @@ namespace Chromatics.Helpers
     // Caller builds a list of LayerCopyPlan entries from the dialog
     // (one per source layer the user ticked, plus the per-LedId
     // mapping for any Dynamic layers) and hands it to Apply. The
-    // engine handles Base/Effect uniqueness automatically — if the
+    // engine handles Base/Effect uniqueness automatically - if the
     // destination already has a Base or Effect layer, the existing
     // one is removed before the new one is added, so the user
     // doesn't end up with two of either.
@@ -24,7 +24,7 @@ namespace Chromatics.Helpers
     public static class LayerCopier
     {
         // Returns true iff this device pair is a legal copy target.
-        // Keyboards can only copy to keyboards — the consistent
+        // Keyboards can only copy to keyboards - the consistent
         // ANSI 104 layout across vendors lets per-key mappings
         // project meaningfully. Other device types can cross-copy
         // freely (mouse → headset, chassis → strip).
@@ -37,7 +37,7 @@ namespace Chromatics.Helpers
         }
 
         // Default LedId mapping for a SINGLE layer being copied. Only
-        // computes entries for LedIds in `usedSourceLedIds` — the set
+        // computes entries for LedIds in `usedSourceLedIds` - the set
         // of LedIds the source layer actually paints. Keeps the per-
         // layer mapping UI focused on the keys that matter for that
         // specific layer rather than the entire source device.

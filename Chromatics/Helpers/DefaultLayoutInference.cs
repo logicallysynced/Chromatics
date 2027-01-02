@@ -11,13 +11,13 @@ namespace Chromatics.Helpers
     // Replaces the legacy `Layouts/Default/Keyboard/*.xml` +
     // `Layouts/Default/Headset/*.xml` fallback that loaded an Artemis-shaped
     // default layout via RGB.NET.Layout. Those XMLs ship with the archived
-    // RGB.NET-Resources repo and aren't being maintained — and the headset
+    // RGB.NET-Resources repo and aren't being maintained - and the headset
     // path was already broken (the code pointed at `.../Keyboard/Artemis 4
     // LEDs headset.xml`, the file lives under `.../Headset/`). Deriving the
     // layout algorithmically from KeyLocalization's QWERTY grid removes the
     // dependency on the archived data while also fixing the headset path.
     //
-    // Only the topological layout matters here — every decorator that reads
+    // Only the topological layout matters here - every decorator that reads
     // Led.Location does so relative to other LEDs on the same device.
     // CellSize=19 mirrors RGB.NET's own LogitechPerKeyRGBDevice spacing so
     // synthesised devices behave the same way as real Logitech per-key
@@ -48,7 +48,7 @@ namespace Chromatics.Helpers
 
         private static void ApplyKeyboard(LedCollection.Builder leds)
         {
-            // Same grid LogitechLayoutFixup uses — full ANSI 104 set of
+            // Same grid LogitechLayoutFixup uses - full ANSI 104 set of
             // Keyboard_* LedIds with [row, col] coordinates.
             var grid = KeyLocalization.QWERTY_Grid;
             int maxRow = 0;

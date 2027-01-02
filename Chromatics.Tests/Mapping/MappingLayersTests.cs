@@ -59,7 +59,7 @@ public class MappingLayersTests : IDisposable
         MappingLayers.SetDeviceKeyPosition(deviceId, LedId.Keyboard_A, 1.0, 2.0);
 
         var snapshot = MappingLayers.GetDeviceLayoutOverrides(deviceId);
-        // Build a mutated copy — the IReadOnlyDictionary prevents direct mutation,
+        // Build a mutated copy - the IReadOnlyDictionary prevents direct mutation,
         // so we just verify that a fresh fetch is unaffected by what callers do with
         // the snapshot reference.
         _ = new Dictionary<LedId, DeviceKeyPosition>(snapshot)
@@ -69,7 +69,7 @@ public class MappingLayersTests : IDisposable
 
         var fresh = MappingLayers.GetDeviceLayoutOverrides(deviceId);
         Assert.False(fresh.ContainsKey(LedId.Keyboard_B),
-            "Store was modified through the snapshot — GetDeviceLayoutOverrides must return a copy.");
+            "Store was modified through the snapshot - GetDeviceLayoutOverrides must return a copy.");
     }
 
     [Fact]

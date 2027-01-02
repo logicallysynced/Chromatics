@@ -125,7 +125,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         // Returns the friendly process name of a running Alienware Command
         // Center component if one is detected, or null if none are running.
-        // AWCC ships as a multi-process suite — the main UI is `AWCC.exe`,
+        // AWCC ships as a multi-process suite - the main UI is `AWCC.exe`,
         // the background lighting service is `AlienFXService.exe` /
         // `LightingService.exe` depending on AWCC version, and the
         // legacy editor is `AlienFXEditor.exe`. Any of these holding the

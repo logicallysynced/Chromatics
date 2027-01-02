@@ -10,7 +10,7 @@ public class EnumExtensionsTests
         [Display(Name = "Cadet Blue")]
         CadetBlue,
 
-        // Deliberately no Display attribute — GetDisplayName should fall back to ToString().
+        // Deliberately no Display attribute - GetDisplayName should fall back to ToString().
         Plain,
     }
 

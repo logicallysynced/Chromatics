@@ -77,7 +77,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     double dc = pos[1] - centreC;
                     if (Math.Abs(dr) < 0.01 && Math.Abs(dc) < 0.01)
                     {
-                        // Centre cell — always lit with the lead colour so
+                        // Centre cell - always lit with the lead colour so
                         // the spin has a visible pivot.
                         led.Paint(colors[0]);
                         continue;

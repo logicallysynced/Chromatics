@@ -26,7 +26,7 @@ namespace Chromatics.Core
         {
             if (ex == null) ex = new Exception("Unknown unhandled exception (non-CLR object thrown)");
 
-            // Under a debugger, leave handling to the IDE — no Sentry, no
+            // Under a debugger, leave handling to the IDE - no Sentry, no
             // dialog, no kill. The break-on-unhandled flow takes over.
             if (Debugger.IsAttached) return;
 

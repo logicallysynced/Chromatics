@@ -41,7 +41,7 @@ namespace Chromatics.Views.Dialogs
         }
 
         // Concatenate notes from every release between the user's installed
-        // version and the target — Velopack stores the changelog markdown on
+        // version and the target - Velopack stores the changelog markdown on
         // each VelopackAsset at pack time, so DeltasToTarget gives us all
         // intermediate version notes. Showing only TargetFullRelease.Notes
         // would skip every release the user hasn't seen yet, which is the
@@ -66,7 +66,7 @@ namespace Chromatics.Views.Dialogs
             if (versions.Count == 0)
                 return LocalizationService.Instance["(No release notes provided.)"];
 
-            // Newest first — same ordering as the CHANGELOG.md file the user
+            // Newest first - same ordering as the CHANGELOG.md file the user
             // is used to seeing on GitHub.
             versions.Sort((a, b) => b.Version.CompareTo(a.Version));
 

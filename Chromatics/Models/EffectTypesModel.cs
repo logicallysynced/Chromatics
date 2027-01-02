@@ -45,7 +45,7 @@ namespace Chromatics.Models
         public bool weather_everlastinglight_animation { get; set; } = true;
 
         // Dawntrail-era weather. Toggles persist in effects.chromatics4 but
-        // are not yet exposed in the Effects tab UI — placeholder effects
+        // are not yet exposed in the Effects tab UI - placeholder effects
         // only at present, awaiting bespoke design per zone.
         public bool weather_atmosphericphantasms_animation { get; set; } = true;
         public bool weather_illusorydisturbances_animation { get; set; } = true;

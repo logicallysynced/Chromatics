@@ -80,7 +80,7 @@ namespace Chromatics.ViewModels
         }
 
         // Null-safe proxy properties for AXAML. Bind to these instead of
-        // SelectedItem.X — Avalonia logs binding warnings when traversing
+        // SelectedItem.X - Avalonia logs binding warnings when traversing
         // through a null source, even when FallbackValue is set.
         public string SelectedItemDisplayName => _selectedItem?.DisplayName ?? string.Empty;
         public Avalonia.Media.IBrush SelectedItemBrush =>
@@ -149,7 +149,7 @@ namespace Chromatics.ViewModels
 
         // Individual entries hidden regardless of category. Pull Countdown
         // is grouped under Notifications but the feature hasn't been
-        // reimplemented yet — hide until it lands.
+        // reimplemented yet - hide until it lands.
         private static readonly string[] _hiddenFieldNames =
         {
             "PullCountdownTick",

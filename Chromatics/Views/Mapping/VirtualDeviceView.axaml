@@ -44,12 +44,12 @@
 
         <!-- Floating round toolbar buttons pinned to the bottom-right of the
              device area. :is(Button) so the rule matches both ToggleButton
-             (lock + brightness) and plain Button (reset position) — without
+             (lock + brightness) and plain Button (reset position) - without
              this, the reset button falls back to Avalonia's default
              rectangular Button chrome and breaks the row's visual rhythm.
              FontSize 14 (was 16) gives the 🔒/🔓 emoji glyphs enough
              vertical headroom to render fully inside the circular clip
-             — at 16 the lock's shackle was clipped by the corner radius. -->
+             - at 16 the lock's shackle was clipped by the corner radius. -->
         <Style Selector=":is(Button).lockToggle">
             <Setter Property="Width"              Value="36" />
             <Setter Property="Height"             Value="36" />

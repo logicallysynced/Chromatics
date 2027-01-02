@@ -89,7 +89,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 int laneCount = vertical ? _maxCol + 1 : _maxRow + 1;
                 int axisLength = vertical ? _maxRow + 1 : _maxCol + 1;
 
-                // Spawn new drops periodically — target density is roughly
+                // Spawn new drops periodically - target density is roughly
                 // half the lane count active at any time.
                 _spawnTimer += deltaTime;
                 double spawnInterval = (axisLength / fallSpeed) / Math.Max(1, laneCount);

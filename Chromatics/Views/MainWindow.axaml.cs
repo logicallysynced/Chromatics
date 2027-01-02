@@ -49,13 +49,13 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] Could not re-load taskbar icon: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] Could not re-load taskbar icon: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
         // Two-stage taskbar icon fix.
         //
-        // STAGE 1 — PKEY_AppUserModel_RelaunchIconResource. Points the shell
+        // STAGE 1 - PKEY_AppUserModel_RelaunchIconResource. Points the shell
         // at "<exe>,0" (first icon resource in Chromatics.exe) for this
         // window's taskbar entry and jump-list relaunch icon. Mostly cosmetic
         // jump-list polish for installer builds (the Start Menu shortcut
@@ -63,7 +63,7 @@ namespace Chromatics.Views
         // extractions where no shortcut exists, so the shell falls through
         // to this property when resolving the AUMID's icon.
         //
-        // STAGE 2 — WM_SETICON. Sets the window's own HICON pair from the
+        // STAGE 2 - WM_SETICON. Sets the window's own HICON pair from the
         // EXE's embedded application icon. Title bar and Alt-Tab thumbnail
         // read this directly; the Win11 taskbar uses it as the final
         // fallback if the AUMID + RelaunchIconResource chain still lands
@@ -117,7 +117,7 @@ namespace Chromatics.Views
                 }
                 catch (Exception ex)
                 {
-                    Logger.WriteVerbose($"[MainWindow] Property-store path failed: {ex.GetType().Name} — {ex.Message}");
+                    Logger.WriteVerbose($"[MainWindow] Property-store path failed: {ex.GetType().Name} - {ex.Message}");
                 }
             }
 
@@ -146,7 +146,7 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] WM_SETICON path failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] WM_SETICON path failed: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
@@ -189,7 +189,7 @@ namespace Chromatics.Views
 
             public static readonly Guid IID_IPropertyStore = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
 
-            // PKEY_AppUserModel_RelaunchIconResource — see
+            // PKEY_AppUserModel_RelaunchIconResource - see
             // https://learn.microsoft.com/windows/win32/properties/props-system-appusermodel-relauniconresource
             public static readonly PROPERTYKEY PKEY_AppUserModel_RelaunchIconResource = new PROPERTYKEY
             {
@@ -299,7 +299,7 @@ namespace Chromatics.Views
                         // LoadMappings runs first so it's populated BEFORE
                         // RGBController.Setup fires DeviceConnectionChanged.
                         // Off the UI thread because it deserialises the whole
-                        // layers.chromatics4 file — the single largest UI-thread
+                        // layers.chromatics4 file - the single largest UI-thread
                         // blocker during startup. LoadMappings uses
                         // ConcurrentDictionary internally so concurrent reads
                         // from the UI thread are safe.
@@ -332,7 +332,7 @@ namespace Chromatics.Views
             // cycle has completed. If we run InitializeAfterRgb inline here, the
             // Mappings tab content (an unrealized TabItem on the first pass) is
             // still mid-measure when we mutate its bound ObservableCollections
-            // — the container generator ends up producing blank rows until
+            // - the container generator ends up producing blank rows until
             // something forces a re-realization (theme toggle, tray-hide/show).
             // Loaded priority fires after layout settles, so the ItemsControls
             // see a populated collection from their first container pass.
@@ -419,7 +419,7 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] CheckForUpdateAsync skipped: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] CheckForUpdateAsync skipped: {ex.GetType().Name} - {ex.Message}");
             }
             finally
             {

@@ -31,7 +31,7 @@ namespace Chromatics.Views
 
             // If Windows Dynamic Lighting is currently enabled, warn the user
             // that background control needs the sparse package re-registered
-            // — and that registration only takes effect on the next launch,
+            // - and that registration only takes effect on the next launch,
             // so the first launch after Reset is foreground-only and a second
             // launch is required for background lighting to come back.
             var settings = AppSettings.GetSettings();
@@ -60,7 +60,7 @@ namespace Chromatics.Views
 
         private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
         {
-            // async void event handler — any escaping exception lands on the
+            // async void event handler - any escaping exception lands on the
             // UnobservedTaskException path (CHROMATICS-16). Wrap the whole
             // body so the worst case is a verbose-log line instead of a
             // Sentry-captured crash.
@@ -92,7 +92,7 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SettingsView] OnCheckUpdatesClick failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SettingsView] OnCheckUpdatesClick failed: {ex.GetType().Name} - {ex.Message}");
             }
         }
 

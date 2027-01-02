@@ -14,7 +14,7 @@ namespace Chromatics.Core
     public static class SentryService
     {
         // DSN: public ingestion key for the Chromatics project (ID 4511267934437376,
-        // slug "chromatics"). Sentry DSNs are not secrets — they are write-only
+        // slug "chromatics"). Sentry DSNs are not secrets - they are write-only
         // event-ingest tokens that must be embedded in client builds. Exposing
         // them in OSS source is the documented Sentry pattern.
         private const string Dsn = "https://281bff0891576e4f10d8722ce3bf6837@o4511267928735744.ingest.us.sentry.io/4511267934437376";
@@ -44,8 +44,8 @@ namespace Chromatics.Core
         public static bool IsActive => _initialized && SentrySdk.IsEnabled;
 
         /// <summary>
-        /// Bootstraps Sentry as early as possible — BEFORE AppSettings.Startup
-        /// runs — so that a crash in settings deserialization itself can still
+        /// Bootstraps Sentry as early as possible - BEFORE AppSettings.Startup
+        /// runs - so that a crash in settings deserialization itself can still
         /// be reported. Uses defaults from a fresh SettingsModel for the
         /// init-locked options (environment, release). Real user settings are
         /// layered on after AppSettings loads via ApplySettings().

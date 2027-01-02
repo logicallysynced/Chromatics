@@ -100,7 +100,7 @@ namespace Chromatics.Layers
 
         // Stamps requestUpdate=true on every layer belonging to the given
         // device. Used when the per-device EffectLayer toggle on the Mappings
-        // tab flips — the existing requestUpdate cleanup paths in
+        // tab flips - the existing requestUpdate cleanup paths in
         // GameController.Update detach all the device's live ledgroups for the
         // next frame, so base and dynamic layers re-paint cleanly and effect-
         // class ledgroups (which would otherwise sit frozen on their last
@@ -133,7 +133,7 @@ namespace Chromatics.Layers
         // Swaps from QWERTY canonical positions to each target layout. Each dict
         // maps LedId (on QWERTY) -> LedId at the same printed letter on the
         // target layout. The dicts are involutions (swaps), so applying the same
-        // table twice is a no-op — which is what lets us compose arbitrary
+        // table twice is a no-op - which is what lets us compose arbitrary
         // transitions via QWERTY as the pivot.
         private static readonly Dictionary<KeyboardLocalization, Dictionary<LedId, LedId>> _layoutSwapsFromQwerty =
             new Dictionary<KeyboardLocalization, Dictionary<LedId, LedId>>
@@ -516,7 +516,7 @@ namespace Chromatics.Layers
 
             // Device layout overrides live in a separate top-level field in the
             // V3 file, so they come through as-is without going near the layer
-            // migration path. Always replace wholesale — partial merges would
+            // migration path. Always replace wholesale - partial merges would
             // leak stale overrides from a prior session.
             ReplaceDeviceLayouts(tempDeviceLayouts);
             ReplaceDeviceBrightness(tempDeviceBrightness);
@@ -535,7 +535,7 @@ namespace Chromatics.Layers
 
             _layers = tempLayers;
 
-            // ConcurrentDictionary isn't ordered — LastOrDefault returns an
+            // ConcurrentDictionary isn't ordered - LastOrDefault returns an
             // arbitrary entry, which lets the next AddLayer collide with an
             // existing id and silently drop the new layer via GetOrAdd.
             // Use the actual max so new ids always slot in above the loaded set.
@@ -805,7 +805,7 @@ namespace Chromatics.Layers
     // FileOperationsHelper.LoadLayerMappings sniffs the root shape and falls
     // back to that form when it's absent. Incremented whenever we add a new
     // top-level field that the legacy format can't represent. Class name
-    // retained for source-history continuity — the schemaVersion field is
+    // retained for source-history continuity - the schemaVersion field is
     // the source of truth for the on-disk shape.
     //   v3: layers + deviceLayouts
     //   v4: layers + deviceLayouts + deviceBrightness

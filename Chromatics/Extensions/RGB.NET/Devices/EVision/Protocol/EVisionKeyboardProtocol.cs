@@ -6,7 +6,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
     // session's worth of LED state updates is nine HID output reports:
     //
     //   1.  Begin packet                  (Cmd 0x01)
-    //   2-8. Seven 54-byte data chunks    (Cmd 0x11) — covers 126 LEDs
+    //   2-8. Seven 54-byte data chunks    (Cmd 0x11) - covers 126 LEDs
     //   9.  End packet                    (Cmd 0x02)
     //
     // Every packet is exactly 64 bytes with report-id byte 0x04 at
@@ -37,7 +37,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
         public const byte Mode_Custom = 0x14;
 
         // The 6x23 matrix below mirrors OpenRGB's RGBController_EVisionKeyboard.cpp
-        // matrix map. Cells holding 0xFF correspond to OpenRGB's NA sentinel —
+        // matrix map. Cells holding 0xFF correspond to OpenRGB's NA sentinel -
         // physical position not addressable. The LED index at each
         // populated cell is the wire-order slot (0..125) that the firmware
         // expects in the data-chunk payload.
@@ -46,7 +46,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
         // when building its layout. Without per-model key-name data
         // from OpenRGB (its driver labels every LED "Keyboard LED N"),
         // the matrix is the only positional information we have to work
-        // with — Chromatics still surfaces every slot as a Custom_N LedId
+        // with - Chromatics still surfaces every slot as a Custom_N LedId
         // so users can re-map keys to semantic ids on the Mapping tab.
         public const byte NA = 0xFF;
         public static readonly byte[,] Matrix = new byte[6, 23]
@@ -59,7 +59,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
             {105,106,107, NA, NA, NA, NA,108, NA, NA, NA, NA,109,110,111,113,119,120,121,123, NA,124, NA },
         };
 
-        // Begin packet — no payload, no checksum.
+        // Begin packet - no payload, no checksum.
         // [0x00] = 0x04, [0x01] = 0x01, [0x02] = 0x00, [0x03] = 0x01.
         public static void BuildBegin(Span<byte> buf)
         {
@@ -70,7 +70,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
             buf[3] = Cmd_Begin;
         }
 
-        // End packet — same shape as Begin but Cmd_End.
+        // End packet - same shape as Begin but Cmd_End.
         public static void BuildEnd(Span<byte> buf)
         {
             if (buf.Length < ReportLength) throw new ArgumentException("buffer too small", nameof(buf));

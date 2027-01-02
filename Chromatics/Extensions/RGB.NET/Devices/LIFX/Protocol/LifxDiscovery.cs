@@ -60,7 +60,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(timeout);
 
-            // Cancellation primitive that completes without throwing — used to
+            // Cancellation primitive that completes without throwing - used to
             // race against the receive task and the inter-broadcast delay so
             // OperationCanceledException doesn't fire on every shutdown
             // (debuggers break on first-chance even when caught, and discovery
@@ -171,7 +171,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol
                 {
                     foreach (var target in broadcastTargets)
                     {
-                        // No CancellationToken — SendAsync(token) throws on
+                        // No CancellationToken - SendAsync(token) throws on
                         // cancellation, which would trip the debugger on
                         // every discovery completion. We check
                         // IsCancellationRequested between sends instead.
@@ -214,7 +214,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol
         }
 
         // Per-device follow-up queries fired the moment we first see the
-        // device. No CancellationToken on the sends — these are 36-byte
+        // device. No CancellationToken on the sends - these are 36-byte
         // packets, completing in microseconds; throwing on shutdown to save
         // microseconds of work isn't worth the first-chance exception break.
         private static async Task QueryDeviceAsync(UdpClient udp, uint source, DiscoveredDevice dev, CancellationToken ct)

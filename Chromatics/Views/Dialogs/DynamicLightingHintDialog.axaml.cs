@@ -39,7 +39,7 @@ namespace Chromatics.Views.Dialogs
         {
             // Persist the "shown once" flag so we don't pop this dialog
             // every time the user enables Dynamic Lighting. Tied to the
-            // app instance, not the user account — re-installing
+            // app instance, not the user account - re-installing
             // Chromatics will show it again on the next first-enable.
             try
             {
@@ -47,7 +47,7 @@ namespace Chromatics.Views.Dialogs
                 s.dynamicLightingHintShown = true;
                 AppSettings.SaveSettings(s);
             }
-            catch { /* swallow — UX nicety, not load-bearing */ }
+            catch { /* swallow - UX nicety, not load-bearing */ }
 
             Close();
         }

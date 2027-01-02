@@ -57,7 +57,7 @@ namespace Chromatics.Core
         // Keys are short, hardcoded category names ("startup", "title");
         // values are the EffectLedGroups that belong to that animation.
         private static readonly Dictionary<string, List<EffectLedGroup>> _taggedEffects = new();
-        // Parallel index keyed by source device — lets the EffectLayer per-device
+        // Parallel index keyed by source device - lets the EffectLayer per-device
         // toggle attach/detach a single device's tagged group without disturbing
         // the rest of the rig. Populated by the deviceGuid-aware overload of
         // RegisterTaggedEffect; kept in sync by StopTaggedEffects /
@@ -136,9 +136,7 @@ namespace Chromatics.Core
                 surface.AlignDevices();
                 surface.Updating += Surface_Updating;
 
-                #if DEBUG
-                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"{surface.Devices.Length} devices loaded.");
-                #endif
+                Debug.WriteLine($"{surface.Devices.Length} devices loaded.");
                 
                 _loaded = true;
             }
@@ -227,7 +225,7 @@ namespace Chromatics.Core
         // tagged-effect builders (RunStartupEffects, BuildTitleScreenAnimation)
         // that iterate surface.Devices and need to consult the per-device
         // EffectLayer toggle. Returns Guid.Empty when the device hasn't yet been
-        // registered through DevicesChanged.Added — caller treats Empty as "no
+        // registered through DevicesChanged.Added - caller treats Empty as "no
         // toggle known, paint as normal".
         public static Guid GetDeviceGuid(IRGBDevice device)
         {
@@ -519,7 +517,7 @@ namespace Chromatics.Core
 
         // Reconciles a single device's contribution to any currently-active
         // tagged effect (startup animation, title screen) with the device's
-        // EffectLayer toggle state. Per-device — does NOT touch other devices'
+        // EffectLayer toggle state. Per-device - does NOT touch other devices'
         // groups, so toggling one device does not disturb the rest of the
         // rig's animation phase.
         //
@@ -528,16 +526,14 @@ namespace Chromatics.Core
         //     painting at their current phase.
         //   - Effects toggled ON for the device: build a new group for just
         //     this device using the current animation's gradient/decorator
-        //     setup, attach it, and register under the existing tag. Joins
-        //     mid-animation; the new group inherits the global gradient
-        //     phase (MoveGradientDecorator advances over time, doesn't
-        //     restart on re-attach).
+        //     setup, attach it, and register under the existing tag.
+        //     Its own gradient starts from the beginning.
         public static void SyncTaggedEffectsForDevice(Guid deviceGuid)
         {
             if (deviceGuid == Guid.Empty) return;
             bool effectsEnabled = MappingLayers.IsDeviceEffectsEnabled(deviceGuid);
 
-            // Resolve the IRGBDevice for this guid — needed when (re)building.
+            // Resolve the IRGBDevice for this guid - needed when (re)building.
             IRGBDevice device;
             lock (_devicesLock) { _devices.TryGetValue(deviceGuid, out device); }
             if (device == null) return;
@@ -566,13 +562,13 @@ namespace Chromatics.Core
 
             if (!effectsEnabled && existing != null)
             {
-                // Effects just turned OFF for this device — detach its group
+                // Effects just turned OFF for this device - detach its group
                 // without disturbing groups on other devices.
                 if (TakeTaggedEffect(tag, deviceGuid) is { } stopped) StopAndClear([stopped]);
             }
             else if (effectsEnabled && existing == null)
             {
-                // Effects just turned ON for this device — build + register a
+                // Effects just turned ON for this device - build + register a
                 // fresh group. Inherits the global animation phase from the
                 // shared MoveGradientDecorator (if any).
                 buildIfEnabled?.Invoke();
@@ -699,7 +695,7 @@ namespace Chromatics.Core
 
             // Clear all tagged-effect lists too. The groups they pointed at
             // are now detached (above), so any future StopTaggedEffects(tag)
-            // would no-op anyway — but keeping the dict in sync prevents
+            // would no-op anyway - but keeping the dict in sync prevents
             // stale references piling up across StopEffects() calls.
             lock (_taggedEffectsLock)
             {
@@ -740,16 +736,8 @@ namespace Chromatics.Core
                 _runningEffects.Add(group);
         }
 
-        // Tear down ONLY the groups registered under `tag` — used when the
-        // user disables Startup Animation / Title Screen via the Effects
-        // tab and we need to stop the effects mid-cycle without
-        // killing other running effects on the surface.
-        //
-        // The lights go black. A light keeps its last colour otherwise, which
-        // looks like a frozen animation until something else paints it.
-
         // Returns true if at least one ledgroup is currently registered under
-        // the given tag. Cheap to call from the DevicesChanged hot path —
+        // the given tag. Cheap to call from the DevicesChanged hot path -
         // single dict lookup under the same lock the writers use.
         public static bool HasActiveTaggedEffect(string tag)
         {
@@ -760,6 +748,13 @@ namespace Chromatics.Core
             }
         }
 
+        // Tear down ONLY the groups registered under `tag` - used when the
+        // user disables Startup Animation / Title Screen via the Effects
+        // tab and we need to stop the effects mid-cycle without
+        // killing other running effects on the surface.
+        //
+        // The lights go black. A light keeps its last colour otherwise, which
+        // looks like a frozen animation until something else paints it.
         public static void StopTaggedEffects(string tag)
         {
             List<EffectLedGroup> snapshot;
@@ -934,7 +929,7 @@ namespace Chromatics.Core
         }
 
         // Avalonia MappingViewModel registers here when preview is active.
-        // Fired on every RGB surface update tick (background thread) —
+        // Fired on every RGB surface update tick (background thread) -
         // the callback must marshal to the UI thread itself.
         private static Action _avaloniaPreviewCallback;
 

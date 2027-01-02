@@ -14,7 +14,7 @@ namespace Chromatics.Layers
         // messages, and it works for raids where the final boss never emits
         // a "You defeat ..." line.
         public const uint VictoryBgmId = 18;
-        // BGM id used during silence (no music) — e.g. dramatic pauses before
+        // BGM id used during silence (no music) - e.g. dramatic pauses before
         // a phase transition. RaidDirector goes black and starts the effect again
         // when the music returns.
         public const uint SilenceBgmId = 1;
@@ -22,15 +22,15 @@ namespace Chromatics.Layers
         public static bool dutyComplete = false;
         public static bool raidEffectsRunning = false;
         // Most recent non-silence BGM observed during this duty. Used to
-        // distinguish "silence after real music played" (a dramatic pause —
+        // distinguish "silence after real music played" (a dramatic pause -
         // blackout) from "silence on zone entry / loading screen" (no music
-        // yet — keep the effect running). Reset when leaving the instance.
+        // yet - keep the effect running). Reset when leaving the instance.
         public static uint lastSeenBgmId = 0;
 
         // Hold-black-then-start gate. RaidDirector cuts the base layer
         // to solid black either on raid-zone entry (no music yet) or on a mid-
         // fight BGM=silence transition, and paints black until this timestamp
-        // passes — giving every raid effect a dramatic anticipation window
+        // passes - giving every raid effect a dramatic anticipation window
         // before kicking in.
         //   DateTime.MinValue → no hold, show the effect of the fight
         //   DateTime.MaxValue → cut to black, waiting for music. On the first

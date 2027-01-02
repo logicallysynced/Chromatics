@@ -251,7 +251,7 @@
                             </Grid>
                         </Border>
 
-                          <!-- Expanded edit panel — only shown while a layer is in pick-key
+                          <!-- Expanded edit panel - only shown while a layer is in pick-key
                                mode. Houses Mode, Bleed, key-selection helpers, and help text.
                                Negative top margin absorbs the card's bottom spacing so the
                                panel reads as a visual extension of the card above it. -->

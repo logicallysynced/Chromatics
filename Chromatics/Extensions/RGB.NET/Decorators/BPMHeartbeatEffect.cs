@@ -8,8 +8,8 @@ using Color = RGB.NET.Core.Color;
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
     // Heartbeat: a "lub-dub" double-pulse synced to BPM. Each beat fires
-    // two ring expansions out from the grid's centre — a strong primary
-    // and a slightly delayed weaker secondary — mimicking the systolic /
+    // two ring expansions out from the grid's centre - a strong primary
+    // and a slightly delayed weaker secondary - mimicking the systolic /
     // diastolic feel of a heartbeat. Ring radius travels outward and the
     // intensity gaussian-falls off either side of the ring perimeter.
     public class BPMHeartbeatEffect : SurfaceDecorator, IGroupDecorator

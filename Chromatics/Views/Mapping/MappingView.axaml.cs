@@ -171,7 +171,7 @@ namespace Chromatics.Views.Mapping
             Patterns = new[] { "*.chromatics4" }
         };
 
-        // Import accepts all known Chromatics layer extensions — the file content
+        // Import accepts all known Chromatics layer extensions - the file content
         // is validated by ValidateLayerFile regardless of extension, so a valid
         // Chromatics-2 or -3 payload loads cleanly on a Chromatics-4 install.
         private static FilePickerFileType ImportableLayerFileType => new(LocalizationService.Instance["Chromatics Layer Files"])

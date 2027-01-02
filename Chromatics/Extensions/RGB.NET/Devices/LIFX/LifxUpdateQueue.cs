@@ -231,14 +231,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         // RGB.NET's UpdateQueue.OnUpdate only fires our Update() when there's
         // dirty data, AND it passes only the LEDs that changed since last
-        // update — NOT the full strip every frame. The changed's `key` is
+        // update - NOT the full strip every frame. The changed's `key` is
         // the LedId (or CustomData) the device's GetUpdateData returned,
         // which for our LifxDevice layout is `LedId.Custom1 + zoneIndex`.
         //
         // This means the queue has to maintain its OWN persistent strip
         // state, indexed by zone, and only patch the entries whose LedId
         // shows up in changed. Treating changed as "the full strip
-        // contents" — like an early version of this code did — was sending
+        // contents" - like an early version of this code did - was sending
         // the wrong colours to the wrong zones for sparse decorators
         // (starfield: only the moving sparks land in changed, getting
         // packed into the first N zones rather than their actual zone
@@ -390,7 +390,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // RGB.NET's Color uses 0..1 floats; LIFX HSBK uses 0..65535 for HSB and
         // 1500..9000 for K. Black collapses to brightness 0 (saturation kept
         // at 0 so the bulb cleanly snaps off without going through a coloured
-        // off-state). Kelvin is fixed at 3500K — the bulb's xy chromaticity
+        // off-state). Kelvin is fixed at 3500K - the bulb's xy chromaticity
         // comes from H/S, so K only matters when S=0; 3500K reads as a
         // pleasant neutral white in that edge case.
         private static void ToHsbk(Color rgb, out ushort h, out ushort s, out ushort b, out ushort k)

@@ -18,7 +18,7 @@ namespace Chromatics.Extensions
         // near-black (UI overlays, letterboxes) and excluded from the average.
         private const int DarkPixelLimit = 30;
 
-        // Sample every Nth pixel in each direction — balances accuracy vs speed.
+        // Sample every Nth pixel in each direction - balances accuracy vs speed.
         private const int PixelSampleStride = 8;
 
         // Number of horizontal colour bands sampled left→right across the frame.

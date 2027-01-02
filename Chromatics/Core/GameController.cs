@@ -33,7 +33,7 @@ namespace Chromatics.Core
         private static volatile Actor.Job _currentJob;
         private static SharlayanConfiguration _configuration;
         private static readonly int _loopInterval = 200;
-        // Poll quickly for the first minute, then back off — if the user hasn't
+        // Poll quickly for the first minute, then back off - if the user hasn't
         // launched FFXIV yet, they're unlikely to launch in the next few seconds,
         // and scanning the full OS process list 6 times a minute forever is waste.
         private static readonly int _connectionInterval = 10000;       // first minute
@@ -87,7 +87,7 @@ namespace Chromatics.Core
         // method below.
         public static bool IsOnTitle => _onTitle && !_isInGame;
 
-        // (Re)build the title-screen starfield. Idempotent — first clears
+        // (Re)build the title-screen starfield. Idempotent - first clears
         // any prior "title" tagged groups so re-calling stacks no
         // duplicates. Used by both the inline title-state transition (in
         // GameLoop) and the Effects-tab Title Screen toggle when the user
@@ -115,7 +115,7 @@ namespace Chromatics.Core
                 // Per-device EffectLayer toggle from the Mappings tab silences
                 // the title-screen animation on devices the user has unticked.
                 // The earlier title-detection bug (chat-log race) is gone, so
-                // it's safe to re-apply this filter at the initial build —
+                // it's safe to re-apply this filter at the initial build -
                 // the title animation actually runs long enough now for the
                 // filter to matter.
                 var deviceGuid = RGBController.GetDeviceGuid(device);
@@ -125,7 +125,7 @@ namespace Chromatics.Core
 
                 var ledgroup = new EffectLedGroup(surface, device.Leds);
 
-                // numberOfLeds = ceil(count/4) with a floor of 1 — makes the
+                // numberOfLeds = ceil(count/4) with a floor of 1 - makes the
                 // animation actually pick a "star" on 1–3 LED devices (Hue,
                 // DualShock 4 lightbar, single-LED accessories) where the
                 // old `count/4` rounded down to 0 and no LED ever entered
@@ -304,7 +304,7 @@ namespace Chromatics.Core
                 _configuration?.ProcessModel?.Process?.Dispose();
                 _configuration = null;
 
-                // Same rationale as `_configuration` — Setup() may not have run if the
+                // Same rationale as `_configuration` - Setup() may not have run if the
                 // user exits from the first-run wizard or during early startup errors.
                 _layerProcessorFactory?.DisposeAll();
 

@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      # RGB.NET releases all packages together — group them into one PR.
+      # RGB.NET releases all packages together - group them into one PR.
       rgb-net:
         patterns:
           - "RGB.NET*"

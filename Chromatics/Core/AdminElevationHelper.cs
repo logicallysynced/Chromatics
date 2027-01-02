@@ -40,7 +40,7 @@ namespace Chromatics.Core
             int relaunch = MessageBoxW(IntPtr.Zero,
                 "Chromatics requires administrator privileges to read FFXIV process memory.\n\n" +
                 "Would you like to relaunch Chromatics as Administrator?",
-                "Chromatics — Administrator Required",
+                "Chromatics - Administrator Required",
                 MB_YESNO | MB_ICONWARNING);
 
             if (relaunch != IDYES) return;
@@ -48,7 +48,7 @@ namespace Chromatics.Core
             int always = MessageBoxW(IntPtr.Zero,
                 "Would you like Chromatics to always relaunch as Administrator automatically?\n\n" +
                 "You can turn this off in Settings → Advanced.",
-                "Chromatics — Always Run as Administrator?",
+                "Chromatics - Always Run as Administrator?",
                 MB_YESNO | MB_ICONQUESTION);
 
             if (always == IDYES)
@@ -69,7 +69,7 @@ namespace Chromatics.Core
             }
             catch
             {
-                // User cancelled the UAC prompt — continue without admin.
+                // User cancelled the UAC prompt - continue without admin.
                 return;
             }
 

@@ -26,7 +26,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // Hardware model id (e.g. "LCA001") used by HueColorConverter to pick the
         // correct gamut triangle when computing xy chromaticity from RGB. Default
         // gamut "LCT001" (used when this is empty) only matches first-gen A19
-        // bulbs — modern wide-gamut lights (LCA series, light strips, etc.) get
+        // bulbs - modern wide-gamut lights (LCA series, light strips, etc.) get
         // visibly desaturated/wrong colors without their real model id.
         private readonly string _modelId;
         // Rate-limit error logs GLOBALLY across every HueUpdateQueue
@@ -48,7 +48,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // firmware so it looks fine without; software lights (LST, LCA,
         // E27 colour) need the bridge to do the interpolation for them.
         //
-        // 150ms is 1.5x the per-bulb update interval (100ms — see
+        // 150ms is 1.5x the per-bulb update interval (100ms - see
         // the provider) so successive frames overlap and the
         // bridge retargets mid-fade, producing a continuous gradient
         // rather than a fade-then-hold staircase. Going higher feels
@@ -254,7 +254,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // pages on every request when over its req/s budget; without
         // throttling we'd flood Logger with one line per tick (~20/sec).
         // Static + locked so every HueUpdateQueue instance shares the
-        // same 15s window — a user with 4 bulbs shouldn't see 4 lines
+        // same 15s window - a user with 4 bulbs shouldn't see 4 lines
         // per window.
         private static void LogJsonError(string message)
         {

@@ -16,7 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 
         // The actual per-device raw HID report size is read from HIDP_CAPS
         // at discovery time and carried on Candidate / QmkRawHidClientDefinition
-        // — stock QMK builds expose 32-byte reports, OpenRGB-QMK builds
+        // - stock QMK builds expose 32-byte reports, OpenRGB-QMK builds
         // expose 64-byte reports, and a build that gets it wrong (e.g.
         // RAW_EPSIZE redefined inside openrgb.h but not propagated globally
         // via OPT_DEFS) silently drops every reply. The transport layer

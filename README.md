@@ -1,6 +1,6 @@
 **LOOKING FOR C# DEVELOPERS TO HELP MAINTAIN THIS - Please contact me if you're keen to get involved!**
 
-![Chromatics Logo](http://thejourneynetwork.net/chromatics/chromatics_black_md.png)
+![Chromatics Logo](Chromatics/Resources/logo.png)
 
 [![Github All Releases](https://img.shields.io/github/downloads/logicallysynced/Chromatics/total.svg?style=flat)](https://github.com/logicallysynced/Chromatics/releases)
 [![Github Latest Releases](https://img.shields.io/github/downloads/logicallysynced/Chromatics/latest/total.svg?style=flat)](https://github.com/logicallysynced/Chromatics/releases/latest)
@@ -62,13 +62,17 @@ Chromatics reads game memory to integrate with the game. It never writes to, cha
 <br>
 
 ### Developers ### 
-To build Chromatics yourself, clone the active branch and open it in Visual Studio 2022. Restore the NuGet packages before building. Need a hand? Find us on Discord.
+To build Chromatics yourself you need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Clone the active branch, then run `build.cmd` to build and `test.cmd` to run the tests. To work in Visual Studio, open `Chromatics.sln` in Visual Studio 2026.
+
+The vendor SDK DLLs for Logitech, Corsair, Razer and others are not in this repo. Without them Chromatics still runs, but those providers find no devices. [AGENTS.md](AGENTS.md) explains how the code is laid out. Need a hand? Find us on Discord.
 <br><br>
 
 ### Open Source Libraries ### 
-* [RGB.NET](https://github.com/DarthAffe/RGB.NET) - used for RGB device integration
-* [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading
-* [Sentry](https://sentry.io/) - error monitoring and performance data
+* [RGB.NET](https://github.com/DarthAffe/RGB.NET) - used for RGB device integration (LGPL 2.1)
+* [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading (MIT)
+* [Sentry](https://sentry.io/) - error monitoring and performance data (MIT)
+
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists every library and its licence.
 <br><br>
 
 ### Privacy / Telemetry ###

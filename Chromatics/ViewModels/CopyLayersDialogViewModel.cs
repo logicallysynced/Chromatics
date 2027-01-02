@@ -17,7 +17,7 @@ namespace Chromatics.ViewModels
     // (for Dynamic layers) tweaks the per-LedId mapping in an
     // expandable section.
     //
-    // Base and Effect layers don't get the per-LED expander —
+    // Base and Effect layers don't get the per-LED expander -
     // they're whole-device layers and the mapping is implicit
     // (identity for keyboard pairs, positional fallback for
     // anything else). What they do get is a "will replace existing"
@@ -298,7 +298,7 @@ namespace Chromatics.ViewModels
 
         // Friendly per-layer label. Only Dynamic layers reach this
         // dialog (Base / Effect are filtered out in RebuildLayerRows),
-        // so the label is just the dynamic sub-type name — no need
+        // so the label is just the dynamic sub-type name - no need
         // to prefix every row with "Dynamic:" when it's the only
         // category in the list.
         private static string BuildLayerDisplayName(Layer layer)
@@ -351,7 +351,7 @@ namespace Chromatics.ViewModels
             public Layer SourceLayer { get; init; }
             public ObservableCollection<MappingRow> KeyMappings { get; } = new();
 
-            // Per-LED mapping is only meaningful for Dynamic layers —
+            // Per-LED mapping is only meaningful for Dynamic layers -
             // Base / Effect cover the whole device and we use identity /
             // positional fallback under the hood. Hides the expander
             // section on Base / Effect rows.

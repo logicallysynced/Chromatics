@@ -24,7 +24,7 @@ namespace Chromatics.ViewModels
         // UI-availability flag (separate from the on/off state in IsEnabled).
         // Bound to the ToggleButton's IsEnabled in the Settings view so a
         // toggle can be presented as greyed-out + unclickable when the host
-        // OS doesn't support the underlying provider — e.g. Dynamic Lighting
+        // OS doesn't support the underlying provider - e.g. Dynamic Lighting
         // on Windows 10. Default true keeps every other toggle unchanged.
         public bool IsAvailable { get; }
 

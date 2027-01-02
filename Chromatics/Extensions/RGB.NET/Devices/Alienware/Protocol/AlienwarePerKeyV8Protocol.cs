@@ -12,14 +12,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
     //
     // Frame protocol (must run in order each paint frame):
     //
-    //   1. Announce — feature report tells the device how many lights
+    //   1. Announce - feature report tells the device how many lights
     //      will follow in this batch.
-    //   2. Data packets — write reports carrying up to four lights
+    //   2. Data packets - write reports carrying up to four lights
     //      (15 bytes each) per 65-byte report. Send as many as needed
     //      to cover all dirty lights.
     //
     // Each frame's worth of data packets must follow one announce.
-    // No explicit Loop / Commit / ExecuteColors call is required for V8 —
+    // No explicit Loop / Commit / ExecuteColors call is required for V8 -
     // the firmware applies colours as soon as the data packets land.
     internal static class AlienwarePerKeyV8Protocol
     {
@@ -35,7 +35,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
 
         // Static-colour opcode. T-Troll's `v8OpCodes` table also defines
         // pulse (0x82), morph (0x83), breathing (0x87), spectrum (0x88),
-        // rainbow (0x84) — we only ship Color for the RGB.NET path.
+        // rainbow (0x84) - we only ship Color for the RGB.NET path.
         private const byte OpCodeColor = 0x81;
 
         // Build a 65-byte feature-report buffer that announces a colour
@@ -55,7 +55,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
 
         // Build a 65-byte write-report buffer carrying up to four lights.
         // `batchCounter` increments per packet within a frame (1, 2, 3...).
-        // `lights` is the list of (index, R, G, B) tuples for this packet —
+        // `lights` is the list of (index, R, G, B) tuples for this packet -
         // up to MaxLightsPerPacket entries; trailing slots stay zero.
         public static void BuildDataPacket(
             Span<byte> buffer,

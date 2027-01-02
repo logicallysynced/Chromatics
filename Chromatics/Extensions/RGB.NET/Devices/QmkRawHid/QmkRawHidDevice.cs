@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
         // Layout: VIA-only devices show up as a single representative LED
         // (LedId.Custom1) since VIA can't drive per-key from the host.
         // OpenRGB-QMK devices iterate the Layout entries the provider built
-        // — these carry LedId.Keyboard_* semantic IDs where the firmware reports
+        // - these carry LedId.Keyboard_* semantic IDs where the firmware reports
         // the keycode, or LedId.Custom1+i synthetic ids as a fallback. RGB.NET treats both identically; the
         // semantic IDs are just what lets Chromatics' Highlight / Keybinds
         // layers light the right physical keys out of the box.

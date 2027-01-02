@@ -56,7 +56,7 @@ namespace Chromatics.Models
         public bool deviceWootingEnabled { get; set; } = true;
         public bool deviceNovationEnabled { get; set; } = true;
         public bool deviceOpenRGBEnabled { get; set; } = false;
-        // Hidden setting — not exposed in the Settings UI. Edit
+        // Hidden setting - not exposed in the Settings UI. Edit
         // settings.chromatics4 manually to point Chromatics at a remote
         // OpenRGB SDK server (e.g. an OpenRGB instance running on another
         // machine on the LAN). Default 127.0.0.1 covers the common case
@@ -116,7 +116,7 @@ namespace Chromatics.Models
         public bool dynamicLightingHintShown { get; set; } = false;
         // Default: false (bypass off, conservative dedup is on).
         // Dynamic Lighting silently skips devices that a Chromatics
-        // vendor provider could also drive — the vendor SDK retains
+        // vendor provider could also drive - the vendor SDK retains
         // exclusive control of overlapping hardware. Users who want
         // Dynamic Lighting to claim every device Windows enumerates
         // (and are willing to accept the risk of two providers writing

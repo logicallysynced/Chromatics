@@ -125,7 +125,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         {
                             // Clamp to max so a deltaTime spike (GC pause,
                             // game-state read stall, thread contention)
-                            // can't carry the brightness past 1.0 — without
+                            // can't carry the brightness past 1.0 - without
                             // this, the fade-out path has to walk the
                             // overshoot back down at normal speed, leaving
                             // the LED occupied for many extra ticks. With

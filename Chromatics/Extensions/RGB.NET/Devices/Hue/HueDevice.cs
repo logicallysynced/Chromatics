@@ -34,16 +34,16 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
     // without needing a code update).
     //
     // Naming convention (mostly):
-    //   LCT, LCA — Color/Extended A19 bulbs and reflectors
-    //   LWB, LWA — White-only A19 bulbs
-    //   LTW, LTA — White Ambiance (color-temperature) A19 bulbs
-    //   LCL      — Color light strip
-    //   LST      — LightStrip (Plus is LST002)
-    //   LLC      — Living Colors (Iris, Bloom, Aura)
-    //   LLM      — Light/Color modules
-    //   LTP/LTC/LTF/LTT/LDT/LFF/LDD/LDF/LTD — Pendant/Ceiling/Floor/Table luminaires
-    //   HBL/HEL/HIL/HML — Multi-source luminaires (Beyond, Entity, Impulse, Phoenix)
-    //   MWM      — Wall/inline dimmer
+    //   LCT, LCA - Color/Extended A19 bulbs and reflectors
+    //   LWB, LWA - White-only A19 bulbs
+    //   LTW, LTA - White Ambiance (color-temperature) A19 bulbs
+    //   LCL      - Color light strip
+    //   LST      - LightStrip (Plus is LST002)
+    //   LLC      - Living Colors (Iris, Bloom, Aura)
+    //   LLM      - Light/Color modules
+    //   LTP/LTC/LTF/LTT/LDT/LFF/LDD/LDF/LTD - Pendant/Ceiling/Floor/Table luminaires
+    //   HBL/HEL/HIL/HML - Multi-source luminaires (Beyond, Entity, Impulse, Phoenix)
+    //   MWM      - Wall/inline dimmer
     protected override void InitializeLeds(LedCollection.Builder leds)
     {
         string model = DeviceInfo.Model ?? "";
@@ -53,7 +53,7 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
             // ── Light strips: long thin rectangle, gets LedStripe1 ──────────
             //
             // Single-colour strips (LST*, LCL*): the whole strip is one
-            // colour at a time — Hue's CLIP REST API only addresses the
+            // colour at a time - Hue's CLIP REST API only addresses the
             // overall light colour. One LedStripe1 LED is the right model.
             //
             // Gradient strips (LCX*, the Hue Play Gradient Lightstrip
@@ -63,7 +63,7 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
             // REST API Chromatics currently uses. So for now LCX strips
             // also show as a single LedStripe1 LED that paints the
             // entire strip a uniform colour. Adding Entertainment
-            // streaming would unlock true per-zone — tracked as a
+            // streaming would unlock true per-zone - tracked as a
             // future enhancement.
             "LST001" or "LST002" or "LCL001"
             or "LCX001" or "LCX002" or "LCX003"

@@ -61,7 +61,7 @@ namespace Chromatics.ViewModels
                     {
                         // Re-fire if the gating condition still holds
                         // (game not connected). RunStartupEffects is
-                        // idempotent — it clears prior "startup" groups
+                        // idempotent - it clears prior "startup" groups
                         // before rebuilding.
                         if (!GameController.IsGameConnected()) RGBController.RunStartupEffects();
                     }

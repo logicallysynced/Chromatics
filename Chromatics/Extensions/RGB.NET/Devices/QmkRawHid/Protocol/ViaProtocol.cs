@@ -7,17 +7,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
     // QMK firmware quantum/via.h + quantum/via.c on master.
     //
     // RGB Matrix lighting in modern VIA-compatible QMK firmware goes
-    // through the channel-based id_custom_set_value protocol — NOT the
+    // through the channel-based id_custom_set_value protocol - NOT the
     // older flat id_lighting_set_value path some older docs describe.
     // The on-wire layout is:
     //
-    //   data[0] = 0x07         (id_custom_set_value)   — top-level command
-    //   data[1] = 0x03         (id_qmk_rgb_matrix_channel) — channel selector
+    //   data[0] = 0x07         (id_custom_set_value)   - top-level command
+    //   data[1] = 0x03         (id_qmk_rgb_matrix_channel) - channel selector
     //   data[2] = value_id     (1=brightness, 2=effect, 3=speed, 4=color)
     //   data[3..] = payload    (effect index, hue, sat, etc.)
     //
     // Pre-4.2.35 builds were sending data[0]=0x07 then immediately
-    // data[1]=sub-id (0x81..0x84) with no channel byte — the firmware's
+    // data[1]=sub-id (0x81..0x84) with no channel byte - the firmware's
     // via_qmk_rgb_matrix_command never matched the channel, the packet
     // was silently dropped, and nothing visible happened on the board.
     internal static class ViaProtocol
@@ -36,7 +36,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         // Channel selector (data[1]) for the RGB Matrix subsystem.
         // QMK also defines id_qmk_backlight_channel (0x00),
         // id_qmk_rgblight_channel (0x01), id_qmk_led_matrix_channel (0x02),
-        // and id_qmk_audio_channel (0x04) — we only target rgb_matrix here
+        // and id_qmk_audio_channel (0x04) - we only target rgb_matrix here
         // because that's the per-key-RGB lighting subsystem.
         public const byte Channel_QmkRgbMatrix    = 0x03;
 
@@ -84,7 +84,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[3] = brightness0to255;
         }
 
-        // Hue + saturation in a single packet — the RGB Matrix Color
+        // Hue + saturation in a single packet - the RGB Matrix Color
         // value carries 2 bytes of payload (hue at value_data[0],
         // saturation at value_data[1]). Both 0-255.
         public static void BuildSetRgbMatrixColor(Span<byte> payload, byte hue0to255, byte sat0to255)

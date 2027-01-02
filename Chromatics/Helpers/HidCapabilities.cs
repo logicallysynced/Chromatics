@@ -9,7 +9,7 @@ namespace Chromatics.Helpers
     public static class HidCapabilities
     {
         // Win32 HIDP_CAPS layout. We bypass HidSharp.GetReportDescriptor on
-        // Windows because Windows doesn't expose the raw descriptor bytes —
+        // Windows because Windows doesn't expose the raw descriptor bytes -
         // HidSharp reconstructs them from preparsed data and throws
         // NotSupportedException on QMK firmwares whose descriptors include
         // items it doesn't recognise (Keychron C3 Pro 8K with OpenRGB-QMK

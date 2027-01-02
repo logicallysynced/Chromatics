@@ -30,11 +30,11 @@ namespace Chromatics.ViewModels.Mapping
 
         [ObservableProperty] private DeviceOptionItem _selectedDevice;
         [ObservableProperty] private bool _isPreviewing;
-        // Mirrors SelectedDevice — the view binds a ContentControl to this so
+        // Mirrors SelectedDevice - the view binds a ContentControl to this so
         // only the selected device's virtual keyboard is rendered.
         [ObservableProperty] private VirtualDeviceViewModel _selectedVirtualDevice;
         [ObservableProperty] private bool _isSelectedDeviceEnabled;
-        // Drives the "no devices found" placeholder in the Mapping view — starts
+        // Drives the "no devices found" placeholder in the Mapping view - starts
         // true so the placeholder shows while RGBController is still enumerating.
         [ObservableProperty] private bool _noDevicesAvailable = true;
 
@@ -77,7 +77,7 @@ namespace Chromatics.ViewModels.Mapping
         }
 
         // Rotating tips shown above the layer list. Source strings are kept
-        // here as English keys so they round-trip through LocalizationService —
+        // here as English keys so they round-trip through LocalizationService -
         // every entry must also be present in Chromatics/locale/en.json so
         // translate.py can fan it out to the other locales.
         private static readonly string[] _tipKeys = new[]
@@ -110,7 +110,7 @@ namespace Chromatics.ViewModels.Mapping
                 : LocalizationService.Instance[_rotatingTipKey];
 
         // Track the previously shown index so the next rotation always lands
-        // on a different tip — random-with-replacement on a small list lands
+        // on a different tip - random-with-replacement on a small list lands
         // on the same string roughly every N visits, which is jarring.
         private static int _lastTipIndex = -1;
         private static readonly Random _tipRandom = new Random();
@@ -135,7 +135,7 @@ namespace Chromatics.ViewModels.Mapping
             OnPropertyChanged(nameof(RotatingTip));
         }
 
-        // Forwarded from LocalizationService.PropertyChanged in the ctor — when
+        // Forwarded from LocalizationService.PropertyChanged in the ctor - when
         // the user switches language, re-render whatever tip is currently
         // showing. The property getter does the lookup against the new
         // language's translation table.
@@ -303,7 +303,7 @@ namespace Chromatics.ViewModels.Mapping
             }
 
             // Persist default layers immediately so the file exists from first
-            // boot — without this the layers.chromatics4 file only appears once
+            // boot - without this the layers.chromatics4 file only appears once
             // the user interacts with the Mapping tab.
             if (layersChanged)
                 MappingLayers.SaveMappings();
@@ -327,7 +327,7 @@ namespace Chromatics.ViewModels.Mapping
 
             NoDevicesAvailable = Devices.Count == 0;
 
-            // Device set may have changed while SelectedDevice held steady —
+            // Device set may have changed while SelectedDevice held steady -
             // re-pull layers so newly-seeded rows appear in the list.
             RefreshLayers();
             RefreshIsDeviceEnabled();
@@ -609,7 +609,7 @@ namespace Chromatics.ViewModels.Mapping
             return newId;
         }
 
-        // New dynamics land at the top of the dynamic range — just below the
+        // New dynamics land at the top of the dynamic range - just below the
         // Effect pin when present, otherwise at index 0. Matches the old flow
         // where newly added layers got the highest zindex and surfaced on top.
         private void InsertDynamicBelowEffect(LayerItemViewModel vm)
@@ -623,7 +623,7 @@ namespace Chromatics.ViewModels.Mapping
 
         // Every device must carry exactly one BaseLayer (pinned to lowest z) and
         // one EffectLayer (pinned to highest z). Seed whichever is missing so
-        // older mapping files — or builds that persisted without them — still
+        // older mapping files - or builds that persisted without them - still
         // come up with the required structural layers.
         private static void EnsureBaseAndEffectLayers(Guid deviceId, RGBDeviceType deviceType)
         {
@@ -678,7 +678,7 @@ namespace Chromatics.ViewModels.Mapping
             }
             else
             {
-                // HashSet<LedId> enumerates in hash order — that's why users saw
+                // HashSet<LedId> enumerates in hash order - that's why users saw
                 // "Mouse 20, Mouse 5, Mouse 17" instead of Mouse 1..n. Sort by the
                 // LedId enum value so per-device key groups (Mouse1..MouseN,
                 // Custom1..CustomN) render in natural ascending order. Zone-lit
@@ -762,7 +762,7 @@ namespace Chromatics.ViewModels.Mapping
             }
             else
             {
-                // Edit mode closed — repaint the static layer view so the
+                // Edit mode closed - repaint the static layer view so the
                 // committed key selection shows immediately without preview.
                 if (!IsPreviewing) VisualiseLayers();
             }
@@ -909,7 +909,7 @@ namespace Chromatics.ViewModels.Mapping
 
         // Paints each keycap with its layer's accent color when not in preview.
         // If a specific layer is selected for display, only that layer's keys
-        // are highlighted — all others reset to DarkGray, giving the user a
+        // are highlighted - all others reset to DarkGray, giving the user a
         // clear picture of exactly which keys belong to that layer.
         public void VisualiseLayers()
         {

@@ -170,7 +170,7 @@ public class MappingViewModelTests : IDisposable
         vm.AddDynamicLayer();
         Assert.Single(vm.Layers);
 
-        // Flip back — the original two layers are still there.
+        // Flip back - the original two layers are still there.
         vm.SelectedDevice = vm.Devices[0];
         Assert.Equal(2, vm.Layers.Count);
     }
@@ -390,7 +390,7 @@ public class MappingViewModelTests : IDisposable
         using var vm = new MappingViewModel();
         vm.Devices.Add(new DeviceOptionItem(deviceA, "Device A", RGBDeviceType.Keyboard));
         vm.Devices.Add(new DeviceOptionItem(deviceB, "Device B", RGBDeviceType.Keyboard));
-        vm.SelectedDevice = vm.Devices[1]; // select device B — empty
+        vm.SelectedDevice = vm.Devices[1]; // select device B - empty
 
         int copyId = vm.DuplicateLayer(layerOnA);
 

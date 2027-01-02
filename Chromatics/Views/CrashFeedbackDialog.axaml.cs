@@ -182,7 +182,7 @@ namespace Chromatics.Views
             }
             catch
             {
-                // Copy is convenience-only — failures are silent (the user
+                // Copy is convenience-only - failures are silent (the user
                 // can still triple-click the SelectableTextBlock to copy).
             }
         }

@@ -25,14 +25,14 @@ namespace Chromatics.Views.Dialogs
 
         // Re-entrancy guards for the network-discovery tiles. Setting
         // IsChecked=false from inside an IsCheckedChanged handler re-fires
-        // the same handler — without these flags the tile would loop
+        // the same handler - without these flags the tile would loop
         // (and re-prompt for discovery on every loop).
         private bool _suppressHueChange;
         private bool _suppressLifxChange;
         private bool _suppressYeelightChange;
 
         // Captured discovery results per network provider. The OnContinue
-        // handler reads these to write the adoption lists into settings —
+        // handler reads these to write the adoption lists into settings -
         // separate from the tile state because we want the tile to
         // remain enabled across repeated open/close cycles within the
         // same dialog session.
@@ -59,7 +59,7 @@ namespace Chromatics.Views.Dialogs
 
             // Windows Dynamic Lighting needs the Windows 11 LampArray API
             // (build 22000+). On Windows 10 there's no point letting users
-            // turn the toggle on — the provider would adopt zero devices.
+            // turn the toggle on - the provider would adopt zero devices.
             // Grey the tile out and bolt a Windows-11-required tooltip on top
             // of the existing description so users understand why it's
             // unavailable rather than thinking the tile is broken.
@@ -101,7 +101,7 @@ namespace Chromatics.Views.Dialogs
             s.systemLanguage = entry.Value;
             AppSettings.SaveSettings(s);
             // Bumps LocalizationService.Version, which all {loc:Tr Key='...'}
-            // bindings in this dialog (and elsewhere) re-evaluate against — so
+            // bindings in this dialog (and elsewhere) re-evaluate against - so
             // the dialog re-renders in the new language immediately.
             LocalizationService.Instance.SetLanguage(entry.Value);
             _ = GameVersionNotice.ShowIfNeededAsync(entry.Value, this);
@@ -305,7 +305,7 @@ namespace Chromatics.Views.Dialogs
             // Network-discovery providers: persist the adoption results
             // captured during the in-dialog discovery flows. The tile's
             // checked state is the source of truth for "should this
-            // provider load on next start" — we only persist the adoption
+            // provider load on next start" - we only persist the adoption
             // payload when the tile is checked AND discovery succeeded.
             s.deviceHueEnabled = (TileHue.IsChecked == true) && _huePending != null;
             if (s.deviceHueEnabled)
@@ -332,7 +332,7 @@ namespace Chromatics.Views.Dialogs
             // Identity binding for THIS process can only happen at
             // CreateProcess time (loader scans the embedded fusion manifest
             // before any user code runs), so this process keeps running
-            // without identity — but Program.cs's auto-restart on the next
+            // without identity - but Program.cs's auto-restart on the next
             // launch picks it up. Net effect: foreground lighting works
             // for the rest of this session, background lighting kicks in
             // after the user next closes and reopens Chromatics.

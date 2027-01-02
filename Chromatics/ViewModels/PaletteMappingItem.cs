@@ -58,7 +58,7 @@ namespace Chromatics.ViewModels
             EnglishName = mapping.Name;
             Category = mapping.Type;
 
-            // Force alpha to 255 for display — the original WinForms cell style did
+            // Force alpha to 255 for display - the original WinForms cell style did
             // the same. Stored alpha still round-trips through ColorMapping.Color.
             var c = mapping.Color;
             _color = MediaColor.FromArgb(255, c.R, c.G, c.B);

@@ -11,7 +11,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // weren't part of the previous beat's selection (no-repeat) and biases
     // toward LEDs that haven't been picked recently (spread). Optional
     // fadeBetween (seconds) cross-fades from the previous selection to the
-    // new one — set 0 for an instant snap.
+    // new one - set 0 for an instant snap.
     public class BPMChaseRandom : SurfaceDecorator, IGroupDecorator
     {
         private readonly EffectLedGroup ledGroup;

@@ -142,7 +142,7 @@ namespace Chromatics.ViewModels.Mapping
         // Keyboards: always render the full printed layout. The old Uc_VirtualKeyboard
         // had a broken Where(...) guard that never filtered, so the UI showed every
         // localized key regardless of which LEDs RGB.NET actually exposed. We match
-        // that intentionally — "preserve keyboard shape" trumps LED-subset accuracy.
+        // that intentionally - "preserve keyboard shape" trumps LED-subset accuracy.
         public static VirtualDeviceViewModel BuildForKeyboard(Guid deviceId, string deviceName,
                                                               KeyboardLocalization layout,
                                                               ISet<LedId> availableLeds = null,
@@ -217,7 +217,7 @@ namespace Chromatics.ViewModels.Mapping
                 double width  = (key.width  ?? 30) + CellPad;
                 double height = (key.height ?? 30) + CellPad;
 
-                // Keyboard keys don't support user-drag yet — overrides are
+                // Keyboard keys don't support user-drag yet - overrides are
                 // honoured only on non-keyboard layouts where they make sense.
                 keycaps.Add(new KeycapViewModel(
                     key.visualName ?? string.Empty,
