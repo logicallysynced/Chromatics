@@ -12,11 +12,10 @@ namespace Chromatics.Helpers
     {
         public static System.Drawing.Color RGBColorToColor(RGB.NET.Core.Color col)
         {
-            // RGB.NET stores channels as 0..1 floats. The old implementation cast
-            // those doubles to int, truncating every value to 0 (or 1 at full
-            // brightness), which silently destroyed interpolated colours. Use
-            // RGB.NET's byte extension methods to get proper 0..255 values.
-            return System.Drawing.Color.FromArgb(col.GetA(), col.GetR(), col.GetG(), col.GetB());
+            return System.Drawing.Color.FromArgb(ToByte(col.A), ToByte(col.R), ToByte(col.G), ToByte(col.B));
+
+            // The rounding of RGB.NET 3.2, so saved colours do not shift by one.
+            static byte ToByte(float channel) => (byte)Math.Clamp(channel * 256f, 0f, 255f);
         }
 
         public static RGB.NET.Core.Color ColorToRGBColor(System.Drawing.Color col)
@@ -24,29 +23,27 @@ namespace Chromatics.Helpers
             // Palette entries authored as `Color.FromArgb(0xRRGGBB)` end up with
             // A=0, because the single-int overload interprets the argument as
             // AARRGGBB and leaves the top byte (alpha) zero. A transparent
-            // palette colour is never intentional — highlights, base colours,
+            // palette colour is never intentional - highlights, base colours,
             // and animation colours all need to be opaque to be visible.
             // Rather than chase every 0xRRGGBB literal across the palette
             // model (30+ entries), treat A=0 as "alpha wasn't specified" and
             // default it to 255. Any caller that genuinely wants a transparent
-            // result should pass Color.FromArgb(0, r, g, b) explicitly — it'll
+            // result should pass Color.FromArgb(0, r, g, b) explicitly - it'll
             // still arrive here with A=0 and get promoted to 255, which is the
             // right behaviour for every current call site.
             byte alpha = col.A == 0 ? (byte)255 : col.A;
-            return new RGB.NET.Core.Color(alpha, col.R, col.G, col.B);
+            return Chromatics.Extensions.RGB.NET.Rgb.FromArgb(alpha, col.R, col.G, col.B);
         }
 
         public static System.Drawing.Color GetInterpolatedColor<T>(T current, T min, T max, System.Drawing.Color color1, System.Drawing.Color color2)
         {
-            var lambda = (Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min));
-            //var lambda2 = (1 - Math.Cos(lambda * Math.PI)) / 2;
+            var lambda = Math.Clamp((Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min)), 0, 1);
             return ColorInterpolator.InterpolateBetween(color1, color2, lambda);
         }
 
         public static RGB.NET.Core.Color GetInterpolatedColor<T>(T current, T min, T max, RGB.NET.Core.Color color1, RGB.NET.Core.Color color2)
         {
-            var lambda = (Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min));
-            //var lambda2 = (1 - Math.Cos(lambda * Math.PI)) / 2;
+            var lambda = Math.Clamp((Convert.ToDouble(current) - Convert.ToDouble(min)) / (Convert.ToDouble(max) - Convert.ToDouble(min)), 0, 1);
             return ColorToRGBColor(ColorInterpolator.InterpolateBetween(RGBColorToColor(color1), RGBColorToColor(color2), lambda));
         }
     }
@@ -183,9 +180,9 @@ namespace Chromatics.Helpers
                 tr = ColorCalc(tr, t1, t2);
                 tg = ColorCalc(tg, t1, t2);
                 tb = ColorCalc(tb, t1, t2);
-                r = Convert.ToByte(tr * 255);
-                g = Convert.ToByte(tg * 255);
-                b = Convert.ToByte(tb * 255);
+                r = Convert.ToByte(Math.Clamp(tr, 0, 1) * 255);
+                g = Convert.ToByte(Math.Clamp(tg, 0, 1) * 255);
+                b = Convert.ToByte(Math.Clamp(tb, 0, 1) * 255);
             }
             return System.Drawing.Color.FromArgb(r, g, b);
         }

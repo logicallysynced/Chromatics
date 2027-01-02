@@ -21,7 +21,12 @@ namespace Chromatics.Interfaces
         bool Enabled { get; set; }
         bool allowBleed { get; set; }
         int layerTypeindex { get; set; }
+        /// <summary>Asks the layer to start over. False clears the requests made before <see cref="BeginFrame"/>.</summary>
         bool requestUpdate { get; set; }
+
+        /// <summary>Call before the layer is drawn. Later requests wait for the next frame.</summary>
+        void BeginFrame();
+
         Dictionary<int, LedId> deviceLeds { get; set; }
 
     }

@@ -48,18 +48,16 @@ namespace Chromatics
             {
                 desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+                // A window that was never shown never raises Closed. Without
+                // this, closing from the tray or signing out of Windows leaves
+                // smart lights on their last game colour.
+                desktop.Exit += (_, _) => (desktop.MainWindow as MainWindow)?.StopBackend();
+
                 GameController.OnGameExited = () =>
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
-                            d.Shutdown();
-
-                        // Same rationale as OnTrayCloseClick: cooperative
-                        // shutdown leaves background threads alive, which
-                        // zombies the process and breaks the next launch.
-                        try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-                        try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
+                        Quit();
                     });
                 };
 
@@ -73,17 +71,21 @@ namespace Chromatics
                 // process actually terminates.
                 if (settings.firstrun)
                 {
-                    // Defer MainWindow construction entirely until the wizard
-                    // completes. Device providers are not enabled yet at this
-                    // point, so constructing MainWindow (which boots the
-                    // GameController / RGBController) would crash.
+                    // The main window starts the providers the user picks here.
                     var wizard = new FirstRunDialog();
                     wizard.Closed += (_, _) =>
                     {
+                        // It shows again next time.
+                        if (!wizard.IsFinished)
+                        {
+                            Quit();
+                            return;
+                        }
+
                         // Construct MainWindow on the next dispatcher tick
                         // rather than synchronously inside Closed. Avalonia's
                         // avares:// resource pipeline can race against the
-                        // wizard teardown — if MainWindow.axaml is parsed
+                        // wizard teardown - if MainWindow.axaml is parsed
                         // mid-shutdown the icon resource sometimes resolves
                         // empty, leaving a blank taskbar entry. Posting at
                         // Background priority lets the wizard finish its
@@ -110,11 +112,13 @@ namespace Chromatics
                     try
                     {
                         var mainWindow = new MainWindow();
-                        desktop.MainWindow = mainWindow;
                         if (settings.trayonstartup)
-                            mainWindow.Hide();
+                            StartInTray(desktop, mainWindow);
                         else
+                        {
+                            desktop.MainWindow = mainWindow;
                             mainWindow.Show();
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -138,39 +142,60 @@ namespace Chromatics
 
         private void OnTrayCloseClick(object sender, EventArgs e)
         {
-            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
+            Quit();
+        }
 
-            // desktop.Shutdown() ends the Avalonia message loop but leaves
-            // background threads (Sentry.Profiling EventPipe, RGB.NET update
-            // timer, Sharlayan polling, Hue update trigger) alive — none of
-            // them respect a cooperative shutdown signal. Without an explicit
-            // Process.Kill the "closed" Chromatics survives as a zombie that
-            // holds the single-instance mutex AND Sentry's envelope cache,
-            // making the next launch see "Already running" and silently
-            // dropping crash events. SentryService.Shutdown does a sync
-            // 3-second flush first so any pending events leave the wire
-            // before we kill the process.
-            //
-            // Flush the OLE clipboard first so anything the user copied via
-            // Ctrl+C in the Console (or the Copy All button) materialises
-            // into the system clipboard and survives Process.Kill. Avalonia
-            // uses OLE delayed rendering for its clipboard writes; without
-            // this, paste-after-close returns empty.
-            try { Chromatics.Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
-            try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-            try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
+        private static bool _quitting;
+
+        /// <summary>
+        /// The one way out: puts the devices back, keeps copied text on the
+        /// clipboard, and ends the process. Call it on the UI thread.
+        /// </summary>
+        /// <remarks>
+        /// Background threads outlive Avalonia's shutdown and would keep the
+        /// process, and with it the single-instance mutex, alive.
+        /// </remarks>
+        public static void Quit()
+        {
+            // Closing the windows leads back here.
+            if (_quitting) return;
+            _quitting = true;
+
+            var desktop = Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+            (desktop?.MainWindow as MainWindow)?.StopBackend();
+            try { desktop?.Shutdown(); }
+            catch (Exception ex) { Logger.WriteVerbose($"[App] Shutdown: {ex.Message}"); }
+
+            DelayedSave.FlushAll();
+            try { ClipboardHelper.FlushOleClipboard(); } catch { }
+            try { SentryService.Shutdown(); } catch { }
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+        }
+
+        // Avalonia shows whatever MainWindow holds when the lifetime starts,
+        // which happens after this method returns and undoes any earlier
+        // Hide(). Posting the assignment puts it after that point.
+        private void StartInTray(IClassicDesktopStyleApplicationLifetime desktop, MainWindow mainWindow)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            {
+                desktop.MainWindow = mainWindow;
+                try
+                {
+                    await mainWindow.StartBackendAsync();
+                    await mainWindow.LookForUpdateInTrayAsync(ShowMainWindow);
+                }
+                catch (Exception ex) { CrashHandler.HandleCrash(ex); }
+            });
         }
 
         private void ShowMainWindow()
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
-                && desktop.MainWindow is Window window)
+                && desktop.MainWindow is MainWindow { IsBackendStopped: false } window)
             {
                 window.Show();
-                window.WindowState = WindowState.Normal;
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
                 window.Activate();
             }
         }

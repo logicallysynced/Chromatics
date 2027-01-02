@@ -61,6 +61,7 @@ namespace Chromatics.ViewModels
                 var api = new LocalHueApi(bridgeIp, bridgeKey);
                 var lights = await api.Light.GetAllAsync();
                 var devices = await api.Device.GetAllAsync();
+                if (ct.IsCancellationRequested) return;
 
                 var modelByDevice = new Dictionary<Guid, string>();
                 foreach (var d in devices.Data)
@@ -83,7 +84,7 @@ namespace Chromatics.ViewModels
                     });
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (Exception) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
                 StatusText = string.Format(LocalizationService.Instance["Couldn't read lights from the bridge: {0}"], ex.Message);

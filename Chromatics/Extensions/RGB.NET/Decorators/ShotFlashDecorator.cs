@@ -1,186 +1,101 @@
-﻿using RGB.NET.Core;
+using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
-using System.Drawing;
-using RGB.NET.Presets.Decorators;
-using Color = RGB.NET.Core.Color;
 
-namespace Chromatics.Extensions.RGB.NET.Decorators
+namespace Chromatics.Extensions.RGB.NET.Decorators;
+
+/// <summary>
+/// Flashes a brush with an attack, decay, sustain and release envelope. Unlike
+/// version 4's own flash it replaces the brush's alpha, and leaves the brush
+/// dark after the last repetition.
+/// </summary>
+public sealed class ShotFlashDecorator(RGBSurface surface) : SurfaceDecorator(surface), IBrushDecorator
 {
-    /// <inheritdoc cref="AbstractUpdateAwareDecorator" />
-    /// <inheritdoc cref="IBrushDecorator" />
-    /// <summary>
-    /// Represents a decorator which allows to flash a brush by modifying his opacity.
-    /// </summary>
-    public class ShotFlashDecorator : AbstractUpdateAwareDecorator, IBrushDecorator
+    private enum Phase { Attack, Decay, Sustain, Release, Pause }
+
+    private Phase _phase;
+    private float _timeLeft;
+    private int _repetitionCount;
+    private float _alpha;
+
+    // Lengths are in seconds, values are opacity from 0 to 1.
+    public float Attack { get; set; } = 0.2f;
+    public float Decay { get; set; }
+    public float Sustain { get; set; } = 0.3f;
+    public float Release { get; set; } = 0.2f;
+    public float AttackValue { get; set; } = 1;
+    public float SustainValue { get; set; } = 1;
+    public float PauseValue { get; set; }
+
+    /// <summary>Seconds between flashes.</summary>
+    public float Interval { get; set; } = 1;
+
+    /// <summary>Flashes before it stops. Zero never stops.</summary>
+    public int Repetitions { get; set; }
+
+    public void Apply(in BrushContext context, ReadOnlySpan<RenderTarget> targets, Span<Color> colors)
     {
-        #region Properties & Fields
-
-        /// <summary>
-        /// Gets or sets the attack-time (in seconds) of the decorator. (default: 0.2)<br />
-        /// This is close to a synthesizer envelope. (See <see href="http://en.wikipedia.org/wiki/Synthesizer#ADSR_envelope" />  as reference)
-        /// </summary>
-        public float Attack { get; set; } = 0.2f;
-
-        /// <summary>
-        /// Gets or sets the decay-time (in seconds) of the decorator. (default: 0)<br />
-        /// This is close to a synthesizer envelope. (See <see href="http://en.wikipedia.org/wiki/Synthesizer#ADSR_envelope" /> as reference)
-        /// </summary>
-        public float Decay { get; set; } = 0;
-
-        /// <summary>
-        /// Gets or sets the sustain-time (in seconds) of the decorator. (default: 0.3)<br />
-        /// This is close to a synthesizer envelope. (See <see href="http://en.wikipedia.org/wiki/Synthesizer#ADSR_envelope" /> as reference)<br />
-        /// Note that this value for naming reasons represents the time NOT the level.
-        /// </summary>
-        public float Sustain { get; set; } = 0.3f;
-
-        /// <summary>
-        /// Gets or sets the release-time (in seconds) of the decorator. (default: 0.2)<br />
-        /// This is close to a synthesizer envelope. (See <see href="http://en.wikipedia.org/wiki/Synthesizer#ADSR_envelope" /> as reference)
-        /// </summary>
-        public float Release { get; set; } = 0.2f;
-
-        /// <summary>
-        /// Gets or sets the level to which the oppacity (percentage) should raise in the attack-cycle. (default: 1);
-        /// </summary>
-        public float AttackValue { get; set; } = 1;
-
-        /// <summary>
-        /// Gets or sets the level at which the oppacity (percentage) should stay in the sustain-cycle. (default: 1);
-        /// </summary>
-        public float SustainValue { get; set; } = 1;
-
-        /// <summary>
-        /// Gets or sets the level at which the oppacity (percentage) should stay in the pause-cycle. (default: 0);
-        /// </summary>
-        public float PauseValue { get; set; } = 0;
-
-        /// <summary>
-        /// Gets or sets the interval (in seconds) in which the decorator should repeat (if repetition is enabled). (default: 1)
-        /// </summary>
-        public float Interval { get; set; } = 1;
-
-        /// <summary>
-        /// Gets or sets the amount of repetitions the decorator should do until it's finished. Zero means infinite. (default: 0)
-        /// </summary>
-        public int Repetitions { get; set; } = 0;
-
-        private ADSRPhase _currentPhase;
-        private float _currentPhaseValue;
-        private int _repetitionCount;
-
-        private float _currentValue;
-
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Creates a new <see cref="FlashDecorator"/> from the specified xml.
-        /// </summary>
-        /// <param name="surface">The surface this decorator belongs to.</param>
-        /// <param name="updateIfDisabled">A value indicating if the decorator should be updated if it is disabled.</param>
-        public ShotFlashDecorator(RGBSurface surface, bool updateIfDisabled = false)
-            : base(surface, updateIfDisabled)
-        { }
-
-        #endregion
-
-        #region Methods
-
-        /// <inheritdoc />
-        public void ManipulateColor(global::RGB.NET.Core.Rectangle rectangle, RenderTarget renderTarget, ref Color color) => color = color.SetA(_currentValue);
-
-        /// <inheritdoc />
-        protected override void Update(double deltaTime)
-        {
-            _currentPhaseValue -= (float)deltaTime;
-
-            // Using ifs instead of a switch allows to skip phases with time 0.
-            // ReSharper disable InvertIf
-
-            if (_currentPhase == ADSRPhase.Attack)
-                if (_currentPhaseValue > 0)
-                    _currentValue = PauseValue + (MathF.Min(1, (Attack - _currentPhaseValue) / Attack) * (AttackValue - PauseValue));
-                else
-                {
-                    _currentPhaseValue = Decay;
-                    _currentPhase = ADSRPhase.Decay;
-                }
-
-            if (_currentPhase == ADSRPhase.Decay)
-                if (_currentPhaseValue > 0)
-                    _currentValue = SustainValue + (MathF.Min(1, _currentPhaseValue / Decay) * (AttackValue - SustainValue));
-                else
-                {
-                    _currentPhaseValue = Sustain;
-                    _currentPhase = ADSRPhase.Sustain;
-                }
-
-            if (_currentPhase == ADSRPhase.Sustain)
-                if (_currentPhaseValue > 0)
-                    _currentValue = SustainValue;
-                else
-                {
-                    _currentPhaseValue = Release;
-                    _currentPhase = ADSRPhase.Release;
-                }
-
-            if (_currentPhase == ADSRPhase.Release)
-                if (_currentPhaseValue > 0)
-                    _currentValue = PauseValue + (MathF.Min(1, _currentPhaseValue / Release) * (SustainValue - PauseValue));
-                else
-                {
-                    _currentPhaseValue = Interval;
-                    _currentPhase = ADSRPhase.Pause;
-                }
-
-            if (_currentPhase == ADSRPhase.Pause)
-                if (_currentPhaseValue > 0)
-                    _currentValue = PauseValue;
-                else
-                {
-                    if ((++_repetitionCount >= Repetitions) && (Repetitions > 0))
-                    {
-                        foreach (AbstractBrush test in this.DecoratedObjects)
-                        {
-                            test.Opacity = 0;
-                        }
-
-                        Detach();
-                        return;
-                    }
-                        
-                    _currentPhaseValue = Attack;
-                    _currentPhase = ADSRPhase.Attack;
-                }
-
-            // ReSharper restore InvertIf
-        }
-
-        /// <inheritdoc cref="AbstractUpdateAwareDecorator.OnAttached" />
-        /// <inheritdoc cref="IDecorator.OnAttached" />
-        public override void OnAttached(IDecoratable decoratable)
-        {
-            base.OnAttached(decoratable);
-
-            _currentPhase = ADSRPhase.Attack;
-            _currentPhaseValue = Attack;
-            _repetitionCount = 0;
-            _currentValue = 0;
-        }
-
-
-        #endregion
-
-        // ReSharper disable once InconsistentNaming
-        private enum ADSRPhase
-        {
-            Attack,
-            Decay,
-            Sustain,
-            Release,
-            Pause
-        }
+        foreach (ref var color in colors)
+            color = Color.FromScRgb(color.R, color.G, color.B, _alpha);
     }
+
+    public override void OnAttached(IDecoratable decoratable)
+    {
+        base.OnAttached(decoratable);
+        Enter(Phase.Attack, Attack);
+        _repetitionCount = 0;
+        _alpha = 0;
+    }
+
+    protected override void Update(double deltaTime)
+    {
+        _timeLeft -= (float)deltaTime;
+
+        // Separate ifs, so a phase of length 0 is skipped within one frame.
+        if (_phase == Phase.Attack)
+        {
+            if (_timeLeft > 0) _alpha = Blend(PauseValue, AttackValue, (Attack - _timeLeft) / Attack);
+            else Enter(Phase.Decay, Decay);
+        }
+
+        if (_phase == Phase.Decay)
+        {
+            if (_timeLeft > 0) _alpha = Blend(SustainValue, AttackValue, _timeLeft / Decay);
+            else Enter(Phase.Sustain, Sustain);
+        }
+
+        if (_phase == Phase.Sustain)
+        {
+            if (_timeLeft > 0) _alpha = SustainValue;
+            else Enter(Phase.Release, Release);
+        }
+
+        if (_phase == Phase.Release)
+        {
+            if (_timeLeft > 0) _alpha = Blend(PauseValue, SustainValue, _timeLeft / Release);
+            else Enter(Phase.Pause, Interval);
+        }
+
+        if (_phase != Phase.Pause) return;
+
+        if (_timeLeft > 0)
+        {
+            _alpha = PauseValue;
+            return;
+        }
+
+        if (++_repetitionCount >= Repetitions && Repetitions > 0)
+        {
+            foreach (var decorated in DecoratedObjects)
+                if (decorated is Brush brush) brush.Opacity = 0;
+            Detach();
+            return;
+        }
+
+        Enter(Phase.Attack, Attack);
+    }
+
+    private void Enter(Phase phase, float length) => (_phase, _timeLeft) = (phase, length);
+
+    private static float Blend(float from, float to, float amount) => from + (MathF.Min(1, amount) * (to - from));
 }

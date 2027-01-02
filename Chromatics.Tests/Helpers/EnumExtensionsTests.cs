@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Chromatics.Enums;
 using Chromatics.Extensions;
 
 namespace Chromatics.Tests.Helpers;
@@ -10,7 +11,7 @@ public class EnumExtensionsTests
         [Display(Name = "Cadet Blue")]
         CadetBlue,
 
-        // Deliberately no Display attribute — GetDisplayName should fall back to ToString().
+        // Deliberately no Display attribute - GetDisplayName should fall back to ToString().
         Plain,
     }
 
@@ -24,6 +25,13 @@ public class EnumExtensionsTests
     public void GetDisplayName_WithoutAttribute_FallsBackToToString()
     {
         Assert.Equal("Plain", Colour.Plain.GetDisplayName());
+    }
+
+    [Fact]
+    public void AnUnknownKindOfLayer_IsGrey()
+    {
+        Assert.Equal(System.Drawing.Color.Crimson.ToArgb(), LayerType.EffectLayer.GetColor().ToArgb());
+        Assert.Equal(System.Drawing.Color.Gray, ((LayerType)9).GetColor());
     }
 
     [Fact]

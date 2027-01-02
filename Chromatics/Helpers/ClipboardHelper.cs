@@ -26,7 +26,7 @@ namespace Chromatics.Helpers
 
         // Best-effort. Returns true on S_OK; logs and swallows on any
         // failure (clipboard locked by another process, no OLE on this
-        // session, etc.) — we never want a clipboard flush to crash
+        // session, etc.) - we never want a clipboard flush to crash
         // shutdown or a UI handler.
         public static bool FlushOleClipboard()
         {

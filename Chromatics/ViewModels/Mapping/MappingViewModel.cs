@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
 using System.Linq;
 
 namespace Chromatics.ViewModels.Mapping
@@ -28,21 +27,24 @@ namespace Chromatics.ViewModels.Mapping
         public ObservableCollection<DeviceOptionItem> Devices { get; } = new();
         public ObservableCollection<LayerItemViewModel> Layers { get; } = new();
         public ObservableCollection<VirtualDeviceViewModel> VirtualDevices { get; } = new();
-        public IReadOnlyList<LayerTypeOption> AddLayerOptions { get; }
 
         [ObservableProperty] private DeviceOptionItem _selectedDevice;
-        [ObservableProperty] private LayerTypeOption _selectedLayerTypeToAdd;
-        [ObservableProperty] private LayerItemViewModel _selectedLayer;
         [ObservableProperty] private bool _isPreviewing;
-        // Mirrors SelectedDevice — the view binds a ContentControl to this so
+        // Mirrors SelectedDevice - the view binds a ContentControl to this so
         // only the selected device's virtual keyboard is rendered.
         [ObservableProperty] private VirtualDeviceViewModel _selectedVirtualDevice;
         [ObservableProperty] private bool _isSelectedDeviceEnabled;
-        // Drives the "no devices found" placeholder in the Mapping view — starts
+        // Drives the "no devices found" placeholder in the Mapping view - starts
         // true so the placeholder shows while RGBController is still enumerating.
         [ObservableProperty] private bool _noDevicesAvailable = true;
 
         private IReadOnlyDictionary<Guid, IRGBDevice> _connectedDevices;
+
+        // Outlives the device's place in the list, which it loses while the
+        // devices are released or its provider is off.
+        private Guid? _wantedDevice;
+        private bool _isRefreshingDevices;
+        private readonly LightIdentifier _identifier = new(RGBController.GetLiveSurfaces());
         private readonly Dictionary<int, LedId> _pendingKeySelection = new();
 
         // Suppresses OnIsSelectedDeviceEnabledChanged while RefreshIsDeviceEnabled
@@ -57,18 +59,16 @@ namespace Chromatics.ViewModels.Mapping
         // when Surface_Updating fires faster than Avalonia can process them.
         private volatile bool _previewUpdatePending;
 
+        // The view turns this off while nobody can see the preview.
+        private volatile bool _isOnScreen = true;
+        public bool IsOnScreen
+        {
+            get => _isOnScreen;
+            set => _isOnScreen = value;
+        }
+
         public MappingViewModel()
         {
-            AddLayerOptions = Enum.GetValues<LayerType>()
-                .Where(lt => lt == LayerType.DynamicLayer)
-                .Select(lt => new LayerTypeOption(
-                    EnumExtensions.GetAttribute<DisplayAttribute>(lt).Name,
-                    (int)lt,
-                    new[] { LayerModes.None }))
-                .ToList();
-
-            _selectedLayerTypeToAdd = AddLayerOptions.FirstOrDefault();
-
             AppSettings.KeyboardLayoutChanged += OnKeyboardLayoutChanged;
             GameController.jobChanged += OnJobChanged;
             LocalizationService.Instance.PropertyChanged += OnLocalizationVersionChanged;
@@ -77,7 +77,7 @@ namespace Chromatics.ViewModels.Mapping
         }
 
         // Rotating tips shown above the layer list. Source strings are kept
-        // here as English keys so they round-trip through LocalizationService —
+        // here as English keys so they round-trip through LocalizationService -
         // every entry must also be present in Chromatics/locale/en.json so
         // translate.py can fan it out to the other locales.
         private static readonly string[] _tipKeys = new[]
@@ -110,7 +110,7 @@ namespace Chromatics.ViewModels.Mapping
                 : LocalizationService.Instance[_rotatingTipKey];
 
         // Track the previously shown index so the next rotation always lands
-        // on a different tip — random-with-replacement on a small list lands
+        // on a different tip - random-with-replacement on a small list lands
         // on the same string roughly every N visits, which is jarring.
         private static int _lastTipIndex = -1;
         private static readonly Random _tipRandom = new Random();
@@ -135,14 +135,29 @@ namespace Chromatics.ViewModels.Mapping
             OnPropertyChanged(nameof(RotatingTip));
         }
 
-        // Forwarded from LocalizationService.PropertyChanged in the ctor — when
+        // Forwarded from LocalizationService.PropertyChanged in the ctor - when
         // the user switches language, re-render whatever tip is currently
         // showing. The property getter does the lookup against the new
         // language's translation table.
         private void OnLocalizationVersionChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(LocalizationService.Version))
+            {
                 OnPropertyChanged(nameof(RotatingTip));
+                TranslateMouseLights();
+            }
+        }
+
+        private void TranslateMouseLights()
+        {
+            foreach (var drawn in VirtualDevices)
+            {
+                if (_connectedDevices == null || !_connectedDevices.TryGetValue(drawn.DeviceId, out var device)) continue;
+                if (!RazerMouseLights.IsRazerMouse(device)) continue;
+
+                var names = RazerMouseLights.Names(device.DeviceInfo.Model);
+                foreach (var keycap in drawn.Keycaps) keycap.Label = names.GetValueOrDefault(keycap.LedType, keycap.Label);
+            }
         }
 
         public void Dispose()
@@ -151,10 +166,21 @@ namespace Chromatics.ViewModels.Mapping
             GameController.jobChanged -= OnJobChanged;
             LocalizationService.Instance.PropertyChanged -= OnLocalizationVersionChanged;
             RGBController.ClearAvaloniaPreviewCallback();
+            StopIdentifying();
+            CommitEditing();
+            _identifier.Dispose();
+        }
+
+        // Also runs when a replugged device gets a new picture.
+        partial void OnSelectedVirtualDeviceChanged(VirtualDeviceViewModel oldValue, VirtualDeviceViewModel newValue)
+        {
+            if (oldValue != null) oldValue.IsIdentifying = false;
+            RefreshCanIdentify();
         }
 
         partial void OnSelectedDeviceChanged(DeviceOptionItem value)
         {
+            if (value != null && !_isRefreshingDevices) _wantedDevice = value.DeviceId;
             SelectedVirtualDevice = value == null
                 ? null
                 : VirtualDevices.FirstOrDefault(v => v.DeviceId == value.DeviceId);
@@ -178,8 +204,28 @@ namespace Chromatics.ViewModels.Mapping
             }
         }
 
+        public void StopIdentifying()
+        {
+            if (SelectedVirtualDevice != null) SelectedVirtualDevice.IsIdentifying = false;
+        }
+
+        private void RefreshCanIdentify()
+        {
+            if (SelectedVirtualDevice != null)
+                SelectedVirtualDevice.CanIdentify = IsSelectedDeviceEnabled && SelectedDevice is { IsConnected: true };
+        }
+
+        private bool BlinkLight(Guid deviceId, LedId? ledId)
+        {
+            Led led = null;
+            if (ledId != null && _connectedDevices != null && _connectedDevices.TryGetValue(deviceId, out var device))
+                led = device.Leds.FirstOrDefault(l => l.Id == ledId);
+            return _identifier.Blink(led);
+        }
+
         partial void OnIsSelectedDeviceEnabledChanged(bool value)
         {
+            RefreshCanIdentify();
             if (_suspendDeviceEnabledSync) return;
             if (_connectedDevices == null || SelectedDevice == null) return;
             if (!_connectedDevices.TryGetValue(SelectedDevice.DeviceId, out var device)) return;
@@ -194,6 +240,14 @@ namespace Chromatics.ViewModels.Mapping
         public void RefreshDevices(IReadOnlyDictionary<Guid, IRGBDevice> connectedDevices)
         {
             if (connectedDevices == null) return;
+            _isRefreshingDevices = true;
+            try { UpdateDevices(connectedDevices); }
+            finally { _isRefreshingDevices = false; }
+        }
+
+        private void UpdateDevices(IReadOnlyDictionary<Guid, IRGBDevice> connectedDevices)
+        {
+            var known = _connectedDevices;
             _connectedDevices = connectedDevices;
 
             var keep = new HashSet<Guid>(connectedDevices.Keys);
@@ -204,18 +258,32 @@ namespace Chromatics.ViewModels.Mapping
             }
             for (int i = VirtualDevices.Count - 1; i >= 0; i--)
             {
-                if (!keep.Contains(VirtualDevices[i].DeviceId)) VirtualDevices.RemoveAt(i);
+                var id = VirtualDevices[i].DeviceId;
+                if (!keep.Contains(id)) VirtualDevices.RemoveAt(i);
+                // A replugged device can come back as a new object with other lights.
+                else if (known?.GetValueOrDefault(id) is { } before && !ReferenceEquals(before, connectedDevices[id]))
+                    VirtualDevices[i] = BuildVirtualDevice(id, connectedDevices[id]);
             }
 
             bool layersChanged = false;
 
             foreach (var kvp in connectedDevices.ToList())
             {
-                if (Devices.Any(d => d.DeviceId == kvp.Key)) continue;
+                var isConnected = kvp.Value.ConnectionState != DeviceConnectionState.Disconnected;
+                if (Devices.FirstOrDefault(d => d.DeviceId == kvp.Key) is { } listed)
+                {
+                    listed.IsConnected = isConnected;
+                }
+                else
+                {
+                    var option = new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected };
+                    Devices.Insert(Devices.Count(d => CompareDevices(d, option) < 0), option);
 
-                Devices.Add(new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType));
+                    VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
+                }
 
-                VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
+                // The saved layers of an older file are not with their devices yet.
+                if (MappingLayers.IsWaitingForDevices) continue;
 
                 // Only seed defaults if the device has NO layers at all. If any
                 // were restored from persistence we leave them alone and just
@@ -235,22 +303,23 @@ namespace Chromatics.ViewModels.Mapping
             }
 
             // Persist default layers immediately so the file exists from first
-            // boot — without this the layers.chromatics4 file only appears once
+            // boot - without this the layers.chromatics4 file only appears once
             // the user interacts with the Mapping tab.
             if (layersChanged)
                 MappingLayers.SaveMappings();
 
-            // Re-seed if SelectedDevice is null (first call) OR points at a
-            // device that just got pruned above (e.g. its provider was
-            // disabled). Without the second check the ComboBox renders blank
-            // because SelectedItem no longer matches any entry in ItemsSource.
-            if (SelectedDevice == null || !Devices.Contains(SelectedDevice))
+            // The selected device can have left the list above, and the one the
+            // user chose can be back. Without a valid item the ComboBox is blank.
+            var wanted = Devices.FirstOrDefault(d => d.DeviceId == _wantedDevice);
+            if (wanted != null) SelectedDevice = wanted;
+            else if (SelectedDevice == null || !Devices.Contains(SelectedDevice))
                 SelectedDevice = Devices.FirstOrDefault();
+            _wantedDevice ??= SelectedDevice?.DeviceId;
 
             // If SelectedDevice was already set, partial-method didn't run;
             // sync the virtual-device pointer manually so a freshly-enumerated
             // device swaps its keyboard in without needing a dropdown change.
-            if (SelectedDevice != null && (SelectedVirtualDevice == null ||
+            if (SelectedDevice != null && (SelectedVirtualDevice == null || !VirtualDevices.Contains(SelectedVirtualDevice) ||
                 SelectedVirtualDevice.DeviceId != SelectedDevice.DeviceId))
             {
                 SelectedVirtualDevice = VirtualDevices.FirstOrDefault(v => v.DeviceId == SelectedDevice.DeviceId);
@@ -258,10 +327,17 @@ namespace Chromatics.ViewModels.Mapping
 
             NoDevicesAvailable = Devices.Count == 0;
 
-            // Device set may have changed while SelectedDevice held steady —
+            // Device set may have changed while SelectedDevice held steady -
             // re-pull layers so newly-seeded rows appear in the list.
             RefreshLayers();
             RefreshIsDeviceEnabled();
+        }
+
+        // Devices arrive in any order, and the list should not change with it.
+        private static int CompareDevices(DeviceOptionItem a, DeviceOptionItem b)
+        {
+            var byName = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+            return byName != 0 ? byName : a.DeviceId.CompareTo(b.DeviceId);
         }
 
         // Full default stack for a first-seen device. Mirrors the old
@@ -274,7 +350,7 @@ namespace Chromatics.ViewModels.Mapping
 
             var baseKeys = new Dictionary<int, LedId>();
             int baseIdx = 0;
-            foreach (var led in device)
+            foreach (var led in device.Leds)
                 baseKeys[baseIdx++] = led.Id;
 
             int z = 1;
@@ -285,14 +361,9 @@ namespace Chromatics.ViewModels.Mapping
 
             if (deviceType == RGBDeviceType.Keyboard)
             {
-                var layout = AppSettings.GetSettings().keyboardLayout;
-                var reactiveWeatherKeys = layout == KeyboardLocalization.azerty
-                    ? LedKeyHelper.DefaultKeys_ReactiveWeather_AZERTY
-                    : LedKeyHelper.DefaultKeys_ReactiveWeather_QWERTY;
-
                 MappingLayers.AddLayer(MappingLayers.CountLayers(), LayerType.DynamicLayer, deviceId, deviceType,
                     (int)DynamicLayerType.ReactiveWeatherHighlight, z++, true,
-                    new Dictionary<int, LedId>(reactiveWeatherKeys), true, LayerModes.Interpolate);
+                    new Dictionary<int, LedId>(LedKeyHelper.DefaultKeys_ReactiveWeather), true, LayerModes.Interpolate);
 
                 MappingLayers.AddLayer(MappingLayers.CountLayers(), LayerType.DynamicLayer, deviceId, deviceType,
                     (int)DynamicLayerType.Keybinds, z++, true,
@@ -328,10 +399,16 @@ namespace Chromatics.ViewModels.Mapping
 
         public void RefreshLayers()
         {
+            int? editing = Layers.FirstOrDefault(l => l.IsEditing)?.LayerId;
+
             foreach (var item in Layers)
                 item.Dispose();
             Layers.Clear();
-            if (SelectedDevice == null) return;
+            if (SelectedDevice == null)
+            {
+                StopEditing(editing);
+                return;
+            }
 
             // Descending zindex so Effect (highest z) sits at the top of the list
             // and Base (lowest z) at the bottom, matching the old Uc_Mappings layout.
@@ -340,9 +417,28 @@ namespace Chromatics.ViewModels.Mapping
                 .OrderByDescending(l => l.zindex);
 
             foreach (var layer in deviceLayers)
-                Layers.Add(WrapLayer(layer));
+            {
+                var card = WrapLayer(layer);
+                card.IsEditing = layer.layerID == editing;
+                card.IsSelected = layer.layerID == _selectedLayerIdForDisplay;
+                Layers.Add(card);
+            }
+            if (!Layers.Any(l => l.IsEditing)) StopEditing(editing);
+            SyncKeycapEditBadges();
 
             if (!IsPreviewing) VisualiseLayers();
+        }
+
+        // Saves the picks of a layer that is no longer on screen.
+        private void StopEditing(int? layerId)
+        {
+            if (layerId is { } id) CommitPendingKeySelection(id);
+            _pendingKeySelection.Clear();
+        }
+
+        private void CommitEditing()
+        {
+            if (Layers.FirstOrDefault(l => l.IsEditing) is { } editing) CommitPendingKeySelection(editing.LayerId);
         }
 
         public int AddDynamicLayer()
@@ -379,6 +475,13 @@ namespace Chromatics.ViewModels.Mapping
             if (vm.RootLayerType != LayerType.DynamicLayer) return;
 
             if (_selectedLayerIdForDisplay == layerId) _selectedLayerIdForDisplay = -1;
+
+            if (vm.IsEditing)
+            {
+                vm.IsEditing = false;
+                _pendingKeySelection.Clear();
+                SyncKeycapEditBadges();
+            }
 
             vm.Dispose();
             Layers.Remove(vm);
@@ -434,24 +537,25 @@ namespace Chromatics.ViewModels.Mapping
 
         public void ApplyKeyboardLayoutChange(KeyboardLocalization from, KeyboardLocalization to, bool remapLayers = true)
         {
+            // The picks are keys of the old layout until they are saved and moved.
+            CommitEditing();
             if (remapLayers)
                 MappingLayers.RemapLedIdsForLayoutChange(from, to);
             MappingLayers.SaveMappings();
-            RebuildKeyboardVirtualDevices(to);
+            RebuildKeyboardVirtualDevices();
+            UndoKeySelection();
             RefreshLayers();
         }
 
-        private void RebuildKeyboardVirtualDevices(KeyboardLocalization layout)
+        private void RebuildKeyboardVirtualDevices()
         {
             if (_connectedDevices == null) return;
             for (int i = 0; i < VirtualDevices.Count; i++)
             {
                 var vd = VirtualDevices[i];
                 if (vd.DeviceType != RGBDeviceType.Keyboard) continue;
-                if (!_connectedDevices.ContainsKey(vd.DeviceId)) continue;
-                var rebuilt = VirtualDeviceViewModel.BuildForKeyboard(vd.DeviceId, vd.DeviceName, layout);
-                rebuilt.SetPickKeyCallback(PickKey);
-                VirtualDevices[i] = rebuilt;
+                if (_connectedDevices.TryGetValue(vd.DeviceId, out var device))
+                    VirtualDevices[i] = BuildVirtualDevice(vd.DeviceId, device);
             }
             if (SelectedDevice != null)
                 SelectedVirtualDevice = VirtualDevices.FirstOrDefault(v => v.DeviceId == SelectedDevice.DeviceId);
@@ -466,40 +570,17 @@ namespace Chromatics.ViewModels.Mapping
             AddDynamicLayer();
         }
 
-        // Pops visual state back to a known-clean baseline. Used after import or
-        // a device-set change where existing LayerItemViewModel wrappers may point
-        // at stale Layer records.
+        // Shows imported layers, positions and brightness, and gives a device
+        // the base and effect layer that the file did not have.
         public void ReloadAfterImport()
         {
-            MappingLayers.SaveMappings();
-            RefreshVirtualDevicePositions();
-            RefreshLayers();
-        }
+            // The file decides which keys a layer has, not picks from before.
+            foreach (var layer in Layers) layer.IsEditing = false;
+            _pendingKeySelection.Clear();
 
-        // Applies the current MappingLayers device-layout overrides to every
-        // keycap on every virtual device. Called after import so newly-loaded
-        // positions take effect without tearing down and rebuilding the VMs.
-        // Keys with no override are returned to their grid-computed defaults.
-        private void RefreshVirtualDevicePositions()
-        {
-            foreach (var device in VirtualDevices)
-            {
-                if (device.DeviceType == RGBDeviceType.Keyboard) continue;
-                var overrides = MappingLayers.GetDeviceLayoutOverrides(device.DeviceId);
-                foreach (var keycap in device.Keycaps)
-                {
-                    if (overrides != null && overrides.TryGetValue(keycap.LedType, out var pos))
-                    {
-                        keycap.X = pos.X;
-                        keycap.Y = pos.Y;
-                    }
-                    else
-                    {
-                        keycap.X = keycap.DefaultX;
-                        keycap.Y = keycap.DefaultY;
-                    }
-                }
-            }
+            foreach (var device in VirtualDevices) device.ApplySaved();
+            if (_connectedDevices != null) RefreshDevices(_connectedDevices);
+            else RefreshLayers();
         }
 
         private void OnKeyboardLayoutChanged(object sender, KeyboardLayoutChangedEventArgs e)
@@ -528,7 +609,7 @@ namespace Chromatics.ViewModels.Mapping
             return newId;
         }
 
-        // New dynamics land at the top of the dynamic range — just below the
+        // New dynamics land at the top of the dynamic range - just below the
         // Effect pin when present, otherwise at index 0. Matches the old flow
         // where newly added layers got the highest zindex and surfaced on top.
         private void InsertDynamicBelowEffect(LayerItemViewModel vm)
@@ -542,7 +623,7 @@ namespace Chromatics.ViewModels.Mapping
 
         // Every device must carry exactly one BaseLayer (pinned to lowest z) and
         // one EffectLayer (pinned to highest z). Seed whichever is missing so
-        // older mapping files — or builds that persisted without them — still
+        // older mapping files - or builds that persisted without them - still
         // come up with the required structural layers.
         private static void EnsureBaseAndEffectLayers(Guid deviceId, RGBDeviceType deviceType)
         {
@@ -582,8 +663,8 @@ namespace Chromatics.ViewModels.Mapping
 
         private VirtualDeviceViewModel BuildVirtualDevice(Guid deviceId, IRGBDevice device)
         {
-            var available = new HashSet<LedId>(device.Select(l => l.Id));
-            var layout = AppSettings.GetSettings().keyboardLayout;
+            var available = new HashSet<LedId>(device.Leds.Select(l => l.Id));
+            var settings = AppSettings.GetSettings();
 
             bool isKeyboard = device.DeviceInfo.DeviceType == RGBDeviceType.Keyboard;
             bool isPerKeyKeyboard = isKeyboard && available.Count >= ZoneKeyboardLedThreshold;
@@ -591,20 +672,31 @@ namespace Chromatics.ViewModels.Mapping
             VirtualDeviceViewModel vdvm;
             if (isPerKeyKeyboard)
             {
-                vdvm = VirtualDeviceViewModel.BuildForKeyboard(deviceId, device.DeviceInfo.DeviceName, layout, available);
+                var reported = (device.DeviceInfo as IKeyboardDeviceInfo)?.Layout ?? KeyboardLayoutType.Unknown;
+                bool iso = KeyLocalization.IsIso(settings.keyboardShape, reported, settings.keyboardLayout);
+                vdvm = VirtualDeviceViewModel.BuildForKeyboard(deviceId, device.DeviceInfo.DeviceName, settings.keyboardLayout, available, iso);
             }
             else
             {
-                // HashSet<LedId> enumerates in hash order — that's why users saw
+                // HashSet<LedId> enumerates in hash order - that's why users saw
                 // "Mouse 20, Mouse 5, Mouse 17" instead of Mouse 1..n. Sort by the
                 // LedId enum value so per-device key groups (Mouse1..MouseN,
                 // Custom1..CustomN) render in natural ascending order. Zone-lit
                 // keyboards fall through here too: their LedIds (Keyboard_Custom1..N
                 // or a handful of named keys) get the same flat grid render as
                 // any non-keyboard device.
+                var centres = LightPositions.Read(device);
+                IReadOnlyDictionary<LedId, string> names = null;
+                if (RazerMouseLights.IsRazerMouse(device))
+                {
+                    names = RazerMouseLights.Names(device.DeviceInfo.Model);
+                    available.IntersectWith(names.Keys);
+                    centres = centres.Where(c => available.Contains(c.Key)).ToDictionary();
+                }
+
                 var keys = available
                     .OrderBy(id => (int)id)
-                    .Select(id => new KeyboardKey(id.ToString(), id))
+                    .Select(id => new KeyboardKey(names?[id] ?? id.ToString(), id))
                     .ToList();
                 // For zone-lit keyboards, report LedMatrix as the VM's device
                 // type so VirtualDeviceViewModel.Build()'s internal routing
@@ -616,10 +708,12 @@ namespace Chromatics.ViewModels.Mapping
                 // Keyboard for everyone else (RGBController, MappingLayers,
                 // LayerCopier, raid-effect device-type gates).
                 var vmDeviceType = isKeyboard ? RGBDeviceType.LedMatrix : device.DeviceInfo.DeviceType;
-                vdvm = VirtualDeviceViewModel.BuildFromKeys(deviceId, device.DeviceInfo.DeviceName, vmDeviceType, keys, available);
+                vdvm = VirtualDeviceViewModel.BuildFromKeys(deviceId, device.DeviceInfo.DeviceName, vmDeviceType, keys, available,
+                                                            centres);
             }
 
             vdvm.SetPickKeyCallback(PickKey);
+            vdvm.SetBlinkCallback(led => BlinkLight(deviceId, led));
             return vdvm;
         }
 
@@ -668,7 +762,7 @@ namespace Chromatics.ViewModels.Mapping
             }
             else
             {
-                // Edit mode closed — repaint the static layer view so the
+                // Edit mode closed - repaint the static layer view so the
                 // committed key selection shows immediately without preview.
                 if (!IsPreviewing) VisualiseLayers();
             }
@@ -761,7 +855,7 @@ namespace Chromatics.ViewModels.Mapping
             layer.deviceLeds = new Dictionary<int, LedId>(_pendingKeySelection);
             layer.requestUpdate = true;
             MappingLayers.UpdateLayer(layer);
-            System.Threading.Tasks.Task.Run(() => MappingLayers.SaveMappings());
+            MappingLayers.SaveSoon();
         }
 
         // Writes IsEditing + EditIndex onto every keycap of the currently
@@ -770,7 +864,11 @@ namespace Chromatics.ViewModels.Mapping
         {
             var device = SelectedVirtualDevice;
             if (device == null) return;
-            var ledToIndex = _pendingKeySelection.ToDictionary(kvp => kvp.Value, kvp => kvp.Key);
+            // Older layers can hold lights that are no longer drawn. Number only
+            // the ones on screen.
+            var drawn = device.Keycaps.Select(k => k.LedType).ToHashSet();
+            var ledToIndex = _pendingKeySelection.Where(kvp => drawn.Contains(kvp.Value)).OrderBy(kvp => kvp.Key)
+                .Select((kvp, i) => (kvp.Value, Number: i + 1)).ToDictionary(k => k.Value, k => k.Number);
             bool anyEditing = Layers.Any(l => l.IsEditing);
             foreach (var keycap in device.Keycaps)
             {
@@ -805,12 +903,13 @@ namespace Chromatics.ViewModels.Mapping
             finally
             {
                 _suspendDeviceEnabledSync = false;
+                RefreshCanIdentify();
             }
         }
 
         // Paints each keycap with its layer's accent color when not in preview.
         // If a specific layer is selected for display, only that layer's keys
-        // are highlighted — all others reset to DarkGray, giving the user a
+        // are highlighted - all others reset to DarkGray, giving the user a
         // clear picture of exactly which keys belong to that layer.
         public void VisualiseLayers()
         {
@@ -834,8 +933,7 @@ namespace Chromatics.ViewModels.Mapping
                 var selLayer = MappingLayers.GetLayer(_selectedLayerIdForDisplay);
                 if (selLayer?.deviceLeds != null)
                 {
-                    var selColor = (System.Drawing.Color)EnumExtensions
-                        .GetAttribute<System.ComponentModel.DefaultValueAttribute>(selLayer.rootLayerType).Value;
+                    var selColor = selLayer.rootLayerType.GetColor();
                     foreach (var ledId in selLayer.deviceLeds.Values)
                     {
                         if (keycapByLed.TryGetValue(ledId, out var keycap))
@@ -853,8 +951,7 @@ namespace Chromatics.ViewModels.Mapping
                 if (!layer.Enabled || layer.rootLayerType == LayerType.EffectLayer) continue;
                 if (layer.deviceLeds == null) continue;
 
-                var highlight = (System.Drawing.Color)EnumExtensions
-                    .GetAttribute<System.ComponentModel.DefaultValueAttribute>(layer.rootLayerType).Value;
+                var highlight = layer.rootLayerType.GetColor();
 
                 foreach (var ledId in layer.deviceLeds.Values)
                 {
@@ -877,7 +974,7 @@ namespace Chromatics.ViewModels.Mapping
                 .Where(k => !k.IsEditing)
                 .ToDictionary(k => k.LedType, k => k);
 
-            foreach (var led in rgbDevice)
+            foreach (var led in rgbDevice.Leds)
             {
                 if (!keycapByLed.TryGetValue(led.Id, out var keycap)) continue;
                 keycap.FillColor = System.Drawing.Color.FromArgb(
@@ -892,7 +989,7 @@ namespace Chromatics.ViewModels.Mapping
         // pending UI dispatch at a time so rapid surface ticks don't queue up.
         private void OnPreviewTick()
         {
-            if (_previewUpdatePending) return;
+            if (_previewUpdatePending || !IsOnScreen) return;
             _previewUpdatePending = true;
             Dispatcher.UIThread.Post(() =>
             {

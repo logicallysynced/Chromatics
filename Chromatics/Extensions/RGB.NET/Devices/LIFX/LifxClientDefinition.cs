@@ -6,7 +6,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
     // SettingsModel.deviceLifxAdoptedDevices so we can reconnect on the next
     // launch without forcing the user to re-discover.
     //
-    // Mac is the canonical identity (constant across IP changes — DHCP renewals
+    // Mac is the canonical identity (constant across IP changes - DHCP renewals
     // are common on consumer networks). LastIp is a hint we try first; if it
     // doesn't respond we fall back to a fresh discovery sweep on startup.
     public class LifxClientDefinition

@@ -8,36 +8,11 @@ namespace Chromatics.Helpers
 {
     public static class GameHelper
     {
-        public static bool IsCrafter(CurrentPlayerResult player)
-        {
-            switch (player.Entity.Job)
-            {
-                case Actor.Job.CPT:
-                case Actor.Job.BSM:
-                case Actor.Job.ARM:
-                case Actor.Job.GSM:
-                case Actor.Job.LTW:
-                case Actor.Job.WVR:
-                case Actor.Job.ALC:
-                case Actor.Job.CUL:
-                    return true;
-                default:
-                    return false;
-            }
-        }
+        public static bool IsCrafter(Actor.Job job) => job
+            is Actor.Job.CPT or Actor.Job.BSM or Actor.Job.ARM or Actor.Job.GSM
+            or Actor.Job.LTW or Actor.Job.WVR or Actor.Job.ALC or Actor.Job.CUL;
 
-        public static bool IsGatherer(CurrentPlayerResult player)
-        {
-            switch (player.Entity.Job)
-            {
-                case Actor.Job.FSH:
-                case Actor.Job.MIN:
-                case Actor.Job.BTN:
-                    return true;
-                default:
-                    return false;
-            }
-        }
+        public static bool IsGatherer(Actor.Job job) => job is Actor.Job.FSH or Actor.Job.MIN or Actor.Job.BTN;
 
         public static Color GetJobClassColor(Actor.Job job, PaletteColorModel colorPalette, bool highlight = false)
         {
@@ -170,9 +145,9 @@ namespace Chromatics.Helpers
                         return ColorHelper.ColorToRGBColor(colorPalette.JobBLMHighlight.Color);
                 case Actor.Job.ACN:
                     if (!highlight)
-                        return ColorHelper.ColorToRGBColor(colorPalette.JobWHMBase.Color);
+                        return ColorHelper.ColorToRGBColor(colorPalette.JobSMNBase.Color);
                     else
-                        return ColorHelper.ColorToRGBColor(colorPalette.JobWHMHighlight.Color);
+                        return ColorHelper.ColorToRGBColor(colorPalette.JobSMNHighlight.Color);
                 case Actor.Job.SMN:
                     if (!highlight)
                         return ColorHelper.ColorToRGBColor(colorPalette.JobSMNBase.Color);
@@ -261,16 +236,6 @@ namespace Chromatics.Helpers
                 default:
                     return ColorHelper.ColorToRGBColor(System.Drawing.Color.Black);
             }
-        }
-
-        public static string GetZoneNameById(uint id, string language = "en")
-        {
-            // Source of truth is Lumina's TerritoryType → PlaceName join, surfaced by
-            // Sharlayan's Reader.GetZoneName so we don't import Lumina here. Returns null
-            // if the handler isn't attached yet, the id is unknown, or the Lumina sqpack
-            // path hasn't been configured on the SharlayanConfiguration.
-            var handler = GameController.GetGameData();
-            return handler?.Reader?.GetZoneName(id, language);
         }
     }
 }

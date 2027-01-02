@@ -1,0 +1,375 @@
+Summit of Everkeep (Zoraal Ja)
+  zones: Summit of Everkeep
+  music: any
+  keys: RaidEffectEverkeepKeyHighlight
+  colours: RaidEffectEverkeepBase | RaidEffectEverkeepHighlight1 | RaidEffectEverkeepHighlight2 | RaidEffectEverkeepHighlight3
+  effect: new BPMFastStarfieldDecorator(c.Group, (c.Leds / 6), 198, 80, c.Highlights, c.Surface, 2, False, c.Base)
+  gradient: none
+
+Interphos (Queen Eternal)
+  zones: Interphos
+  music: any
+  keys: RaidEffectInterphosKeyHighlight
+  colours: RaidEffectInterphosBase | RaidEffectInterphosHighlight1 | RaidEffectInterphosHighlight2 | RaidEffectInterphosHighlight3
+  effect: PerSecond(c.Surface, 180, True)
+  gradient: conical 0=0 0.2=1 0.35=2 0.5=3 0.65=1 0.8=2 0.95=3
+
+Scratching Ring (Black Cat)
+  zones: Scratching Ring
+  music: any
+  keys: RaidEffectM1KeyHighlight
+  colours: RaidEffectM1Base | RaidEffectM1Highlight1 | RaidEffectM1Highlight2 | RaidEffectM1Highlight3
+  effect: PerBeat(c.Surface, 31, True)
+  gradient: conical 0=0 0.2=1 0.35=2 0.5=3 0.65=1 0.8=2 0.95=3
+
+Lovely Lovering (Honey B. Lovely)
+  zones: Lovely Lovering
+  music: any
+  keys: RaidEffectM2KeyHighlight
+  colours: RaidEffectM2Base | RaidEffectM2Highlight1 | RaidEffectM2Highlight2
+  effect: new ArenaLightShowDecorator(c.Group, 20, 3, 1, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Blasting Ring (Brute Bomber)
+  zones: Blasting Ring
+  music: any
+  keys: RaidEffectM3KeyHighlight
+  colours: RaidEffectM3Base | RaidEffectM3Highlight1 | RaidEffectM3Highlight2 | RaidEffectM3Highlight3
+  effect: PerBeat(c.Surface, 27, True)
+  gradient: linear 0=0 0.2=1 0.35=2 0.5=3 0.65=1 0.8=2 0.95=3
+
+The Thundering (Wicked Thunder)
+  zones: The Thundering
+  music: any
+  keys: RaidEffectM4KeyHighlight
+  colours: RaidEffectM4Base | RaidEffectM4Highlight1 | RaidEffectM4Highlight2 | RaidEffectM4Highlight3 | RaidEffectM4Highlight4
+  effect: new BPMPWMDecorator(c.Group, 162, 1, c.Highlights, 0.1, 4, c.Surface, False, c.Base)
+  gradient: none
+
+Sphere of Naught (Cloud of Darkness)
+  zones: Sphere of Naught
+  music: any
+  keys: RaidEffectCoDKeyHighlight
+  colours: RaidEffectCoDBase | RaidEffectCoDHighlight1 | RaidEffectCoDHighlight2 | RaidEffectCoDHighlight3
+  effect: new ArenaLightShowDecorator(c.Group, 20, 3, 1, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Groovy Ring (Dancing Green)
+  zones: Groovy Ring
+  music: any
+  keys: RaidEffectM5KeyHighlight
+  colours: RaidEffectM5Base | RaidEffectM5Highlight1 | RaidEffectM5Highlight2 | RaidEffectM5Highlight3
+  effect: new BPMRippleDecorator(c.Group, 60, 2, 5, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Rebel Ring (Sugar Riot)
+  zones: Rebel Ring
+  music: any
+  keys: RaidEffectM6KeyHighlight
+  colours: RaidEffectM6Base | RaidEffectM6Highlight1 | RaidEffectM6Highlight2 | RaidEffectM6Highlight3 | RaidEffectM6Highlight4
+  effect: new BPMChaseDecorator(c.Group, 160, 5, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Demolition Site (Brute Abombinator)
+  zones: Demolition Site
+  music: any
+  keys: RaidEffectM7KeyHighlight
+  colours: RaidEffectM7Base | RaidEffectM7Highlight1 | RaidEffectM7Highlight2 | RaidEffectM7Highlight3
+  effect: new BPMRippleDecorator(c.Group, 178, 2, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Hunter's Ring (Howling Blade)
+  zones: Hunter's Ring
+  music: any, starts again with each track
+  keys: RaidEffectM8KeyHighlight
+  colours: RaidEffectM8Base | RaidEffectM8Highlight1 | RaidEffectM8Highlight2 | RaidEffectM8Highlight3
+  effect: new BPMStarfieldDecorator(c.Group, (c.Leds / 6), 272, 500, c.Highlights, c.Surface, 2, False, c.Base)
+  gradient: none
+
+Hunter's Ring, second music (Howling Blade)
+  zones: Hunter's Ring
+  music: 20150, starts again with each track
+  keys: RaidEffectM8SKeyHighlight
+  colours: RaidEffectM8SBase | RaidEffectM8SHighlight1 | RaidEffectM8SHighlight2 | RaidEffectM8SHighlight3
+  effect: new BPMCircularPulseEffect(c.Group, 164, 4, 12, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Ring Noir (M9)
+  zones: Ring Noir
+  music: any
+  keys: RaidEffectM9KeyHighlight
+  colours: RaidEffectM9Base | RaidEffectM9KeyHighlight1 | RaidEffectM9KeyHighlight2
+  effect: new BPMHeartbeatEffect(c.Group, 47, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+The X-Ring (M10)
+  zones: The X-Ring
+  music: any
+  keys: RaidEffectM10KeyHighlight
+  colours: RaidEffectM10Base | RaidEffectM10KeyHighlight1 | RaidEffectM10KeyHighlight2
+  effect: new BPMCircularPulseEffect(c.Group, 180, 4, 6, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+The Crown (M11)
+  zones: The Crown
+  music: any
+  keys: RaidEffectM11KeyHighlight
+  colours: RaidEffectM11Base | RaidEffectM11KeyHighlight1 | RaidEffectM11KeyHighlight2 | RaidEffectM11KeyHighlight3 | RaidEffectM11KeyHighlight4
+  effect: new BPMSpinnerEffect(c.Group, 135, 4, 180, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Arcadia P1, before the flash
+  zones: Arcadia
+  music: any, starts again with each track
+  keys: RaidEffectM12KeyHighlight
+  colours: #000000 | #FFFFFF
+  effect: new BPMStarfieldDecorator(c.Group, 6, 360, 2000, c.Highlights, c.Surface, 1, False, c.Base)
+  gradient: none
+
+Arcadia P1, after the flash
+  zones: Arcadia
+  music: 20241, starts again with each track
+  keys: RaidEffectM12KeyHighlight
+  colours: #012805 | #FFDCB4 | #00FF2B
+  effect: new BPMThunderstrikeEffect(c.Group, 360, 4, 0.6, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Arcadia P2
+  zones: Arcadia
+  music: 20242, starts again with each track
+  keys: RaidEffectM12SKeyHighlight
+  colours: #000000 | #FF0004 | #5D00FF | #FF7500 | #F9FF00
+  effect: new BPMCircularPulseEffect(c.Group, 165, 4, 12, 1, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Hell on Rails
+  zones: Hell on Rails
+  music: any
+  keys: RaidEffectHoRKeyHighlight
+  colours: RaidEffectHoRBase | RaidEffectHoRHighlight1 | RaidEffectHoRHighlight2
+  effect: new BPMMatrixEffect(c.Group, 110, 2, 0.5, 8, c.Highlights, c.Surface, Left, c.Base)
+  gradient: none
+
+The Ageless Necropolis
+  zones: The Ageless Necropolis
+  music: any
+  keys: RaidEffectNecronKeyHighlight
+  colours: RaidEffectNecronBase | RaidEffectNecronHighlight1 | RaidEffectNecronHighlight2 | RaidEffectNecronHighlight3 | RaidEffectNecronHighlight4
+  effect: new BPMLaserEffect(c.Group, 160, 8, 3.5, c.Highlights, c.Surface, RandomDiagonal, c.Base)
+  gradient: none
+
+Recollection
+  zones: Recollection
+  music: any
+  keys: RaidEffectRecollectionKeyHighlight
+  colours: RaidEffectRecollectionBase | RaidEffectRecollectionHighlight1 | RaidEffectRecollectionHighlight2 | RaidEffectRecollectionHighlight3
+  effect: PerBeat(c.Surface, 27, CoinFlip())
+  gradient: conical 0=1 0.33=2 0.66=3
+
+The Unmaking
+  zones: The Unmaking
+  music: any
+  keys: RaidEffectTheUnmakingKeyHighlight
+  colours: RaidEffectTheUnmakingBase | RaidEffectTheUnmakingHighlight1 | RaidEffectTheUnmakingHighlight2 | RaidEffectTheUnmakingHighlight3
+  effect: new BPMThunderstrikeEffect(c.Group, 175, 4, 0.5, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Akh Afah Amphitheatre (Shiva)
+  zones: Akh Afah Amphitheatre
+  music: any, starts again with each track
+  keys: none
+  colours: RaidEffectM8Base | RaidEffectM8Highlight1 | RaidEffectM8Highlight2 | RaidEffectM8Highlight3
+  effect: new BPMStarfieldDecorator(c.Group, (c.Leds / 6), 272, 500, c.Highlights, c.Surface, 2, False, c.Base)
+  gradient: none
+
+Akh Afah Amphitheatre, second music (Shiva)
+  zones: Akh Afah Amphitheatre
+  music: 231, starts again with each track
+  keys: none
+  colours: RaidEffectM8SBase | RaidEffectM8SHighlight1 | RaidEffectM8SHighlight2 | RaidEffectM8SHighlight3
+  effect: new BPMCircularPulseEffect(c.Group, 164, 4, 12, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Moon Dust (Mare Lamentorum)
+  weathers: Fair Skies | Moon Dust
+  zone: Mare Lamentorum
+  setting: weather_marelametorum_animation
+  colours: WeatherMoonDustAnimationBase | WeatherMoonDustAnimationHighlight
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 900, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Umbral Wind (Mare Lamentorum)
+  weathers: Umbral Wind
+  zone: Mare Lamentorum
+  setting: weather_marelametorum_umbralwind_animation
+  colours: WeatherMoonDustAnimationBase | WeatherMoonDustAnimationHighlight | WeatherMoonDustAnimationHighlight | WeatherMoonDustAnimationHighlight | WeatherUmbralWindAnimationHighlight
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 800, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Fair Skies (Ultima Thule)
+  weathers: Fair Skies
+  zone: Ultima Thule
+  setting: weather_ultimathule_animation
+  colours: WeatherUltimaThuleAnimationBase | WeatherUltimaThuleAnimationHighlight1 | WeatherUltimaThuleAnimationHighlight2 | WeatherUltimaThuleAnimationHighlight3 | WeatherUltimaThuleAnimationHighlight4
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 500, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Rain
+  weathers: Rain
+  zone: any
+  setting: weather_rain_animation
+  colours: WeatherRainBase | WeatherRainAnimation
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 200, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Showers
+  weathers: Showers
+  zone: any
+  setting: weather_showers_animation
+  colours: WeatherShowersBase | WeatherShowersHighlight
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 100, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Wind
+  weathers: Wind
+  zone: any
+  setting: weather_wind_animation
+  colours: WeatherWindBase | WeatherWindAnimation
+  effect: PerSecond(c.Surface, 180, True)
+  gradient: linear 0=0 0.25=1 0.75=0 1=1
+
+Gales
+  weathers: Gales
+  zone: any
+  setting: weather_gales_animation
+  colours: WeatherGalesBase | WeatherGalesAnimation
+  effect: PerSecond(c.Surface, 220, True)
+  gradient: linear 0=0 0.25=1 0.75=0 1=1
+
+Dust Storms / Sandstorms
+  weathers: Dust Storms | Sandstorms
+  zone: any
+  setting: weather_sandstorms_animation
+  colours: WeatherSandstormsBase | WeatherSandstormsAnimationHighlight
+  effect: PerSecond(c.Surface, 220, False)
+  gradient: linear 0=0 0.25=1 0.75=0 1=1
+
+Thunder / Thunderstorms
+  weathers: Thunder | Thunderstorms
+  zone: any
+  setting: weather_thunder_animation
+  colours: WeatherThunderBase | WeatherThunderAnimation
+  effect: new StrobeDecorator(c.Group, 10000, 100, True, c.Highlights, c.Surface, False, c.Base, False)
+  gradient: none
+
+Umbral Wind
+  weathers: Umbral Wind
+  zone: any
+  setting: weather_umbralwind_animation
+  colours: WeatherUmbralWindAnimationBase | WeatherUmbralWindAnimationHighlight
+  effect: PerSecond(c.Surface, 200, True)
+  gradient: linear 0=0 0.25=1 0.75=0 1=1
+
+Umbral Static
+  weathers: Umbral Static
+  zone: any
+  setting: weather_umbralstatic_animation
+  colours: WeatherUmbralStaticAnimationBase | WeatherUmbralStaticAnimationHighlight
+  effect: PerSecond(c.Surface, 100, True)
+  gradient: conical 0=0 0.35=1 0.75=0 1=1
+
+Snow
+  weathers: Snow
+  zone: any
+  setting: weather_snow_animation
+  colours: WeatherSnowBase | WeatherSnowAnimationHighlight
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 40, 1500, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Blizzards
+  weathers: Blizzards
+  zone: any
+  setting: weather_blizzard_animation
+  colours: WeatherBlizzardsBase | WeatherBilzzardsAnimationHighlight
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 200, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Everlasting Light
+  weathers: Everlasting Light
+  zone: any
+  setting: weather_everlastinglight_animation
+  colours: WeatherEverlastingLightBase | WeatherEverlastingLightAnimationHighlight
+  effect: PerSecond(c.Surface, 80, True)
+  gradient: linear 0=0 0.25=1 0.5=0 0.75=1 1=0
+
+Astromagnetic Storms
+  weathers: Astromagnetic Storms
+  zone: any
+  setting: weather_astromagneticstorm_animation
+  colours: WeatherAstromagneticStormBase | WeatherAstromagneticStormHighlight1 | WeatherAstromagneticStormHighlight2 | WeatherAstromagneticStormHighlight3
+  effect: PerSecond(c.Surface, 120, True)
+  gradient: conical 0=0 0.2=1 0.35=2 0.5=3 0.65=1 0.8=2 0.95=3
+
+Atmospheric Phantasms
+  weathers: Atmospheric Phantasms
+  zone: any
+  setting: weather_atmosphericphantasms_animation
+  colours: WeatherAtmosphericPhantasmsAnimationBase | WeatherAtmosphericPhantasmsHighlight1 | WeatherAtmosphericPhantasmsHighlight2
+  effect: new CircularPulseEffect(c.Group, 6, 12, 0.5, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Illusory Disturbances
+  weathers: Illusory Disturbances
+  zone: any
+  setting: weather_illusorydisturbances_animation
+  colours: WeatherIllusoryDisturbancesAnimationBase | WeatherIllusoryDisturbancesHighligh1 | WeatherIllusoryDisturbancesHighligh2 | WeatherIllusoryDisturbancesHighligh3
+  effect: new CircularPulseEffect(c.Group, 6, 12, 0.5, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Gravitational Flux
+  weathers: Gravitational Flux
+  zone: any
+  setting: weather_gravitationalflux_animation
+  colours: WeatherGravitationalFluxAnimationBase | WeatherGravitationalFluxHighlight1 | WeatherGravitationalFluxHighlight2
+  effect: new BPMHeartbeatEffect(c.Group, 36, 2, c.Highlights, c.Surface, c.Base)
+  gradient: none
+
+Meteor Showers
+  weathers: Meteor Showers
+  zone: any
+  setting: weather_meteorshowers_animation
+  colours: WeatherMeteorShowersBase | WeatherMeteorShowersHighlight1 | WeatherMeteorShowersHighlight2
+  effect: new StarfieldDecorator(c.Group, (c.Leds / 4), 20, 900, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Sporing Mist
+  weathers: Sporing Mist
+  zone: any
+  setting: weather_sporingmist_animation
+  colours: WeatherSporingMistBase | WeatherSporingMistHighlight1 | WeatherSporingMistHighlight2
+  effect: new StarfieldDecorator(c.Group, 10, 20, 900, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Annealing Winds
+  weathers: Annealing Winds
+  zone: any
+  setting: weather_annealingwinds_animation
+  colours: WeatherAnnealingWindsBase | WeatherAnnealingWindsHighlight1
+  effect: PerSecond(c.Surface, 200, True)
+  gradient: linear 0=0 0.25=1 0.75=0 1=1
+
+Glass Storms
+  weathers: Glass Storms
+  zone: any
+  setting: weather_glassstorms_animation
+  colours: WeatherGlassStormsAnimationBase | WeatherGlassStormsHighlight1
+  effect: new StarfieldDecorator(c.Group, 10, 20, 900, c.Highlights, c.Surface, False, c.Base)
+  gradient: none
+
+Bubble Bloom
+  weathers: Bubble Bloom
+  zone: any
+  setting: weather_bubblebloom_animation
+  colours: WeatherBubbleBloomAnimationBase | WeatherBubbleBloomHighlight1
+  effect: new BPMSpinnerEffect(c.Group, 32, 1, 180, c.Highlights, c.Surface, c.Base)
+  gradient: none

@@ -5,6 +5,7 @@ using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -59,10 +60,10 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
             if (_disposed) return;
-            if (RGBController.IsBaseLayerEffectRunning()) return;
+            if (RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
             AudioVisualizerModel model;
             if (!layerProcessorModel.ContainsKey(layer.layerID))
@@ -76,27 +77,7 @@ namespace Chromatics.Layers
             }
 
             var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-
-            ListLedGroup layergroup;
-            var ledArray = GetLedArray(layer);
-
-            if (_layergroups.ContainsKey(layer.layerID))
-            {
-                layergroup = _layergroups[layer.layerID].FirstOrDefault();
-            }
-            else
-            {
-                layergroup = new ListLedGroup(surface, ledArray)
-                {
-                    ZIndex = layer.zindex,
-                };
-
-                var lg = new ListLedGroup[] { layergroup };
-                _layergroups[layer.layerID] = lg;
-                layergroup.Detach();
-            }
-
+            var layergroup = GroupOf(layer, out bool isNew);
             var enabled = layer.Enabled;
 
             if (!enabled || model._effectEnabled != enabled || layer.requestUpdate)
@@ -109,15 +90,14 @@ namespace Chromatics.Layers
                     var baseCol = ColorHelper.ColorToRGBColor(System.Drawing.Color.Black);
                     layergroup.Brush = new SolidColorBrush(baseCol);
                     layergroup.RemoveAllDecorators();
-                    layergroup.Attach(surface);
+                    Attach(layergroup);
 
-                    _init = true;
                     layer.requestUpdate = false;
                     return;
                 }
             }
 
-            if (!model._effectEnabled || layer.requestUpdate)
+            if (!model._effectEnabled || isNew || layer.requestUpdate)
             {
                 layergroup.RemoveAllDecorators();
                 model.Cleanup();
@@ -137,14 +117,13 @@ namespace Chromatics.Layers
                 model._effectEnabled = true;
             }
 
-            _init = true;
             layer.requestUpdate = false;
         }
 
         private class AudioVisualizerModel
         {
             public AudioVisualizerEffect _activeEffect;
-            public ListLedGroup _group;
+            public EffectLedGroup _group;
             public bool _effectEnabled;
 
             public void Cleanup()

@@ -1,15 +1,15 @@
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMSnowstormDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMSnowstormDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int flakeCount;
         private readonly int bpm;
         private readonly double beatsPerCycle;
@@ -33,14 +33,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color { get; set; }
         }
 
-        public BPMSnowstormDecorator(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, int flakeCount, Color[] colors, RGBSurface surface, SnowstormDecorator.SnowDirection direction, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMSnowstormDecorator(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, int flakeCount, Color[] colors, RGBSurface surface, SnowstormDecorator.SnowDirection direction, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.05, beatsPerCycle);
             this.flakeCount = Math.Max(1, flakeCount);
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(255, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
             this.direction = direction;
             _beatInterval = 60.0 / this.bpm;
 
@@ -97,7 +97,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     float best = 0;
                     Color bestColor = baseColor;
@@ -115,12 +115,12 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor;
+                    led.Paint(best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMSnowstormDecorator: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -175,7 +175,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

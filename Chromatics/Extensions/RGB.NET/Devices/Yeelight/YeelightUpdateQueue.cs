@@ -1,8 +1,8 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -11,72 +11,55 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
-    public class YeelightUpdateQueue : UpdateQueue
+    public class YeelightUpdateQueue : OwnUpdateQueue
     {
         #region Properties & Fields
 
         private readonly YeelightClientDefinition _def;
         private readonly YeelightConnection _connection;
+        private readonly YeelightOriginalState _original;
         private readonly Lock _lock = new();
-
-        private volatile bool _shuttingDown;
-        // Per-device disable gate — parity with LifxUpdateQueue. Toggled
-        // from RGBController.RemoveDevice / AddDevice so paint frames are
-        // dropped while the user has the bulb disabled in the Mapping tab.
-        private volatile bool _perDeviceDisable;
 
         // Latches after the first failed send is surfaced so a bulb that
         // stays unreachable doesn't repeat the device error every retry
         // interval. Cleared by the next successful send.
         private bool _sendFaultSurfaced;
 
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
-
-        // Throttle: Yeelight LAN protocol caps outbound commands at 60 per
-        // minute per bulb (1Hz). Music Mode removes the cap and lets us
-        // send at any rate. Either way 35ms (28Hz) is a sensible upper
-        // bound — faster doesn't translate to perceptible improvement,
-        // and on the non-music path it'd burn the per-minute budget in
-        // seconds.
-        private const int MinIntervalMs = 35;
-        private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
-        private long _lastSendMs;
-
         // Same-frame dedup so a static layer doesn't pelt the bulb with
         // identical set_rgb commands. Per-channel because main and bg
-        // are independent destinations.
+        // are independent destinations. The colour is at full brightness.
         private uint _lastSentRgbMain = uint.MaxValue;
         private int _lastSentBrightnessMain = -1;
         private uint _lastSentRgbBg = uint.MaxValue;
         private int _lastSentBrightnessBg = -1;
-        private long _lastKeepAliveMs;
 
-        // Yeelight bulbs auto-power-off if they don't receive a command for
-        // ~5 minutes when in Music Mode. Send a no-op keep-alive every 60s
-        // (set_rgb to the cached value) to keep them awake on slow-changing
-        // layers like Static.
-        private const int KeepAliveIntervalMs = 60_000;
-
+        // A frame sets a colour and a brightness for each light. Putting one
+        // back takes a power command as well, and there has to be room for that.
+        private readonly int _commandsPerFrame;
+        private TimeSpan? _pace;
         #endregion
 
         #region Constructors
 
-        public YeelightUpdateQueue(IDeviceUpdateTrigger updateTrigger, YeelightClientDefinition def, YeelightConnection connection)
-            : base(updateTrigger)
+        /// <param name="original">What the light showed before Chromatics. Null if it did not tell.</param>
+        public YeelightUpdateQueue(DeviceUpdateLoop loop, YeelightClientDefinition def, YeelightConnection connection, YeelightOriginalState original)
+            : base(loop)
         {
             _def = def;
             _connection = connection;
+            _original = original;
+            _commandsPerFrame = (def.HasBackgroundLight ? 2 : 1) * (2 + 3);
+            connection.WatchForLoss(OnLost);
         }
 
         #endregion
 
         #region Methods
 
-        public void BeginShutdown() => _shuttingDown = true;
+        /// <summary>Sets how long to wait until the next frame.</summary>
+        public Action<TimeSpan?> SetPace { get; set; } = _ => { };
 
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void ResetCache()
+        protected override void ResetCache()
         {
             lock (_lock)
             {
@@ -84,101 +67,109 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                 _lastSentBrightnessMain = -1;
                 _lastSentRgbBg = uint.MaxValue;
                 _lastSentBrightnessBg = -1;
-                _lastKeepAliveMs = 0;
             }
         }
 
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
+        // The resend fails, and that is how RGB.NET learns that the light is
+        // gone. The provider then opens it again once it answers.
+        private void OnLost()
+        {
+            LoseConnection();
+            lock (_lock) WaitFor(TimeSpan.Zero, 0);
+            RequestResend();
+        }
 
-        // Best-effort restore on disable. Yeelight doesn't have a clean
-        // "original state" capture path the way LIFX does (the LAN protocol
-        // exposes `get_prop` but parsing the response requires a read pump
-        // we don't otherwise need), so for the v1 Beta we just stop
-        // sending. The bulb stays on whatever colour Chromatics last set.
-        // Users can re-establish their preferred state via the Yeelight
-        // app. Tracked as a 4.2.x patch follow-up.
-        public Task RestoreOriginalStateAsync() => Task.CompletedTask;
+        // A light that is off refuses every colour.
+        protected override async Task SwitchOnAsync()
+        {
+            await _connection.SetPowerAsync(true).ConfigureAwait(false);
+            if (_def.HasBackgroundLight) await _connection.SetBackgroundPowerAsync(true).ConfigureAwait(false);
+            Repaint();
+        }
 
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        protected override async Task<bool> ShowOriginalAsync()
+        {
+            if (_original == null) return true;
+            if (!await PutBackAsync(_original.Main, isBackground: false).ConfigureAwait(false)) return false;
+            if (_original.Background is { } background && !await PutBackAsync(background, isBackground: true).ConfigureAwait(false)) return false;
+
+            // The connection can close right after this, and a bulb may drop
+            // what it has not read by then.
+            await Task.Delay(100).ConfigureAwait(false);
+            return true;
+        }
+
+        // False once the user turned the light on again, so Chromatics is painting.
+        private async Task<bool> PutBackAsync(YeelightLightState state, bool isBackground)
+        {
+            if (!IsSilent) return false;
+            await _connection.ShowAsync(state, isBackground).ConfigureAwait(false);
+
+            if (!IsSilent) return false;
+            if (!state.IsOn) await (isBackground ? _connection.SetBackgroundPowerAsync(false) : _connection.SetPowerAsync(false)).ConfigureAwait(false);
+            return true;
+        }
+
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
+                if (IsSilent) return true;
+                var start = Stopwatch.GetTimestamp();
 
-                long now = _stopwatch.ElapsedMilliseconds;
-                if (now - _lastSendMs < MinIntervalMs) return true;
-
-                try
+                // The light would ignore this frame. The newest colours go out once it listens again.
+                if (_connection.GetDelay(_commandsPerFrame) is { Ticks: > 0 } delay)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
-
-                    // Split the data set into main vs background based on
-                    // each LED's LayoutMetadata. Single-light bulbs only
-                    // ever have main entries. The brightest LED in each
-                    // bucket wins (PickRepresentativeColor) so multiple
-                    // Chromatics LEDs mapped to the same channel still
-                    // produce one sensible colour per channel.
-                    Color? mainColor = null;
-                    Color? bgColor = null;
-                    PickPerChannelColors(dataSet, ref mainColor, ref bgColor);
-
-                    bool sentSomething = false;
-
-                    if (mainColor.HasValue)
-                    {
-                        SendChannel(mainColor.Value, brightnessScale,
-                            isBackground: false,
-                            ref _lastSentRgbMain, ref _lastSentBrightnessMain,
-                            out bool sentMain);
-                        sentSomething |= sentMain;
-                    }
-                    if (bgColor.HasValue)
-                    {
-                        SendChannel(bgColor.Value, brightnessScale,
-                            isBackground: true,
-                            ref _lastSentRgbBg, ref _lastSentBrightnessBg,
-                            out bool sentBg);
-                        sentSomething |= sentBg;
-                    }
-
-                    if (sentSomething)
-                    {
-                        _lastSendMs = now;
-                        _lastKeepAliveMs = now;
-                    }
-                    else if (now - _lastKeepAliveMs >= KeepAliveIntervalMs)
-                    {
-                        // Nothing changed but we need to keep the bulb awake.
-                        // Re-send the cached main RGB. Cheaper than get_prop
-                        // and equivalent for the firmware's idle-shutoff
-                        // timer.
-                        _lastKeepAliveMs = now;
-                        if (_lastSentRgbMain != uint.MaxValue)
-                        {
-                            byte r = (byte)((_lastSentRgbMain >> 16) & 0xFF);
-                            byte g = (byte)((_lastSentRgbMain >> 8) & 0xFF);
-                            byte b = (byte)(_lastSentRgbMain & 0xFF);
-                            _connection.SetRgbAsync(r, g, b).ContinueWith(t =>
-                            {
-                                if (t.IsCompletedSuccessfully)
-                                    lock (_lock) _sendFaultSurfaced = false;
-                                else
-                                    SurfaceSendFault(t.Exception);
-                            }, TaskContinuationOptions.ExecuteSynchronously);
-                        }
-                    }
+                    WaitFor(delay, start);
+                    RequestResend();
                     return true;
                 }
-                catch (Exception ex)
-                {
-                    YeelightRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
-                }
+
+                // One colour per channel, the brightest if several LEDs share one.
+                Color? mainColor = null;
+                Color? bgColor = null;
+                PickPerChannelColors(changed, ref mainColor, ref bgColor);
+
+                if (mainColor is { } main) SendChannel(main, isBackground: false, ref _lastSentRgbMain, ref _lastSentBrightnessMain);
+                if (bgColor is { } background) SendChannel(background, isBackground: true, ref _lastSentRgbBg, ref _lastSentBrightnessBg);
+                WaitFor(_connection.GetDelay(_commandsPerFrame), start);
+                return true;
             }
+        }
+
+        // RGB.NET counts from the start of the last frame, and not at all from a
+        // change of the same value, which would only wake it.
+        private void WaitFor(TimeSpan delay, long start)
+        {
+            TimeSpan? pace = delay > TimeSpan.Zero && !IsLost ? delay + Stopwatch.GetElapsedTime(start) : null;
+            if (pace == _pace) return;
+            _pace = pace;
+            SetPace(pace);
+        }
+
+        // In Music Mode a light switches itself off after about five minutes
+        // without a command. Repeating the last colour keeps it on. A colour
+        // that did not arrive is unknown here and goes out again in full.
+        protected override void KeepAlive()
+        {
+            uint last;
+            int brightness;
+            lock (_lock) (last, brightness) = (_lastSentRgbMain, _lastSentBrightnessMain);
+            if (brightness < 0)
+            {
+                RequestResend();
+                return;
+            }
+
+            // A light that was black from the start got no colour yet.
+            var repeat = last == uint.MaxValue ? _connection.SetBrightnessAsync(brightness) : _connection.SetRgbAsync((byte)(last >> 16), (byte)(last >> 8), (byte)last);
+            repeat.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    lock (_lock) _sendFaultSurfaced = false;
+                else
+                    SurfaceSendFault(t.Exception);
+            }, TaskContinuationOptions.ExecuteSynchronously);
         }
 
         // Split the data set into a main-channel and bg-channel representative
@@ -187,38 +178,25 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         // Updates `mainColor` and `bgColor` by reference; either or both may
         // remain null if the corresponding bucket was empty.
         private static void PickPerChannelColors(
-            ReadOnlySpan<(object key, Color color)> dataSet,
+            ReadOnlySpan<LedUpdate<LedId>> changed,
             ref Color? mainColor, ref Color? bgColor)
         {
             double bestMainL = -1;
             double bestBgL = -1;
-            for (int i = 0; i < dataSet.Length; i++)
+            for (int i = 0; i < changed.Length; i++)
             {
-                var entry = dataSet[i];
-                double l = entry.color.R + entry.color.G + entry.color.B;
+                var entry = changed[i];
+                double l = entry.Color.R + entry.Color.G + entry.Color.B;
 
-                // The key is whatever object the surface bound this entry to.
-                // For RGB.NET devices that's the Led — its LayoutMetadata
-                // carries our YeelightDevice.LightChannel role enum.
-                var channel = ResolveChannel(entry.key);
-                if (channel == YeelightDevice.LightChannel.BackgroundLight)
+                if (entry.Key == YeelightDevice.BackgroundLight)
                 {
-                    if (l > bestBgL) { bestBgL = l; bgColor = entry.color; }
+                    if (l > bestBgL) { bestBgL = l; bgColor = entry.Color; }
                 }
                 else
                 {
-                    if (l > bestMainL) { bestMainL = l; mainColor = entry.color; }
+                    if (l > bestMainL) { bestMainL = l; mainColor = entry.Color; }
                 }
             }
-        }
-
-        private static YeelightDevice.LightChannel ResolveChannel(object key)
-        {
-            // Surface uses the Led instance as the key; LayoutMetadata is
-            // the channel enum we stamped in YeelightDevice.InitializeLayout.
-            if (key is Led led && led.LayoutMetadata is YeelightDevice.LightChannel c)
-                return c;
-            return YeelightDevice.LightChannel.MainLight;
         }
 
         // Surfaces a failed send through the provider error path, at most
@@ -226,33 +204,36 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         // the error every retry interval.
         private void SurfaceSendFault(AggregateException ex)
         {
+            OnLost();
             lock (_lock)
             {
                 if (_sendFaultSurfaced) return;
                 _sendFaultSurfaced = true;
             }
             if (ex != null)
-                YeelightRGBDeviceProvider.Instance?.Throw(ex.InnerException ?? ex);
+                Logger.WriteConsole(LoggerTypes.Devices, $"[Yeelight] {_def.Label} does not answer: {(ex.InnerException ?? ex).Message}", forwardToSentry: false);
         }
 
-        // Send one channel (main or bg). Returns through `sent` whether any
-        // network traffic actually fired; caller uses this for the keep-alive
-        // and lastSendMs bookkeeping.
+        // Send one channel (main or bg).
         //
         // Dedup state is only updated on successful I/O: the ContinueWith
         // continuations write the new value on success, or reset the cached
         // value on failure so the next frame retries. Both paths surface
-        // exceptions through the provider error route without blocking.
-        private void SendChannel(Color color, double brightnessScale, bool isBackground,
-                                 ref uint lastSentRgb, ref int lastSentBrightness, out bool sent)
+        // exceptions in the console without blocking.
+        private void SendChannel(Color color, bool isBackground,
+                                 ref uint lastSentRgb, ref int lastSentBrightness)
         {
-            ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
-            uint packed = (uint)((r << 16) | (g << 8) | b);
-            int brightnessPct = Math.Max(1, (int)(Math.Max(r, Math.Max(g, b)) * 100.0 / 255.0));
+            ToRgb255(color, out byte r, out byte g, out byte b);
+            int max = Math.Max(r, Math.Max(g, b));
+            int brightnessPct = Math.Max(1, (int)(max * 100.0 / 255.0));
+
+            // At full brightness, so a colour that only fades is one command.
+            // Black has no colour. The last one stays, at the lowest brightness.
+            if (max > 0) (r, g, b) = (Scale(r, max), Scale(g, max), Scale(b, max));
+            uint packed = max > 0 ? (uint)((r << 16) | (g << 8) | b) : lastSentRgb;
 
             bool changedRgb = packed != lastSentRgb;
             bool changedBright = brightnessPct != lastSentBrightness;
-            sent = false;
 
             if (changedRgb)
             {
@@ -283,7 +264,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                         SurfaceSendFault(t.Exception);
                     }
                 }, TaskContinuationOptions.ExecuteSynchronously);
-                sent = true;
             }
             if (changedBright)
             {
@@ -312,17 +292,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
                         SurfaceSendFault(t.Exception);
                     }
                 }, TaskContinuationOptions.ExecuteSynchronously);
-                sent = true;
             }
         }
 
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
-        {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
-        }
+        private static byte Scale(int value, int max) => (byte)((value * 255 + max / 2) / max);
 
         #endregion
     }

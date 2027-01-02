@@ -74,7 +74,7 @@ namespace Chromatics.ViewModels
             });
         }
 
-        // Black is the "default" message class — flip to white on dark theme so it's
+        // Black is the "default" message class - flip to white on dark theme so it's
         // readable. Any other color (errors red, warnings yellow, etc.) passes
         // through unchanged.
         private static IBrush ResolveBrush(DrawingColor raw, bool isLight)

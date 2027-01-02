@@ -25,6 +25,7 @@
             <Button Name="CancelButton"
                     Content="{loc:Tr Key=Cancel}"
                     MinWidth="96"
+                    IsCancel="True"
                     Click="OnCancel" />
             <Button Name="OkButton"
                     Content="{loc:Tr Key=OK}"

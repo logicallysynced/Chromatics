@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Net;
 using System.Net.Sockets;
@@ -16,7 +18,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
     //
     //   Yeelight's LAN protocol caps outbound commands at 60 per minute
     //   per bulb in the normal direction. That's well below any usable
-    //   paint rate. Music Mode flips the direction — we tell the bulb our
+    //   paint rate. Music Mode flips the direction - we tell the bulb our
     //   IP + a listening TCP port via `set_music`, the bulb opens a TCP
     //   connection BACK to us, and that reverse channel has no rate cap.
     //   Once Music Mode is on we can send 60+Hz updates without the bulb
@@ -25,8 +27,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
     //   Set up by YeelightConnection.EnterMusicModeAsync. If Music Mode
     //   fails (firewall blocks the reverse TCP, NAT in the way for a
     //   user on a corporate LAN, etc.) we fall back to the outbound
-    //   connection and let the LIFX-equivalent throttle in
-    //   YeelightUpdateQueue keep us under the rate cap.
+    //   connection. YeelightCommandLimiter counts what goes out there, and
+    //   YeelightUpdateQueue waits for it.
     //
     // JSON wire format example (one line, newline-terminated):
     //
@@ -46,14 +48,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         private const int SmoothDurationMs = 30;
 
         private readonly IPEndPoint _endpoint;
+        private readonly YeelightCommandLimiter _limiter;
         private TcpClient _client;
         private NetworkStream _stream;
         private TcpClient _musicClient;
         private NetworkStream _musicStream;
         private int _nextId;
+        private volatile bool _isDisposed;
 
-        public YeelightConnection(IPEndPoint endpoint)
+        /// <param name="limiter">Shared by every connection to the same light, which keeps its count when we reconnect.</param>
+        public YeelightConnection(IPEndPoint endpoint, YeelightCommandLimiter limiter = null)
         {
+            _limiter = limiter ?? new YeelightCommandLimiter(TimeProvider.System);
             _endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         }
 
@@ -61,7 +67,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         public bool IsConnected => _client?.Connected == true;
         public bool IsMusicMode => _musicClient?.Connected == true;
 
-        // Establish the outbound control channel. Idempotent — if we're
+        /// <summary>How long until the light takes this many commands. Always zero in Music Mode.</summary>
+        public TimeSpan GetDelay(int commands) => _musicStream != null ? TimeSpan.Zero : _limiter.GetDelay(commands);
+
+        // Establish the outbound control channel. Idempotent - if we're
         // already connected, no-op. Caller should not assume Music Mode is
         // on; use EnterMusicModeAsync separately and let it fall back.
         public async Task ConnectAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
@@ -74,6 +83,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             try
             {
                 await _client.ConnectAsync(_endpoint.Address, _endpoint.Port, cts.Token).ConfigureAwait(false);
+                WatchForPowerCuts(_client.Client);
                 _stream = _client.GetStream();
             }
             catch
@@ -87,7 +97,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         // Hand the bulb our IP + a local listening TCP port; the bulb will
         // open a TCP connection back to us. Returns true if Music Mode is
-        // active afterwards. Falls back gracefully on any failure — the
+        // active afterwards. Falls back gracefully on any failure - the
         // outbound channel remains usable.
         //
         // We accept the reverse connection synchronously up to `acceptTimeout`,
@@ -99,9 +109,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             if (!IsConnected) return false;
             if (localAddress == null) throw new ArgumentNullException(nameof(localAddress));
 
-            // Bind a TCP listener on a free port. We loopback this to the
-            // bulb so it knows where to reach us.
-            var listener = new TcpListener(IPAddress.Any, 0);
+            // Only on the address the bulb is told to call.
+            var listener = new TcpListener(localAddress, 0);
             try
             {
                 listener.Start();
@@ -120,18 +129,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(acceptTimeout);
 
-                Task<TcpClient> acceptTask = listener.AcceptTcpClientAsync(cts.Token).AsTask();
+                Task<TcpClient> acceptTask = AcceptFromLampAsync(listener, cts.Token);
                 Task winner = await Task.WhenAny(acceptTask, Task.Delay(acceptTimeout, cts.Token)).ConfigureAwait(false);
 
                 if (winner == acceptTask && acceptTask.IsCompletedSuccessfully)
                 {
                     _musicClient = acceptTask.Result;
                     _musicClient.NoDelay = true;
+                    WatchForPowerCuts(_musicClient.Client);
                     _musicStream = _musicClient.GetStream();
                     return true;
                 }
 
-                // Accept lost the race — observe the task and discard any
+                // Accept lost the race - observe the task and discard any
                 // late-arriving connection so the socket isn't leaked.
                 _ = acceptTask.ContinueWith(
                     t => { try { t.Result?.Dispose(); } catch { /* discard */ } },
@@ -156,6 +166,99 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             {
                 try { listener.Stop(); } catch { /* ignore */ }
             }
+        }
+
+        // Another device that connects first would get the colours, and the lamp would stay dark.
+        private async Task<TcpClient> AcceptFromLampAsync(TcpListener listener, CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                var client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                if (client.Client.RemoteEndPoint is IPEndPoint remote && remote.Address.Equals(_endpoint.Address)) return client;
+                client.Dispose();
+            }
+        }
+
+        // A bulb whose power is cut says nothing, and a connection without
+        // traffic would look alive forever. Windows then asks it every few
+        // seconds and closes the connection when no answer comes.
+        private static void WatchForPowerCuts(Socket socket)
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 10);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 2);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 5);
+        }
+
+        /// <summary>Calls back once when the bulb is gone. Not when we close the connection ourselves.</summary>
+        public void WatchForLoss(Action onLost) => _ = ReadUntilLostAsync(_musicStream ?? _stream, onLost);
+
+        private async Task ReadUntilLostAsync(NetworkStream stream, Action onLost)
+        {
+            // The replies only confirm commands, so they are dropped.
+            var buffer = new byte[1024];
+            try
+            {
+                while (await stream.ReadAsync(buffer).ConfigureAwait(false) > 0) { }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or ObjectDisposedException) { }
+
+            if (!_isDisposed) onLost();
+        }
+
+        /// <summary>
+        /// Asks for the values of some properties. Empty for one the bulb does not
+        /// have. Null without an answer. Only before Music Mode and
+        /// <see cref="WatchForLoss"/>, which use the same replies.
+        /// </summary>
+        public async Task<string[]> GetPropertiesAsync(string[] names, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            int id = NextId();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(timeout);
+            try
+            {
+                await SendRawAsync(_stream, JsonConvert.SerializeObject(new { id, method = "get_prop", @params = names }), deadline.Token).ConfigureAwait(false);
+
+                var received = new StringBuilder();
+                var buffer = new byte[1024];
+                while (true)
+                {
+                    int count = await _stream.ReadAsync(buffer, deadline.Token).ConfigureAwait(false);
+                    if (count == 0) return null;
+                    received.Append(Encoding.UTF8.GetString(buffer, 0, count));
+
+                    // The bulb also announces changes here, one JSON object a line.
+                    var lines = received.ToString().Split("\r\n");
+                    received.Clear().Append(lines[^1]);
+                    foreach (var line in lines[..^1])
+                        if (line.Length > 0 && JObject.Parse(line) is var reply && (int?)reply["id"] == id)
+                            return reply["result"] is JArray values && values.Count == names.Length ? values.ToObject<string[]>() : null;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Shows a saved colour again. The light has to be on for that.</summary>
+        public async Task ShowAsync(YeelightLightState state, bool isBackground, CancellationToken cancellationToken = default)
+        {
+            var prefix = isBackground ? "bg_" : "";
+            await SendCommandAsync(state.Mode switch
+            {
+                YeelightColorMode.Temperature => $"{{\"id\":{NextId()},\"method\":\"{prefix}set_ct_abx\",\"params\":[{state.Kelvin},\"smooth\",{SmoothDurationMs}]}}",
+                YeelightColorMode.Hsv => $"{{\"id\":{NextId()},\"method\":\"{prefix}set_hsv\",\"params\":[{state.Hue},{state.Saturation},\"smooth\",{SmoothDurationMs}]}}",
+                _ => $"{{\"id\":{NextId()},\"method\":\"{prefix}set_rgb\",\"params\":[{Math.Max(1, state.Rgb)},\"smooth\",{SmoothDurationMs}]}}",
+            }, cancellationToken).ConfigureAwait(false);
+
+            if (isBackground) await SetBackgroundBrightnessAsync(state.Brightness, cancellationToken).ConfigureAwait(false);
+            else await SetBrightnessAsync(state.Brightness, cancellationToken).ConfigureAwait(false);
         }
 
         // Send one packed 24-bit RGB value. Encoded as `(R<<16) | (G<<8) | B`,
@@ -243,9 +346,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         private async Task SendRawAsync(NetworkStream stream, string payload, CancellationToken cancellationToken)
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(payload);
-            await stream.WriteAsync(bytes, 0, bytes.Length, cancellationToken).ConfigureAwait(false);
-            await stream.WriteAsync(LineTerminator, 0, LineTerminator.Length, cancellationToken).ConfigureAwait(false);
+            if (stream != _musicStream) _limiter.Count();
+
+            // In one piece, or two commands sent at once get mixed up.
+            byte[] bytes = [.. Encoding.UTF8.GetBytes(payload), .. LineTerminator];
+            await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
             await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -253,6 +358,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         public void Dispose()
         {
+            _isDisposed = true;
             try { _musicStream?.Dispose(); } catch { /* ignore */ }
             try { _musicClient?.Dispose(); } catch { /* ignore */ }
             try { _stream?.Dispose(); } catch { /* ignore */ }

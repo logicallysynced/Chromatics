@@ -3,17 +3,13 @@ using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
+using Chromatics.Localization;
 using Chromatics.Models;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
-using static Chromatics.Helpers.MathHelper;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Layers
@@ -21,26 +17,7 @@ namespace Chromatics.Layers
     public class KeybindsProcessor : LayerProcessor
     {
         private static KeybindsProcessor _instance;
-        private Dictionary<Led, ListLedGroup> _localgroups = new Dictionary<Led, ListLedGroup>();
-        private readonly Dictionary<string, Color> _specialActionColors = new Dictionary<string, Color>(19);
-        private SolidColorBrush keybind_cd_brush;
-        private SolidColorBrush keybind_na_brush;
-        private SolidColorBrush keybind_outranged_brush;
-        private SolidColorBrush keybind_proc_brush;
-        private SolidColorBrush keybind_ready_brush;
-        private SolidColorBrush keybind_special_brush;
-        private SolidColorBrush empty_brush;
-        private readonly HashSet<Sharlayan.Core.Enums.Action.Container> hotbarTypes = new HashSet<Sharlayan.Core.Enums.Action.Container>{
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_1,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_2,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_3,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_4,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_5,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_6,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_7,
-            Sharlayan.Core.Enums.Action.Container.CROSS_HOTBAR_8,
-            Sharlayan.Core.Enums.Action.Container.CROSS_PETBAR
-        };
+        private readonly Dictionary<int, Dictionary<Led, EffectLedGroup>> _groups = new();
 
         // Private constructor to prevent direct instantiation
         private KeybindsProcessor() { }
@@ -58,166 +35,116 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
-            if (layer.deviceType != RGBDeviceType.Keyboard) return;
-
-            var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-            var ledArray = GetLedArray(layer);
-
-            if (_init && (layer.requestUpdate || !layer.Enabled))
+            if (layer.deviceType != RGBDeviceType.Keyboard)
             {
-                DetachAndClearLocalGroups();
-                if (!layer.Enabled)
-                    return;
+                layer.requestUpdate = false;
+                return;
             }
 
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null && _memoryHandler.Reader.CanGetActions())
+            if (layer.requestUpdate || !layer.Enabled)
             {
-                var getActions = _memoryHandler.Reader.GetActions();
-                if (getActions.ActionContainers == null) return;
+                CleanupLayer(layer.layerID);
+                if (!layer.Enabled) return;
+            }
 
-                UpdateBrushColors(layer, _colorPalette);
+            var pushed = game.PushedModifiers;
+            if (game.Actions is { } actions)
+            {
+                if (!_groups.TryGetValue(layer.layerID, out var groups))
+                    _groups[layer.layerID] = groups = new Dictionary<Led, EffectLedGroup>();
 
-                // Repopulate the reusable special-action color map for this tick
-                _specialActionColors.Clear();
-                _specialActionColors["Map"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindMap.Color);
-                _specialActionColors["Aether Currents"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindAetherCurrents.Color);
-                _specialActionColors["Signs"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindSigns.Color);
-                _specialActionColors["Waymarks"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindWaymarks.Color);
-                _specialActionColors["Record Ready Check"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindRecordReadyCheck.Color);
-                _specialActionColors["Ready Check"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindReadyCheck.Color);
-                _specialActionColors["Countdown"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindCountdown.Color);
-                _specialActionColors["Emotes"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindEmotes.Color);
-                _specialActionColors["Linkshells"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindLinkshells.Color);
-                _specialActionColors["Cross-world Linkshell"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindCrossWorldLS.Color);
-                _specialActionColors["Contacts"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindContacts.Color);
-                _specialActionColors["Sprint"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindSprint.Color);
-                _specialActionColors["Teleport"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindTeleport.Color);
-                _specialActionColors["Return"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindReturn.Color);
-                _specialActionColors["Limit Break"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindLimitBreak.Color);
-                _specialActionColors["Duty Action"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindDutyAction.Color);
-                _specialActionColors["Repair"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindRepair.Color);
-                _specialActionColors["Dig"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindDig.Color);
-                _specialActionColors["Inventory"] = ColorHelper.ColorToRGBColor(_colorPalette.KeybindInventory.Color);
-                var specialActionColors = _specialActionColors;
+                var palette = RGBController.GetActivePalette();
+                var colors = GetKeyColors(actions, pushed, palette, layer.allowBleed);
+                var empty = layer.allowBleed ? Color.Transparent : ColorHelper.ColorToRGBColor(palette.KeybindDisabled.Color);
 
-                InitializeLedGroups(ledArray, layer.zindex);
-
-                foreach (var ledGroup in _localgroups)
+                foreach (var led in GetLedArray(layer))
                 {
-                    foreach (var hotbar in getActions.ActionContainers)
+                    bool isNew = !groups.TryGetValue(led, out var group);
+                    if (isNew)
                     {
-                        if (hotbarTypes.Contains(hotbar.ContainerType)) continue;
-
-                        foreach (var action in hotbar.ActionItems)
-                        {
-                            ProcessActionItem(action, ledGroup, specialActionColors);
-                        }
+                        group = new EffectLedGroup(surface, [led]) { ZIndex = layer.zindex };
+                        group.Detach();
+                        groups[led] = group;
                     }
+
+                    if (GetKeyColor(colors, led.Id) is { } color)
+                        Paint(group, color);
+                    // While Ctrl, Alt or Shift is held, keys without a binding for it
+                    // keep their colour.
+                    else if (isNew || pushed == Modifiers.None)
+                        Paint(group, empty);
                 }
 
-                var lg = _localgroups.Values.ToArray();
-
-                if (_layergroups.ContainsKey(layer.layerID))
-                {
-                    _layergroups[layer.layerID] = lg;
-                }
-                else
-                {
-                    _layergroups[layer.layerID] = lg;
-                }
+                RGBController.GetLiveLayerGroups()[layer.layerID] = groups.Values.ToArray();
             }
 
-            AttachGroupsToSurface();
-            _init = true;
+            if (_groups.TryGetValue(layer.layerID, out var painted))
+            {
+                foreach (var group in painted.Values) group.Attach(surface);
+            }
+
             layer.requestUpdate = false;
         }
 
-        private void DetachAndClearLocalGroups()
+        public override void CleanupLayer(int layerID)
         {
-            foreach (var layergroup in _localgroups.Values)
+            if (!_groups.Remove(layerID, out var groups)) return;
+            foreach (var group in groups.Values) group.Detach();
+        }
+
+        // The game names a key by what is printed on it.
+        private static Color? GetKeyColor(Dictionary<string, Color> colors, LedId led)
+        {
+            var layout = AppSettings.GetSettings().keyboardLayout;
+            if (colors.TryGetValue(KeyLocalization.MovedKeyName(led, layout) ?? LedKeyHelper.LedIdToHotbarKeyConverter(led), out var color)) return color;
+            return KeyLocalization.NumberKeySymbol(led, layout) is { } symbol && colors.TryGetValue(symbol, out color) ? color : null;
+        }
+
+        private static void Paint(EffectLedGroup group, Color color)
+        {
+            if (group.Brush is SolidColorBrush brush && brush.Color == color) return;
+            group.Brush = new SolidColorBrush(color);
+        }
+
+        // By the name of the key on the hotbar. The last action on a key wins.
+        private static Dictionary<string, Color> GetKeyColors(
+            IEnumerable<Sharlayan.Core.ActionItem> actions, Modifiers pushed, PaletteColorModel palette, bool allowBleed)
+        {
+            var colors = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
+            foreach (var action in actions)
             {
-                layergroup?.Detach();
+                if (string.IsNullOrEmpty(action.Name) || SplitKeyBind(action.KeyBinds) is not var (modifiers, key)) continue;
+                if (ModifiersFrom(modifiers) != pushed) continue;
+                if (GetActionColor(action, palette, allowBleed) is { } color) colors[key] = color;
             }
-
-            _localgroups.Clear();
+            return colors;
         }
 
-        private void UpdateBrushColors(IMappingLayer layer, PaletteColorModel _colorPalette)
+        /// <summary>
+        /// Takes "Ctrl+Alt+0" apart. A plus at the end is the key itself, as in "Ctrl++"
+        /// or "NUM+". Sharlayan's own split loses it.
+        /// </summary>
+        internal static (string[] Modifiers, string Key)? SplitKeyBind(string keyBind)
         {
-            var keybind_cd_color = ColorHelper.ColorToRGBColor(_colorPalette.HotbarCd.Color);
-            var keybind_na_color = ColorHelper.ColorToRGBColor(_colorPalette.HotbarNotAvailable.Color);
-            var keybind_outranged_color = ColorHelper.ColorToRGBColor(_colorPalette.HotbarOutRange.Color);
-            var keybind_proc_color = ColorHelper.ColorToRGBColor(_colorPalette.HotbarProc.Color);
-            var keybind_ready_color = ColorHelper.ColorToRGBColor(_colorPalette.HotbarReady.Color);
-            var empty_color = ColorHelper.ColorToRGBColor(_colorPalette.KeybindDisabled.Color);
+            keyBind = keyBind?.Trim();
+            if (string.IsNullOrEmpty(keyBind)) return null;
 
-            keybind_cd_brush = GetOrCreateBrush(keybind_cd_brush, keybind_cd_color);
-            keybind_na_brush = GetOrCreateBrush(keybind_na_brush, keybind_na_color);
-            keybind_outranged_brush = GetOrCreateBrush(keybind_outranged_brush, keybind_outranged_color);
-            keybind_proc_brush = GetOrCreateBrush(keybind_proc_brush, keybind_proc_color);
-            keybind_ready_brush = GetOrCreateBrush(keybind_ready_brush, keybind_ready_color);
-            keybind_special_brush = GetOrCreateBrush(keybind_special_brush, empty_color);
-            empty_brush = GetOrCreateBrush(empty_brush, empty_color);
-
-            if (layer.allowBleed)
-            {
-                empty_brush.Color = Color.Transparent;
-                keybind_ready_brush.Color = Color.Transparent;
-            }
+            int split = keyBind.Length < 2 ? -1 : keyBind.LastIndexOf('+', keyBind.Length - 2);
+            return split < 0
+                ? ([], keyBind)
+                : (keyBind[..split].Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), keyBind[(split + 1)..].Trim());
         }
 
-        private SolidColorBrush GetOrCreateBrush(SolidColorBrush brush, Color color)
+        private static Modifiers ModifiersFrom(string[] names)
         {
-            if (brush == null || brush.Color != color)
-            {
-                brush = new SolidColorBrush(color);
-            }
-            return brush;
-        }
-
-        private void InitializeLedGroups(Led[] ledArray, int zindex)
-        {
-            foreach (var led in ledArray)
-            {
-                if (!_localgroups.ContainsKey(led))
-                {
-                    var ledGroup = new ListLedGroup(surface, led)
-                    {
-                        ZIndex = zindex,
-                        Brush = empty_brush
-                    };
-                    _localgroups.Add(led, ledGroup);
-                    ledGroup.Detach();
-                }
-            }
-        }
-
-        private void ProcessActionItem(Sharlayan.Core.ActionItem action, KeyValuePair<Led, ListLedGroup> ledGroup, Dictionary<string, Color> specialActionColors)
-        {
-            if (action.ActionKey != LedKeyHelper.LedIdToHotbarKeyConverter(ledGroup.Key.Id)) return;
-            if (!action.IsKeyBindAssigned || string.IsNullOrEmpty(action.Name) || string.IsNullOrEmpty(action.KeyBinds) || string.IsNullOrEmpty(action.ActionKey)) return;
-
-            var modKey = GetModifiersFromAction(action);
-            var pushedKey = GetPushedModifiers();
-
-            if (modKey != pushedKey && (modKey != Modifiers.None || pushedKey != Modifiers.None)) return;
-
-            UpdateLedGroupBrush(action, ledGroup.Value, specialActionColors);
-        }
-
-        private Modifiers GetModifiersFromAction(Sharlayan.Core.ActionItem action)
-        {
-            if (action.Modifiers.Count == 0) return Modifiers.None;
+            if (names.Length == 0) return Modifiers.None;
 
             // The game writes these in its own language, so they go through the
             // parser rather than being compared against the English spellings.
             var (_ctrl, _alt, _shift) = Helpers.HotbarModifierParser.Parse(
-                action.Modifiers, out var unrecognised);
+                names, out var unrecognised);
 
             if (unrecognised.Count > 0) ReportUnrecognisedModifiers(unrecognised);
             WarnIfModifiersCannotBeRead();
@@ -257,8 +184,8 @@ namespace Chromatics.Layers
 
         private static void WarnIfModifiersCannotBeRead()
         {
-            if (_hookWarningShown) return;
-            if (!KeyController.IsHookBlind()) return;
+            // Asked every time, because this also clears modifiers that are no longer held.
+            if (!KeyController.IsHookBlind() || _hookWarningShown) return;
 
             // Windows says a modifier is held right now and the hook never told
             // us, so the comparison below can only fail. Checked this way rather
@@ -270,7 +197,7 @@ namespace Chromatics.Layers
                 forwardToSentry: false);
         }
 
-        private Modifiers GetPushedModifiers()
+        internal static Modifiers GetPushedModifiers()
         {
             if (KeyController.IsCtrlPressed() && KeyController.IsAltPressed() && KeyController.IsShiftPressed())
                 return Modifiers.CTRL_ALT_SHIFT;
@@ -290,63 +217,69 @@ namespace Chromatics.Layers
             return Modifiers.None;
         }
 
-        private void UpdateLedGroupBrush(Sharlayan.Core.ActionItem action, ListLedGroup ledGroup, Dictionary<string, Color> specialActionColors)
+        /// <summary>The colour for an action, or null for a command that has none.</summary>
+        public static Color? GetActionColor(Sharlayan.Core.ActionItem action, PaletteColorModel palette, bool allowBleed)
         {
-            if (action.Category == 49 || action.Category == 51 || action.Category == 56)
+            ColorMapping mapping;
+            if (action.Category is GeneralAction or MainCommand or FieldMarker)
             {
-                if (!action.IsAvailable || !action.InRange || !action.ChargeReady || action.CoolDownPercent > 0)
-                {
-                    ledGroup.Brush = keybind_na_brush;
-                    return;
-                }
+                mapping = !action.IsAvailable || !action.InRange || !action.ChargeReady || action.CoolDownPercent > 0
+                    ? palette.HotbarNotAvailable
+                    : GetCommandColor(action.Category, action.ID, palette);
+                if (mapping == null) return null;
+            }
+            else if (!action.IsAvailable || !action.ChargeReady) mapping = palette.HotbarNotAvailable;
+            else if (!action.InRange) mapping = palette.HotbarOutRange;
+            else if (action.IsProcOrCombo) mapping = palette.HotbarProc;
+            else if (action.CoolDownPercent > 0) mapping = palette.HotbarCd;
+            else if (allowBleed) return Color.Transparent;
+            else mapping = palette.HotbarReady;
 
-                if (specialActionColors.TryGetValue(action.Name, out Color actionColor))
-                {
-                    keybind_special_brush.Color = actionColor;
-                    ledGroup.Brush = keybind_special_brush;
-                }
-                return;
-            }
-
-            if (action.IsAvailable && action.ChargeReady)
-            {
-                if (action.InRange)
-                {
-                    ledGroup.Brush = action.IsProcOrCombo ? keybind_proc_brush : (action.CoolDownPercent > 0 ? keybind_cd_brush : keybind_ready_brush);
-                }
-                else
-                {
-                    ledGroup.Brush = keybind_outranged_brush;
-                }
-            }
-            else
-            {
-                ledGroup.Brush = keybind_na_brush;
-            }
+            return ColorHelper.ColorToRGBColor(mapping.Color);
         }
 
-        private void AttachGroupsToSurface()
+        // What a hotbar slot holds. The game moves these numbers when it adds a kind.
+        private const int GeneralAction = 57, MainCommand = 59, FieldMarker = 64;
+
+        // By the row of the command in the game's own table. Its name depends on the
+        // language of the game.
+        private static ColorMapping GetCommandColor(int kind, int id, PaletteColorModel palette) => (kind, id) switch
         {
-            foreach (var layergroup in _localgroups)
-            {
-                layergroup.Value.Attach(surface);
-            }
-        }
+            (GeneralAction, 3) => palette.KeybindLimitBreak,
+            (GeneralAction, 4) => palette.KeybindSprint,
+            (GeneralAction, 6) => palette.KeybindRepair,
+            (GeneralAction, 7) or (MainCommand, 35) => palette.KeybindTeleport,
+            (GeneralAction, 8) or (MainCommand, 36) => palette.KeybindReturn,
+            (GeneralAction, 20) => palette.KeybindDig,
+            (GeneralAction, 26 or 27) => palette.KeybindDutyAction,
+            (MainCommand, 10) => palette.KeybindInventory,
+            (MainCommand, 16) => palette.KeybindMap,
+            (MainCommand, 17) => palette.KeybindEmotes,
+            (MainCommand, 18) => palette.KeybindSigns,
+            (MainCommand, 28) => palette.KeybindLinkshells,
+            (MainCommand, 58) or (FieldMarker, _) => palette.KeybindWaymarks,
+            (MainCommand, 59) => palette.KeybindReadyCheck,
+            (MainCommand, 67) => palette.KeybindAetherCurrents,
+            (MainCommand, 73) => palette.KeybindCountdown,
+            (MainCommand, 74) => palette.KeybindContacts,
+            (MainCommand, 79) => palette.KeybindRecordReadyCheck,
+            (MainCommand, 80) => palette.KeybindCrossWorldLS,
+            _ => null,
+        };
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                DetachAndClearLocalGroups();
+                foreach (var id in _groups.Keys.ToList()) CleanupLayer(id);
             }
 
             base.Dispose(disposing);
             _instance = null;
         }
 
-        private enum Modifiers
+        public enum Modifiers
         {
-            Null,
             None,
             CTRL,
             ALT,

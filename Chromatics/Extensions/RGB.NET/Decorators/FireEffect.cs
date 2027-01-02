@@ -1,18 +1,18 @@
 using Chromatics.Core;
 using Chromatics.Localization;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class FireEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class FireEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly double intensity;
         private readonly double flickerSpeed;
         private readonly Color[] colors;
@@ -23,13 +23,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly Dictionary<Led, double> _heatMap = new();
         private double _timing;
 
-        public FireEffect(ListLedGroup _ledGroup, double intensity, double flickerSpeed, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public FireEffect(EffectLedGroup _ledGroup, double intensity, double flickerSpeed, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.intensity = Math.Clamp(intensity, 0.1, 3.0);
             this.flickerSpeed = Math.Clamp(flickerSpeed, 0.5, 10.0);
-            this.colors = colors.Length > 0 ? colors : [new Color(255, 60, 0)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(255, 60, 0)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(ledGroup);
 
@@ -60,7 +60,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -83,7 +83,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                     if (smoothed < 0.05)
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                     else
                     {
@@ -91,19 +91,19 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         int lo = Math.Clamp((int)idx, 0, colors.Length - 1);
                         int hi = Math.Min(lo + 1, colors.Length - 1);
                         double frac = idx - lo;
-                        led.Color = LerpColor(colors[lo], colors[hi], (float)frac);
+                        led.Paint(LerpColor(colors[lo], colors[hi], (float)frac));
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"FireEffect: {ex.Message}");
+                Report(ex);
             }
         }
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

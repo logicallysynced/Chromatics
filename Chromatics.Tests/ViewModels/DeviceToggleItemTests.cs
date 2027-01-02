@@ -50,6 +50,30 @@ public class DeviceToggleItemTests
     }
 
     [Fact]
+    public async Task TurningOffDuringASlowEnable_EndsOff()
+    {
+        var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disabled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saved = false;
+        var item = new DeviceToggleItem("QMK", "tooltip", false,
+            async () => { await found.Task; return saved = true; },
+            () => { saved = false; disabled.SetResult(true); });
+        var seen = new List<bool>();
+
+        item.IsEnabled = true;
+        item.PropertyChanged += (_, _) => seen.Add(item.IsEnabled);
+        item.IsEnabled = false;
+        Assert.False(disabled.Task.IsCompleted);
+
+        found.SetResult(true);
+        await disabled.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(saved);
+        Assert.False(item.IsEnabled);
+        Assert.DoesNotContain(true, seen);
+    }
+
+    [Fact]
     public void SuccessfulEnable_TurnsToggleOn()
     {
         var item = new DeviceToggleItem("LIFX", "tooltip", false,

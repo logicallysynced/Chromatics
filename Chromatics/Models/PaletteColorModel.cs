@@ -18,6 +18,7 @@ namespace Chromatics.Models
         //      NIN Kazematoi, PLD Confiteor, RDM Mana Stacks, SAM Kaeshi, SCH Dismissed Fairy,
         //      AST Astral/Umbral Draw, VPR Reawakened + Serpent Combo). NIN Huton display renamed to Kazematoi.
         // v3 = full detrimental status catalogue, focus-target HP / castbar entries, Casting Success.
+        // v4 = Identify flash. Removed an unused status with a Japanese name.
         //
         // A version mismatch on load makes MigratePaletteIfNeeded re-save the
         // file, which persists every field added since the file was written
@@ -26,13 +27,14 @@ namespace Chromatics.Models
         // older build still load - unknown JSON members are ignored - the old
         // build just drops the extra entries on its next save and a newer
         // build restores them from the initialisers again.
-        public const string CurrentVersion = "3";
+        public const string CurrentVersion = "4";
         public string version { get; set; } = CurrentVersion;
 
         //Chromatics
         public ColorMapping BaseColor = new("Base Color", PaletteTypes.Chromatics, Color.DodgerBlue);
         public ColorMapping HighlightColor = new("Highlight Color", PaletteTypes.Chromatics, Color.Magenta);
         public ColorMapping DeviceDisabled = new("Device Disabled Color", PaletteTypes.Chromatics, Color.Black);
+        public ColorMapping IdentifyFlash = new("Identify Flash Color", PaletteTypes.Chromatics, Color.White);
         public ColorMapping MenuBase = new("Main Menu Base Color", PaletteTypes.Chromatics, Color.FromArgb(255, 0, 206, 209));
         public ColorMapping MenuHighlight1 = new("Main Menu Animation Color 1", PaletteTypes.Chromatics, Color.Gold);
         public ColorMapping MenuHighlight2 = new("Main Menu Animation Color 2", PaletteTypes.Chromatics, Color.Yellow);
@@ -97,7 +99,6 @@ namespace Chromatics.Models
         public ColorMapping Old = new("Old", PaletteTypes.StatusEffects, Color.SlateGray);
         public ColorMapping DeepFreeze = new("Deep Freeze", PaletteTypes.StatusEffects, Color.RoyalBlue);
         public ColorMapping Dropsy = new("Dropsy", PaletteTypes.StatusEffects, Color.DeepSkyBlue);
-        public ColorMapping Incapacitation = new("Incapacitation", PaletteTypes.StatusEffects, Color.DarkRed);
         public ColorMapping Infirmary = new("Infirmity", PaletteTypes.StatusEffects, Color.PaleVioletRed);
         public ColorMapping Leaden = new("Leaden", PaletteTypes.StatusEffects, Color.DarkGray);
         public ColorMapping Misery = new("Misery", PaletteTypes.StatusEffects, Color.MidnightBlue);
@@ -114,7 +115,6 @@ namespace Chromatics.Models
         public ColorMapping Doom = new("Doom", PaletteTypes.StatusEffects, Color.FromArgb(153, 17, 34));
         public ColorMapping Frostbite = new("Frostbite", PaletteTypes.StatusEffects, Color.FromArgb(170, 187, 187));
         public ColorMapping Windburn = new("Windburn", PaletteTypes.StatusEffects, Color.FromArgb(187, 187, 136));
-        public ColorMapping Dehydration = new("Dehydration", PaletteTypes.StatusEffects, Color.SandyBrown);
         public ColorMapping Disease = new("Disease", PaletteTypes.StatusEffects, Color.FromArgb(221, 221, 204));
         public ColorMapping Concussion = new("Concussion", PaletteTypes.StatusEffects, Color.FromArgb(18, 10, 20));
         public ColorMapping SustainedDamage = new("Sustained Damage", PaletteTypes.StatusEffects, Color.FromArgb(136, 101, 6));
@@ -136,8 +136,6 @@ namespace Chromatics.Models
         public ColorMapping AccuracyDown = new("Accuracy Down", PaletteTypes.StatusEffects, Color.FromArgb(187, 187, 170));
         public ColorMapping Blind = new("Blind", PaletteTypes.StatusEffects, Color.FromArgb(85, 68, 68));
         public ColorMapping BrushWithDeath = new("Brush with Death", PaletteTypes.StatusEffects, Color.FromArgb(187, 204, 204));
-        public ColorMapping Charm = new("Charm", PaletteTypes.StatusEffects, Color.Orchid);
-        public ColorMapping Seduce = new("Seduce", PaletteTypes.StatusEffects, Color.MediumVioletRed);
         public ColorMapping Pacification = new("Pacification", PaletteTypes.StatusEffects, Color.FromArgb(136, 119, 119));
         public ColorMapping ReducedImmunity = new("Reduced Immunity", PaletteTypes.StatusEffects, Color.FromArgb(255, 255, 238));
         public ColorMapping Sludge = new("Sludge", PaletteTypes.StatusEffects, Color.FromArgb(170, 119, 34));
@@ -859,7 +857,6 @@ namespace Chromatics.Models
         public ColorMapping StatusBiolytic = new("Biolytic", PaletteTypes.StatusEffects, Color.FromArgb(17, 0, 17));
         public ColorMapping StatusCelestialTide = new("Celestial Tide", PaletteTypes.StatusEffects, Color.FromArgb(85, 34, 34));
         public ColorMapping StatusToxikon = new("Toxikon", PaletteTypes.StatusEffects, Color.FromArgb(170, 34, 85));
-        public ColorMapping StatusII = new("●トキシコンII", PaletteTypes.StatusEffects, Color.LightSlateGray);
         public ColorMapping StatusLype = new("Lype", PaletteTypes.StatusEffects, Color.FromArgb(238, 153, 0));
         public ColorMapping StatusFeatherbrained = new("Featherbrained", PaletteTypes.StatusEffects, Color.FromArgb(85, 51, 51));
         public ColorMapping StatusDevouringDark = new("Devouring Dark", PaletteTypes.StatusEffects, Color.FromArgb(255, 255, 255));
@@ -1393,7 +1390,6 @@ namespace Chromatics.Models
         public ColorMapping JobMNKNadiSolar = new("MNK: Solar Nadi", PaletteTypes.JobGauges, Color.Gold);
         public ColorMapping JobDRGNegative = new("DRG: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobDRGBloodDragon = new("DRG: Dragon Gauge", PaletteTypes.JobGauges, Color.Red);
-        public ColorMapping JobDRGDragonGaze = new("DRG: Dragon Gaze", PaletteTypes.JobGauges, Color.BlueViolet);
         public ColorMapping JobDRGFirstminds = new("DRG: Firstminds' Focus", PaletteTypes.JobGauges, Color.DeepSkyBlue);
         public ColorMapping JobBRDNegative = new("BRD: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobBRDSoulVoice = new("BRD: Soul Voice", PaletteTypes.JobGauges, Color.GreenYellow);
@@ -1469,7 +1465,7 @@ namespace Chromatics.Models
         public ColorMapping JobGNBNegative = new("GNB: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobGNBRoyalGuard = new("GNB: Royal Guard", PaletteTypes.JobGauges, Color.OrangeRed);
         public ColorMapping JobGNBCartridge = new("GNB: Cartridge", PaletteTypes.JobGauges, Color.DeepSkyBlue);
-        public ColorMapping JobGNBBloodfestTimer = new("GNB: Bloodfest Timer", PaletteTypes.JobGauges, Color.DarkOrange);
+        public ColorMapping JobGNBBloodfestTimer = new("GNB: Combo Step", PaletteTypes.JobGauges, Color.DarkOrange);
         public ColorMapping JobSGENegative = new("SGE: Blank Key", PaletteTypes.JobGauges, Color.Black);
         public ColorMapping JobSGEAddersgallStacks = new("SGE: Addersgall Stacks", PaletteTypes.JobGauges, Color.LightBlue);
         public ColorMapping JobSGEAdderstingStacks = new("SGE: Addersting Stacks", PaletteTypes.JobGauges, Color.MediumPurple);
@@ -1759,7 +1755,7 @@ namespace Chromatics.Models
         //7.1+
         public ColorMapping WeatherAtmosphericPhantasmsBase = new("Atmospheric Phantasms (Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x4BF0FC));
         public ColorMapping WeatherAtmosphericPhantasmsHighlight = new("Atmospheric Phantasms (Highlight)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xFFFFFF));
-        public ColorMapping WeatherAtmosphericPhantasmsAnimationBase = new("Atmospheric Phantasms (Animation Bse)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x006F70));
+        public ColorMapping WeatherAtmosphericPhantasmsAnimationBase = new("Atmospheric Phantasms (Animation Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x006F70));
         public ColorMapping WeatherAtmosphericPhantasmsHighlight1 = new("Atmospheric Phantasms (Highlight 1)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x002BFF));
         public ColorMapping WeatherAtmosphericPhantasmsHighlight2 = new("Atmospheric Phantasms (Highlight 2)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x00FFCA));
         public ColorMapping WeatherIllusoryDisturbancesBase = new("Illusory Disturbances (Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xE3F9A6));
@@ -1780,7 +1776,7 @@ namespace Chromatics.Models
         public ColorMapping WeatherSporingMistHighlight2 = new("Sporing Mist (Highlight 2)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xD462FF));
         public ColorMapping WeatherAnnealingWindsBase = new("Annealing Winds (Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x16E2F5));
         public ColorMapping WeatherAnnealingWindsHighlight = new("Annealing Winds (Highlight)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xF6358A));
-        public ColorMapping WeatherAnnealingWindsHighlight1 = new("Annealing Winds (Highlight1)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x035CFF));
+        public ColorMapping WeatherAnnealingWindsHighlight1 = new("Annealing Winds (Highlight 1)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x035CFF));
         public ColorMapping WeatherGlassStormsBase = new("Glass Storms (Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xFC6C85));
         public ColorMapping WeatherGlassStormsAnimationBase = new("Glass Storms (Animation Base)", PaletteTypes.ReactiveWeather, Color.FromArgb(0x480048));
         public ColorMapping WeatherGlassStormsHighlight = new("Glass Storms (Highlight)", PaletteTypes.ReactiveWeather, Color.FromArgb(0xFF8040));
@@ -1943,12 +1939,12 @@ namespace Chromatics.Models
         public ColorMapping RaidEffectM10KeyHighlight = new("Arcadion M10 (Key Highlights)", PaletteTypes.RaidEffects, Color.FromArgb(0xFFF505));
         public ColorMapping RaidEffectM10KeyHighlight1 = new("Arcadion M10 (Highlight 1)", PaletteTypes.RaidEffects, Color.FromArgb(0xFF0000));
         public ColorMapping RaidEffectM10KeyHighlight2 = new("Arcadion M10 (Highlight 2)", PaletteTypes.RaidEffects, Color.FromArgb(0xFF00F9));
-        public ColorMapping RaidEffectM11Base = new("Arcadion M10 (Base)", PaletteTypes.RaidEffects, Color.Black);
-        public ColorMapping RaidEffectM11KeyHighlight = new("Arcadion M10 (Key Highlights)", PaletteTypes.RaidEffects, Color.FromArgb(0x4E00FF));
-        public ColorMapping RaidEffectM11KeyHighlight1 = new("Arcadion M10 (Highlight 1)", PaletteTypes.RaidEffects, Color.FromArgb(0xA70000));
-        public ColorMapping RaidEffectM11KeyHighlight2 = new("Arcadion M10 (Highlight 2)", PaletteTypes.RaidEffects, Color.FromArgb(0x60007E));
-        public ColorMapping RaidEffectM11KeyHighlight3 = new("Arcadion M10 (Highlight 3)", PaletteTypes.RaidEffects, Color.FromArgb(0xBD9F00));
-        public ColorMapping RaidEffectM11KeyHighlight4 = new("Arcadion M10 (Highlight 4)", PaletteTypes.RaidEffects, Color.FromArgb(0x019DBB));
+        public ColorMapping RaidEffectM11Base = new("Arcadion M11 (Base)", PaletteTypes.RaidEffects, Color.Black);
+        public ColorMapping RaidEffectM11KeyHighlight = new("Arcadion M11 (Key Highlights)", PaletteTypes.RaidEffects, Color.FromArgb(0x4E00FF));
+        public ColorMapping RaidEffectM11KeyHighlight1 = new("Arcadion M11 (Highlight 1)", PaletteTypes.RaidEffects, Color.FromArgb(0xA70000));
+        public ColorMapping RaidEffectM11KeyHighlight2 = new("Arcadion M11 (Highlight 2)", PaletteTypes.RaidEffects, Color.FromArgb(0x60007E));
+        public ColorMapping RaidEffectM11KeyHighlight3 = new("Arcadion M11 (Highlight 3)", PaletteTypes.RaidEffects, Color.FromArgb(0xBD9F00));
+        public ColorMapping RaidEffectM11KeyHighlight4 = new("Arcadion M11 (Highlight 4)", PaletteTypes.RaidEffects, Color.FromArgb(0x019DBB));
         public ColorMapping RaidEffectM12KeyHighlight = new("Arcadion M12 (Key Highlights)", PaletteTypes.RaidEffects, Color.FromArgb(0x990000));
         public ColorMapping RaidEffectM12SKeyHighlight = new("Arcadion M12S Savage Phase (Key Highlights)", PaletteTypes.RaidEffects, Color.FromArgb(0x00FF80));
         public ColorMapping RaidEffectCoDBase = new("The Cloud of Darkness (Base)", PaletteTypes.RaidEffects, Color.MediumPurple);

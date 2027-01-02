@@ -41,7 +41,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
         // directly to our ephemeral port. Without it, responders multicast
         // their answers to port 5353 - which the Windows mDNS service owns,
         // so we would never see a single reply.
-        public static async Task<IReadOnlyList<NanoleafDiscoveredController>> DiscoverAsync(TimeSpan timeout, CancellationToken ct = default)
+        // Tests pass a target, so that they never search the real network.
+        public static async Task<IReadOnlyList<NanoleafDiscoveredController>> DiscoverAsync(TimeSpan timeout, CancellationToken ct = default, IPEndPoint target = null)
         {
             var found = new Dictionary<string, NanoleafDiscoveredController>(StringComparer.OrdinalIgnoreCase);
 
@@ -50,7 +51,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
                 using var udp = CreateDiscoverySocket();
 
                 var query = BuildPtrQuery(ServiceType);
-                var target = new IPEndPoint(MulticastAddr, MdnsPort);
+                target ??= new IPEndPoint(MulticastAddr, MdnsPort);
                 int socketErrors = 0;
 
                 try { await udp.SendAsync(query, query.Length, target).ConfigureAwait(false); }

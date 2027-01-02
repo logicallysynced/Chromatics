@@ -41,7 +41,7 @@
                    IsVisible="False"
                    Margin="0,0,0,12" />
 
-        <!-- Changelog — MarkdownScrollViewer renders bullets, **bold**, links etc. inline. -->
+        <!-- Changelog - MarkdownScrollViewer renders bullets, **bold**, links etc. inline. -->
         <Border Grid.Row="3"
                 BorderThickness="1"
                 CornerRadius="4"
@@ -75,6 +75,7 @@
             <Button Name="LaterButton"
                     Content="{loc:Tr Key='Remind Me Later'}"
                     MinWidth="130"
+                    IsCancel="True"
                     Click="OnLater" />
             <Button Name="InstallButton"
                     Content="{loc:Tr Key='Install Update'}"

@@ -1,14 +1,14 @@
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMPinwheelEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMPinwheelEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly int bpm;
         private readonly double beatsPerCycle;
         private readonly int fanCount;
@@ -21,15 +21,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly int _maxCol;
         private double _rotation;
 
-        public BPMPinwheelEffect(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, int fanCount, double twist, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMPinwheelEffect(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, int fanCount, double twist, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.05, beatsPerCycle);
             this.fanCount = Math.Max(1, fanCount);
             this.twist = twist;
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 0, 0), new Color(0, 0, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(255, 0, 0), Rgb.Of(0, 0, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
         }
@@ -66,7 +66,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     double dr = pos[0] - centerR;
                     double dc = pos[1] - centerC;
@@ -81,12 +81,12 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     if (a < 0) a += Math.PI * 2;
 
                     int fan = (int)(a / fanWidth) % fanCount;
-                    led.Color = colors[fan % colors.Length];
+                    led.Paint(colors[fan % colors.Length]);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMPinwheelEffect: {ex.Message}");
+                Report(ex);
             }
         }
     }

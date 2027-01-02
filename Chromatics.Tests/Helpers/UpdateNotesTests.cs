@@ -1,4 +1,5 @@
 using Chromatics.Helpers;
+using System.Net;
 
 namespace Chromatics.Tests.Helpers;
 
@@ -97,4 +98,12 @@ public class UpdateNotesTests
 
         Assert.Equal("- Bullet.", trimmed);
     }
+
+    // A channel without a release answers 404. That is a working server.
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, true)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    [InlineData(null, false)]
+    public void OnlyAMissingFeedCountsAsReached(HttpStatusCode? status, bool reached) =>
+        Assert.Equal(reached, UpdateService.IsEmptyFeed(new HttpRequestException("failed", null, status)));
 }

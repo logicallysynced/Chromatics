@@ -1,6 +1,10 @@
+#nullable enable annotations
+
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
+
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
@@ -10,11 +14,11 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // colors directly, which works in the harness (no other layers) but
     // loses to every attached base / dynamic brush in the real render
     // stack. This one renders the same expanding ring through
-    // IBrushDecorator.ManipulateColor on an ATTACHED group's transparent
+    // IBrushDecorator.Apply on an ATTACHED group's transparent
     // brush, so it composites at the group's ZIndex like the other effect
     // layers and bleeds through outside the ring (alpha 0 is a Color+
     // no-op).
-    public class RippleBrushDecorator : AbstractUpdateAwareDecorator, IBrushDecorator
+    public class RippleBrushDecorator : SurfaceDecorator, IBrushDecorator
     {
         private readonly double speed;
         private readonly double ringWidth;
@@ -34,7 +38,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // startKey anchors the ring; pass null to launch from the grid
         // centre. A startKey missing from this device's grid (numpadless
         // boards, mice, strips) also falls back to centre.
-        public RippleBrushDecorator(ListLedGroup ledGroup, RGBSurface surface, LedId? startKey, double speed, double ringWidth, Color ringColor) : base(surface, updateIfDisabled: false)
+        public RippleBrushDecorator(EffectLedGroup ledGroup, RGBSurface surface, LedId? startKey, double speed, double ringWidth, Color ringColor) : base(surface)
         {
             this.speed = Math.Max(0.1, speed);
             this.ringWidth = Math.Max(0.3, ringWidth);
@@ -69,30 +73,23 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 _finished = true;
         }
 
-        public void ManipulateColor(global::RGB.NET.Core.Rectangle rectangle, RenderTarget renderTarget, ref Color color)
+        public void Apply(in BrushContext context, ReadOnlySpan<RenderTarget> targets, Span<Color> colors)
         {
-            if (_finished || !_grid.TryGetValue(renderTarget.Led.Id, out var pos))
+            for (int i = 0; i < targets.Length; i++)
             {
-                color = Color.Transparent;
-                return;
-            }
+                colors[i] = Color.Transparent;
+                if (_finished || !_grid.TryGetValue(targets[i].Led.Id, out var pos)) continue;
 
-            double dr = pos[0] - _originR;
-            double dc = pos[1] - _originC;
-            double dist = Math.Sqrt(dr * dr + dc * dc);
+                double dr = pos[0] - _originR;
+                double dc = pos[1] - _originC;
+                double ringDist = Math.Abs(Math.Sqrt(dr * dr + dc * dc) - _radius);
+                if (ringDist >= ringWidth) continue;
 
-            double ringDist = Math.Abs(dist - _radius);
-            if (ringDist < ringWidth)
-            {
                 float intensity = (float)(1.0 - ringDist / ringWidth);
                 // The ring loses energy as it travels so the far edge of the
                 // board flashes dimmer than keys near the origin.
                 intensity *= (float)(1.0 - Math.Clamp(_radius / (_maxExtent + ringWidth), 0, 0.6));
-                color = new Color(intensity, ringColor.R, ringColor.G, ringColor.B);
-            }
-            else
-            {
-                color = Color.Transparent;
+                colors[i] = Rgb.Of(intensity, ringColor.R, ringColor.G, ringColor.B);
             }
         }
     }

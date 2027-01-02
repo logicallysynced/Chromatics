@@ -1,0 +1,86 @@
+using Chromatics.Extensions.RGB.NET;
+using Chromatics.Extensions.RGB.NET.Decorators;
+using RGB.NET.Core;
+
+namespace Chromatics.Tests.Effects;
+
+/// <summary>The surface and virtual device the recorder plays on.</summary>
+internal sealed class EffectStage
+{
+    private readonly ManualClock _clock = new();
+    private readonly EffectLedGroup _background;
+    private readonly EffectVariant _variant;
+
+    public EffectStage(EffectVariant variant)
+    {
+        _variant = variant;
+        (Surface, Leds) = TestBoard.Create(variant.DeviceType, variant.Keys(), _clock);
+        _background = new EffectLedGroup(Surface, Leds) { Brush = new SolidColorBrush(Rgb.Of(10, 20, 30)) };
+        Surface.Update();
+        Group = new EffectLedGroup(Surface, Leds) { ZIndex = 1 };
+    }
+
+    public static IEnumerable<string> LibraryEffects =>
+        ["MoveGradientDecorator", "MoveBPMGradientDecorator", "MoveBPMDiagonalGradientDecorator"];
+
+    public RGBSurface Surface { get; }
+    public IReadOnlyList<Led> Leds { get; }
+    public EffectLedGroup Group { get; }
+
+    public static bool IsEffect(Type type) =>
+        type.IsAssignableTo(typeof(IGroupDecorator)) || type.IsAssignableTo(typeof(IBrushDecorator));
+
+    // The last two were classes of ours when they were recorded.
+    public IDecorator? CreateLibraryEffect(string effect) => effect switch
+    {
+        "MoveGradientDecorator" => GradientMotion.PerSecond(Surface, _variant.AppOptions ? 80 : 180, forward: _variant.AppOptions || _variant.LastOptions),
+        "MoveBPMGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: _variant.LastOptions),
+        "MoveBPMDiagonalGradientDecorator" => GradientMotion.PerBeat(Surface, _variant.Bpm, forward: !_variant.AppOptions),
+        _ => null,
+    };
+
+    public void Show(string name, IDecorator effect)
+    {
+        if (effect is ShotFlashDecorator flash && _variant.LastOptions)
+            (flash.Attack, flash.Decay, flash.SustainValue, flash.Repetitions) = (0.4f, 0.3f, 0.5f, 3);
+
+        switch (effect)
+        {
+            case IGroupDecorator forGroup:
+                Group.AddDecorator(forGroup);
+                // Group effects paint over what the last frame left behind.
+                _background.Detach();
+                break;
+            case IBrushDecorator forBrush:
+                var solid = new SolidColorBrush(_variant.Colour(255, 40, 0));
+                solid.AddDecorator(forBrush);
+                // The damage flash dims its brush like this.
+                if (_variant.AppOptions) solid.Opacity = 0.5f;
+                Group.Brush = solid;
+                break;
+            case IGradientDecorator forGradient:
+                IGradient gradient = new LinearGradient(
+                    new GradientStop(0f, _variant.Colour(0, 0, 0)), new GradientStop(0.2f, _variant.Colour(255, 0, 0)),
+                    new GradientStop(0.5f, _variant.Colour(0, 255, 0)), new GradientStop(0.95f, _variant.Colour(0, 0, 255)))
+                    { WrapGradient = true };
+                if (name == "MoveGradientDecorator") gradient = new RainbowGradient();
+                gradient.AddDecorator(forGradient);
+                Group.Brush = _variant.LastOptions ? GradientBrush.Conical(gradient) : GradientBrush.Linear(gradient);
+                break;
+        }
+    }
+
+    public void Remove()
+    {
+        Group.RemoveAllDecorators();
+        Group.Detach();
+    }
+
+    public void Step(double seconds)
+    {
+        _clock.Advance(seconds);
+        Surface.Update();
+    }
+
+    public byte[] ColourOf(Led led) => [led.Output.R8, led.Output.G8, led.Output.B8];
+}

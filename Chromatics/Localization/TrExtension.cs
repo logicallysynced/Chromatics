@@ -13,7 +13,7 @@ namespace Chromatics.Localization
     /// Usage: Text="{loc:Tr Key=Console}"
     ///        Text="{loc:Tr Key='Remind Me Later'}"
     ///
-    /// Binds to LocalizationService.Instance.Version (a simple int property —
+    /// Binds to LocalizationService.Instance.Version (a simple int property -
     /// the binding path parser can't handle indexer keys with spaces, so we
     /// trigger off a plain property and use a converter to pull the translation
     /// from the service's indexer every time the version bumps).

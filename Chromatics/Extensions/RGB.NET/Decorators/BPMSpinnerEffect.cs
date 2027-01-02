@@ -1,8 +1,8 @@
 using Chromatics.Core;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
@@ -12,9 +12,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // fast spin. Wedge width is in degrees; LEDs within that angular slice
     // of the current sweep angle light up, falling off smoothly across the
     // wedge edges. Multiple slot colours cycle as the sweep crosses LEDs.
-    public class BPMSpinnerEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMSpinnerEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly int bpm;
         private readonly double beatsPerCycle;
         private readonly double wedgeDegrees;
@@ -26,14 +26,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly double _beatInterval;
         private double _angle; // radians
 
-        public BPMSpinnerEffect(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, double wedgeDegrees, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMSpinnerEffect(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, double wedgeDegrees, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.25, beatsPerCycle);
             this.wedgeDegrees = Math.Clamp(wedgeDegrees, 5, 180);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 200, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 200, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
             _beatInterval = 60.0 / this.bpm;
@@ -69,7 +69,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -77,9 +77,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     double dc = pos[1] - centreC;
                     if (Math.Abs(dr) < 0.01 && Math.Abs(dc) < 0.01)
                     {
-                        // Centre cell — always lit with the lead colour so
+                        // Centre cell - always lit with the lead colour so
                         // the spin has a visible pivot.
-                        led.Color = colors[0];
+                        led.Paint(colors[0]);
                         continue;
                     }
 
@@ -92,7 +92,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                     if (diff > wedgeRad / 2)
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -104,18 +104,18 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     // colours as it rotates around.
                     int colorIdx = (int)(_angle / (Math.PI * 2) * colors.Length) % colors.Length;
                     if (colorIdx < 0) colorIdx += colors.Length;
-                    led.Color = LerpColor(baseColor, colors[colorIdx], intensity);
+                    led.Paint(LerpColor(baseColor, colors[colorIdx], intensity));
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMSpinnerEffect: {ex.Message}");
+                Report(ex);
             }
         }
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

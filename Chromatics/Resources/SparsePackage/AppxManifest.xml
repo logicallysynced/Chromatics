@@ -9,13 +9,13 @@
   a full MSIX conversion of the install.
 
   Identity required by AmbientLightingServer to grant background LampArray
-  access — see https://learn.microsoft.com/windows/uwp/devices-sensors/lighting-dynamic-lamparray.
+  access - see https://learn.microsoft.com/windows/uwp/devices-sensors/lighting-dynamic-lamparray.
   The com.microsoft.windows.lighting AppExtension is what makes Chromatics
   appear in Settings → Personalization → Dynamic Lighting → Background light
   control on Win11 22H2+.
 
   Publisher MUST exactly match the cert Subject of the signing cert in
-  AppX canonical order (CN first, C last, S= for state — not ST=) or
+  AppX canonical order (CN first, C last, S= for state - not ST=) or
   Windows rejects the registration with ERROR_INSTALL_OPEN_PACKAGE_FAILED
   (0x80073CF0). The Publisher attribute below is a placeholder; publish.py
   rewrites it (along with {{VERSION}}) at pack time using the signing
@@ -61,13 +61,13 @@
   <Applications>
     <!--
       Executable="current\Chromatics.exe" with ExternalLocationUri at the
-      install root (parent of current/) is the 4.2.24 topology — it puts
+      install root (parent of current/) is the 4.2.24 topology - it puts
       both the Velopack ExecutionStub at the root and the inner exe at
       current/ inside the package's external location, so stub-launched
       identity binding works without an auto-relaunch. The alternative
       topology (Executable="Chromatics.exe", ExternalLocationUri pointed
       at current/) avoids the Windows global-DL-toggle requirement but
-      can't bind identity through the stub at all — Windows escalates
+      can't bind identity through the stub at all - Windows escalates
       to "process has no package identity" hard-fail after a few
       attempts. The current topology is the lesser evil: foreground DL
       is unconditional, background DL needs the user to flip the global

@@ -1,17 +1,17 @@
 ﻿using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMStarfieldDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMStarfieldDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int numberOfLeds;
         private readonly double fadeSpeed;
         private readonly double densityMultiplier;
@@ -27,7 +27,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double interval;
         private int bpm;
 
-        public BPMStarfieldDecorator(ListLedGroup _ledGroup, int numberOfLeds, int bpm, double fadeSpeed, Color[] colors, RGBSurface surface, double densityMultiplier = 1.0, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public BPMStarfieldDecorator(EffectLedGroup _ledGroup, int numberOfLeds, int bpm, double fadeSpeed, Color[] colors, RGBSurface surface, double densityMultiplier = 1.0, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             // See StarfieldDecorator for floor-of-1 rationale.
@@ -105,6 +105,8 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
+                    // Rounds each beat up to a whole frame, so 360 BPM plays as 300 at 20 frames a
+                    // second. The raid effects were set by ear that way.
                     startDelay = Timing + interval;
                 }
 
@@ -123,7 +125,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         {
                             // Clamp to max so a deltaTime spike (GC pause,
                             // game-state read stall, thread contention)
-                            // can't carry the brightness past 1.0 — without
+                            // can't carry the brightness past 1.0 - without
                             // this, the fade-out path has to walk the
                             // overshoot back down at normal speed, leaving
                             // the LED occupied for many extra ticks. With
@@ -177,21 +179,21 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (fadingInLeds != null && fadingInLeds.ContainsKey(led))
                     {
-                        led.Color = fadingInLeds[led];
+                        led.Paint(fadingInLeds[led]);
                     }
                     else if (fadingOutLeds != null && fadingOutLeds.ContainsKey(led))
                     {
-                        led.Color = fadingOutLeds[led];
+                        led.Paint(fadingOutLeds[led]);
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -220,7 +222,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
+            return Rgb.Of((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
         }
     }
 }

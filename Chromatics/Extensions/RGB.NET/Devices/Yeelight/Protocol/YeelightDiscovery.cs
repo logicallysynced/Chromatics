@@ -16,21 +16,21 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
     //
     // The user has to enable "LAN Control" in the Yeelight / Mi Home app
     // before a bulb will respond. There's no host-side way to check for
-    // that — bulbs with LAN control disabled simply don't appear in
+    // that - bulbs with LAN control disabled simply don't appear in
     // discovery, indistinguishable from "no bulbs on the network". We
     // surface a hint in the empty-result case from the provider.
     //
     // Response is a small HTTP-shaped block with one header per line.
     // Relevant fields we parse:
     //
-    //   Location: yeelight://<ip>:<port>     — control endpoint (port is always 55443)
-    //   id: 0x000000000d2a4b1c                — stable 64-bit bulb id (hex)
-    //   model: color | stripe | color1 | ...  — bulb model family
-    //   support: get_prop set_default ...     — space-separated capability list
-    //   power: on | off                       — current power state
-    //   bright: 1..100                        — current brightness
-    //   rgb: 16777215                         — packed RGB value (current)
-    //   name: <user-set name>                 — friendly name (often empty)
+    //   Location: yeelight://<ip>:<port>     - control endpoint (port is always 55443)
+    //   id: 0x000000000d2a4b1c                - stable 64-bit bulb id (hex)
+    //   model: color | stripe | color1 | ...  - bulb model family
+    //   support: get_prop set_default ...     - space-separated capability list
+    //   power: on | off                       - current power state
+    //   bright: 1..100                        - current brightness
+    //   rgb: 16777215                         - packed RGB value (current)
+    //   name: <user-set name>                 - friendly name (often empty)
     internal static class YeelightDiscovery
     {
         public const int SsdpPort = 1982;
@@ -72,7 +72,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             {
                 EnableBroadcast = true,
             };
-            // Multicast TTL of 2 hops — bulbs are almost always on the same
+            // Multicast TTL of 2 hops - bulbs are almost always on the same
             // subnet, but some home routers put IoT VLANs one router-hop
             // away and we want to reach those. Going higher than 2 risks
             // discovery leaking into neighbouring networks for users on
@@ -82,7 +82,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             var multicast = new IPEndPoint(IPAddress.Parse(SsdpMulticastAddress), SsdpPort);
 
             // The M-SEARCH packet Yeelight bulbs expect. Note the `\r\n`
-            // line endings and `ST: wifi_bulb` — that's the Yeelight-specific
+            // line endings and `ST: wifi_bulb` - that's the Yeelight-specific
             // service type, not the generic UPnP `ssdp:all`. The bulb
             // firmware filters by this value.
             string mSearch =
@@ -136,8 +136,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
 
         // Parse one SSDP response into a DiscoveredBulb. Returns null on
         // a clearly-malformed payload. Tolerant of header order and case
-        // — Yeelight firmware versions vary on both.
-        private static DiscoveredBulb ParseResponse(byte[] buffer)
+        // - Yeelight firmware versions vary on both.
+        internal static DiscoveredBulb ParseResponse(byte[] buffer)
         {
             string text;
             try { text = Encoding.UTF8.GetString(buffer); }
@@ -200,7 +200,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             string ipPart = body.Substring(0, colon);
             string portPart = body.Substring(colon + 1);
             if (!IPAddress.TryParse(ipPart, out var ip)) return null;
-            if (!int.TryParse(portPart, out int port)) return null;
+            if (!ushort.TryParse(portPart, out ushort port)) return null;
             return new IPEndPoint(ip, port);
         }
     }

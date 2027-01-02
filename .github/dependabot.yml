@@ -5,15 +5,22 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      # RGB.NET releases all packages together — group them into one PR.
+      # RGB.NET releases all packages together - group them into one PR.
       rgb-net:
         patterns:
           - "RGB.NET*"
       avalonia:
         patterns:
           - "Avalonia*"
-    # Sharlayan is currently a local DLL reference (not on NuGet). Once it is
-    # switched back to a NuGet package it will be covered automatically here.
+      hue-api:
+        patterns:
+          - "HueApi*"
+      sentry:
+        patterns:
+          - "Sentry*"
+      xunit:
+        patterns:
+          - "xunit*"
 
   - package-ecosystem: "github-actions"
     directory: "/"

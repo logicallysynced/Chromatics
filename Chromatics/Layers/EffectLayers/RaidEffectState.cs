@@ -14,36 +14,25 @@ namespace Chromatics.Layers
         // messages, and it works for raids where the final boss never emits
         // a "You defeat ..." line.
         public const uint VictoryBgmId = 18;
-        // BGM id used during silence (no music) — e.g. dramatic pauses before
-        // a phase transition. RaidEffectProcessor blacks out the base layer
-        // overlay and resets raidEffectsRunning so the decorator rebuilds when
-        // music returns.
+        // BGM id used during silence (no music) - e.g. dramatic pauses before
+        // a phase transition. RaidDirector goes black and starts the effect again
+        // when the music returns.
         public const uint SilenceBgmId = 1;
 
         public static bool dutyComplete = false;
         public static bool raidEffectsRunning = false;
-        // BGM the active raid effect was built for. Compared against the
-        // current BGM so opt-in raid cases can rebuild their decorator on
-        // phase transitions.
-        public static uint currentRaidBgmId = 0;
         // Most recent non-silence BGM observed during this duty. Used to
-        // distinguish "silence after real music played" (a dramatic pause —
+        // distinguish "silence after real music played" (a dramatic pause -
         // blackout) from "silence on zone entry / loading screen" (no music
-        // yet — keep the effect running). Reset when leaving the instance.
+        // yet - keep the effect running). Reset when leaving the instance.
         public static uint lastSeenBgmId = 0;
-        // True while the base-layer raid overlay is in dramatic-pause blackout.
-        // Held independently of raidEffectsRunning so the zone case doesn't
-        // rebuild every tick during the pause; flipped off on the silence→music
-        // transition by RaidEffectProcessor, which then resets raidEffectsRunning
-        // exactly once to trigger a clean decorator rebuild.
-        public static bool silenced = false;
 
-        // Hold-black-then-start gate. RaidEffectProcessor cuts the base layer
+        // Hold-black-then-start gate. RaidDirector cuts the base layer
         // to solid black either on raid-zone entry (no music yet) or on a mid-
         // fight BGM=silence transition, and paints black until this timestamp
-        // passes — giving every raid effect a dramatic anticipation window
+        // passes - giving every raid effect a dramatic anticipation window
         // before kicking in.
-        //   DateTime.MinValue → no hold, fall through to ApplyRaidEffect
+        //   DateTime.MinValue → no hold, show the effect of the fight
         //   DateTime.MaxValue → cut to black, waiting for music. On the first
         //                       tick where music is observed, this is converted
         //                       to (now + pendingDelaySec).
@@ -67,7 +56,7 @@ namespace Chromatics.Layers
 
         // Per-zone overrides. Add an entry like
         //   instanceStartDelayOverrides["Containment Bay S1T7"] = 5.0;
-        // from a zone case (or wherever per-fight tuning lives) to swap the
+        // to swap the
         // default for that fight only. Lookup helpers below fall back to the
         // defaults above when no entry exists.
         public static readonly Dictionary<string, double> instanceStartDelayOverrides = new()
@@ -95,37 +84,32 @@ namespace Chromatics.Layers
         // screen before its own music has started.
         public static string lastZoneName = string.Empty;
 
-        // Per-tick state update. Called by RaidEffectProcessor before any
-        // raid case fires so duty-end and out-of-instance resets stay in
+        // Per-tick state update. Called by RaidDirector before it
+        // picks a scene, so duty-end and out-of-instance resets stay in
         // one place.
         public static void UpdateState(bool inInstance, uint currentBgmId, string currentZone)
         {
             if (!string.IsNullOrEmpty(currentZone) && currentZone != "???" && currentZone != lastZoneName)
             {
                 raidEffectsRunning = false;
-                currentRaidBgmId = 0;
                 dutyComplete = false;
                 lastSeenBgmId = 0;
-                silenced = false;
                 delayedStartUntil = DateTime.MinValue;
                 pendingDelaySec = 0;
                 lastZoneName = currentZone;
             }
 
-            if (currentBgmId == VictoryBgmId && raidEffectsRunning)
+            if (currentBgmId == VictoryBgmId)
             {
                 dutyComplete = true;
                 raidEffectsRunning = false;
-                currentRaidBgmId = 0;
             }
 
             if (!inInstance)
             {
                 raidEffectsRunning = false;
-                currentRaidBgmId = 0;
                 dutyComplete = false;
                 lastSeenBgmId = 0;
-                silenced = false;
                 delayedStartUntil = DateTime.MinValue;
                 pendingDelaySec = 0;
                 lastZoneName = string.Empty;

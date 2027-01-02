@@ -11,7 +11,7 @@
     installer's package (com.logicallysynced.Chromatics).
 
     Having distinct fusion references per build is what lets installer
-    and portable coexist on the same machine — each carries its own
+    and portable coexist on the same machine - each carries its own
     package family in the embedded manifest, so the OS treats them as
     unrelated apps for identity-binding purposes.
 

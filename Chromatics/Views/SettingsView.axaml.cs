@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.ViewModels;
 using Chromatics.Views.Dialogs;
 using System;
@@ -25,45 +26,63 @@ namespace Chromatics.Views
 
         private async void OnResetClick(object sender, RoutedEventArgs e)
         {
-            var message = "Are you sure you wish to reset Chromatics? All settings, color palettes and layers will be reset.";
+            try { await ResetAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"The reset did not finish: {ex}"); }
+        }
+
+        private async Task ResetAsync()
+        {
+            var loc = LocalizationService.Instance;
+            var message = loc["Are you sure you wish to reset Chromatics? All settings, color palettes and layers will be reset."];
 
             // If Windows Dynamic Lighting is currently enabled, warn the user
             // that background control needs the sparse package re-registered
-            // — and that registration only takes effect on the next launch,
+            // - and that registration only takes effect on the next launch,
             // so the first launch after Reset is foreground-only and a second
             // launch is required for background lighting to come back.
             var settings = AppSettings.GetSettings();
             if (settings.deviceDynamicLightingEnabled && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
             {
-                message += "\n\nWindows Dynamic Lighting is currently enabled. Reset will deregister Chromatics from Windows, so background lighting needs two launches to come back: the first launch re-registers Chromatics, the second picks up the new identity. Foreground lighting works on both launches.";
+                message += "\n\n" + loc["Dynamic Lighting is on. After a reset, lighting in the background comes back once you have turned Dynamic Lighting on again and restarted Chromatics."];
             }
 
-            var ok = await DialogService.ConfirmAsync("Reset Chromatics?", message);
+            var ok = await DialogService.ConfirmAsync(loc["Reset Chromatics?"], message, loc["OK"], loc["Cancel"]);
 
             if (!ok) return;
 
             if (DataContext is SettingsViewModel vm)
             {
-                vm.ResetChromatics();
-                await DialogService.ShowAsync("Chromatics Reset", "Chromatics has been reset. Chromatics will now close.");
-                ShutdownApp();
+                // The devices and the game loop use the settings, so they stop first.
+                var window = TopLevel.GetTopLevel(this) as MainWindow;
+                window?.Hide();
+                window?.StopBackend();
+                bool complete = vm.ResetChromatics();
+                await DialogService.ShowAsync(loc["Chromatics Reset"], complete
+                    ? loc["Chromatics has been reset. Chromatics will now close."]
+                    : loc["Chromatics could not delete every file. The log has details. Chromatics will now close."]);
+                App.Quit();
             }
         }
 
         private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
         {
-            // async void event handler — any escaping exception lands on the
+            // async void event handler - any escaping exception lands on the
             // UnobservedTaskException path (CHROMATICS-16). Wrap the whole
             // body so the worst case is a verbose-log line instead of a
             // Sentry-captured crash.
             try
             {
                 var s = AppSettings.GetSettings();
-                var result = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
+                var (result, completed) = await Task.Run(() => UpdateService.CheckAsync(s.betaChannel));
 
                 if (result == null)
                 {
-                    await DialogService.ShowAsync("Up to Date", "Chromatics is up to date.");
+                    var loc = LocalizationService.Instance;
+                    if (completed)
+                        await DialogService.ShowAsync(loc["Up to Date"], loc["Chromatics is up to date."]);
+                    else
+                        await DialogService.ShowAsync(loc["Update Check Failed"],
+                            loc["Chromatics couldn't reach the update server. Check your internet connection and try again."]);
                     return;
                 }
 
@@ -79,7 +98,23 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[SettingsView] OnCheckUpdatesClick failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[SettingsView] OnCheckUpdatesClick failed: {ex.GetType().Name} - {ex.Message}");
+            }
+        }
+
+        private async void OnMatchDevicesClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (this.FindAncestorOfType<Window>() is not { } owner || await MatchDevicesDialog.AskAsync(owner)) return;
+
+                var loc = LocalizationService.Instance;
+                await DialogService.ShowAsync(loc["Nothing to match"],
+                    loc["Either all your saved layers have a device, or no connected device fits the ones that don't."]);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not match devices: {ex.Message}");
             }
         }
 
@@ -88,6 +123,7 @@ namespace Chromatics.Views
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
 
+            var loc = LocalizationService.Instance;
             LogCollectionHelper.CollectionResult result = null;
             try
             {
@@ -96,16 +132,16 @@ namespace Chromatics.Views
                     ? mwvm.Console.Entries.Select(x => x.Message).ToList()
                     : new List<string>();
 
-                result = await LogCollectionHelper.CollectAsync(consoleLines);
+                result = await Task.Run(() => LogCollectionHelper.CollectAsync(consoleLines));
 
                 var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
-                    Title = "Save Chromatics Logs",
+                    Title = loc["Save Chromatics Logs"],
                     SuggestedFileName = Path.GetFileNameWithoutExtension(result.ZipPath),
                     DefaultExtension = "zip",
                     FileTypeChoices = new List<FilePickerFileType>
                     {
-                        new("Zip archive") { Patterns = new[] { "*.zip" } }
+                        new(loc["Zip archive"]) { Patterns = new[] { "*.zip" } }
                     }
                 });
 
@@ -115,28 +151,16 @@ namespace Chromatics.Views
                 if (string.IsNullOrEmpty(destination)) return;
 
                 File.Copy(result.ZipPath, destination, overwrite: true);
-                await DialogService.ShowAsync("Logs Saved", $"Diagnostic bundle saved to:\n{destination}");
+                await DialogService.ShowAsync(loc["Logs Saved"], $"{loc["Your logs are saved in:"]}\n{destination}");
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(LoggerTypes.Error, $"Collect logs failed: {ex.Message}");
-                await DialogService.ShowAsync("Collect Logs Failed", $"Could not create the diagnostic bundle:\n{ex.Message}");
+                await DialogService.ShowAsync(loc["Collect Logs Failed"], $"{loc["Chromatics could not save the logs:"]}\n{ex.Message}");
             }
             finally
             {
                 if (result != null) LogCollectionHelper.Cleanup(result.TempDirectory);
-            }
-        }
-
-        private static void ShutdownApp()
-        {
-            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
-            else
-            {
-                Environment.Exit(0);
             }
         }
     }

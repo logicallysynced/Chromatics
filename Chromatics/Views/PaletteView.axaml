@@ -12,12 +12,21 @@
 
         <!-- Left: filter + grid + buttons -->
         <Grid Grid.Column="0" RowDefinitions="Auto,8,*,8,Auto">
-            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="{loc:Tr Key='Filter:'}" VerticalAlignment="Center" />
-                <ComboBox ItemsSource="{Binding Categories}"
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBox Grid.Column="0"
+                         Classes="clearButton"
+                         Text="{Binding SearchText, Mode=TwoWay}"
+                         PlaceholderText="{loc:Tr Key='Search palettes'}"
+                         ToolTip.Tip="{loc:Tr Key='Search the selected category by name'}"
+                         VerticalContentAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{loc:Tr Key='Filter:'}" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="2"
+                          ItemsSource="{Binding Categories}"
                           SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                          DisplayMemberBinding="{Binding DisplayName}"
+                          AutomationProperties.Name="{loc:Tr Key='Filter:'}"
                           MinWidth="220" />
-            </StackPanel>
+            </Grid>
 
             <Border Grid.Row="2"
                     BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
@@ -50,6 +59,14 @@
                     </DataGrid.Columns>
                 </DataGrid>
             </Border>
+
+            <TextBlock Grid.Row="2"
+                       Text="{loc:Tr Key='No palettes match your search.'}"
+                       IsVisible="{Binding HasNoMatches}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False"
+                       Opacity="0.6" />
 
             <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8">
                 <Button Content="{loc:Tr Key=Import}"
@@ -104,6 +121,7 @@
                 <!-- Color picker with placeholder overlay when nothing selected -->
                 <Panel Grid.Row="4">
                     <ColorView Color="{Binding EditorColor, Mode=TwoWay}"
+                               AutomationProperties.Name="{Binding SelectedItemDisplayName}"
                                IsEnabled="{Binding EditorEnabled}"
                                IsAlphaEnabled="False"
                                IsAlphaVisible="False" />
@@ -117,6 +135,7 @@
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                TextAlignment="Center"
+                               TextWrapping="Wrap"
                                Opacity="0.6"
                                IsVisible="{Binding !EditorEnabled}" />
                 </Panel>

@@ -23,7 +23,7 @@ namespace Chromatics.Core
         private static readonly List<OnConsoleLoggedEventArgs> _buffer = new();
         private static readonly System.Threading.Lock _gate = new();
 
-        // Verbose log — written by both WriteConsole and WriteVerbose.
+        // Verbose log - written by both WriteConsole and WriteVerbose.
         // WriteVerbose-only messages are suppressed from the Console tab.
         private static string _logDirectory;
         private static readonly System.Threading.Lock _fileLock = new();
@@ -34,7 +34,13 @@ namespace Chromatics.Core
             _logDirectory = directory;
         }
 
-        public static void WriteConsole(LoggerTypes type, string message, bool forwardToSentry = true)
+        /// <summary>The logs of earlier launches too, oldest first.</summary>
+        public static IReadOnlyList<string> LogFiles() => string.IsNullOrEmpty(_logDirectory)
+            ? []
+            : [Path.Combine(_logDirectory, "verbose.log.old"), Path.Combine(_logDirectory, "verbose.log")];
+
+        /// <param name="sentryMessage">Sent to Sentry in place of a message that names something of the user's, such as a light.</param>
+        public static void WriteConsole(LoggerTypes type, string message, bool forwardToSentry = true, string sentryMessage = null)
         {
             var color = (Color)EnumExtensions.GetAttribute<DefaultValueAttribute>(type).Value;
             var timestamp = DateTime.Now.ToString("MM-dd HH:mm:ss");
@@ -43,7 +49,7 @@ namespace Chromatics.Core
             AppendToVerboseLog($"[{timestamp}] [{type}] {message}");
 
             if (forwardToSentry)
-                ForwardToSentry(type, message);
+                ForwardToSentry(type, sentryMessage ?? message);
 
             lock (_gate)
             {
@@ -54,19 +60,8 @@ namespace Chromatics.Core
             }
         }
 
-        // Forwards ERROR-tier lines only to Sentry. Two channels:
-        //   1. AddBreadcrumb — buffered locally on the SDK, attached to any
-        //      subsequent captured exception so error reports include the
-        //      surrounding context. Cheap; kept for all error lines.
-        //   2. CaptureMessage at Error level — surfaces non-exception
-        //      failures (e.g. device init errors) in the Issues tab.
-        // Honours the user's enableCrashReports toggle automatically —
-        // SentrySdk.IsEnabled is false when consent has been withheld.
-        //
-        // Info/system/device/etc. lines deliberately do NOT forward. They
-        // were useful for ad-hoc debugging but were noisy in the Sentry
-        // Logs tab and counted against event quota. Breadcrumbs still
-        // capture the preceding ~100 lines on any error that fires.
+        // Every line becomes a breadcrumb, which only leaves the PC as part of an
+        // event. Errors are events of their own, if the user agreed to those.
         private static void ForwardToSentry(LoggerTypes type, string message)
         {
             if (!SentrySdk.IsEnabled) return;
@@ -79,16 +74,10 @@ namespace Chromatics.Core
                     _ => BreadcrumbLevel.Info,
                 };
 
-                // Breadcrumbs for every line (preserves surrounding context
-                // on errors) — they don't leave the SDK until an event is
-                // actually captured, so cost is negligible.
                 SentrySdk.AddBreadcrumb(message, category: type.ToString(), level: breadcrumbLevel);
 
-                // Only errors actually ship to Sentry.
-                if (type == LoggerTypes.Error)
-                {
+                if (type == LoggerTypes.Error && SentryService.HasConsent)
                     SentrySdk.CaptureMessage($"[{type}] {message}", SentryLevel.Error);
-                }
             }
             catch
             {
@@ -96,7 +85,7 @@ namespace Chromatics.Core
             }
         }
 
-        // Writes only to verbose.log — never shown in the Console tab.
+        // Writes only to verbose.log - never shown in the Console tab.
         // Use for noisy startup/migration messages and internal diagnostics.
         public static void WriteVerbose(string message)
         {

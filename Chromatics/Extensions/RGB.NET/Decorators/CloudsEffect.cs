@@ -1,14 +1,14 @@
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class CloudsEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class CloudsEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly double speed;
         private readonly double opacity;
         private readonly Color[] colors;
@@ -20,14 +20,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly int _seed;
         private double _offset;
 
-        public CloudsEffect(ListLedGroup _ledGroup, double speed, double opacity, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public CloudsEffect(EffectLedGroup _ledGroup, double speed, double opacity, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.speed = speed;
             this.opacity = Math.Clamp(opacity, 0.0, 1.0);
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(255, 255, 255)];
-            this.baseColor = baseColor == default ? new Color(40, 90, 160) : baseColor;
-            _seed = Environment.TickCount;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(255, 255, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(40, 90, 160) : baseColor;
+            _seed = EffectRandom.Create().Next();
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
         }
@@ -54,7 +54,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     // Two octaves of value noise scrolled along the column
                     // axis. The second octave at half amplitude breaks up the
@@ -70,19 +70,19 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                     if (t <= 0.01f)
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
                     // With multiple highlight colours the densest part of a
                     // cloud takes later slots, giving silver-lining banding.
                     int ci = Math.Min((int)(cloud * colors.Length), colors.Length - 1);
-                    led.Color = LerpColor(baseColor, colors[ci], Math.Min(t, 1f));
+                    led.Paint(LerpColor(baseColor, colors[ci], Math.Min(t, 1f)));
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"CloudsEffect: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -125,7 +125,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

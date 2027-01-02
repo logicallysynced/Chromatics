@@ -17,7 +17,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        _vm = new MainViewModel();
+        _vm = new MainViewModel { Owner = this };
         _vm.CopyToClipboard = async text =>
         {
             var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
@@ -35,15 +35,15 @@ public partial class MainWindow : Window
 
         if (tag == "Base")
         {
-            var dialog = new ColorPickerDialog(_vm.ColorBase, tag);
+            var dialog = new ColorPickerDialog(_vm.BaseColor, tag);
             var result = await dialog.ShowDialog<Color?>(this);
-            if (result is { } chosen) _vm.ColorBase = chosen;
+            if (result is { } chosen) _vm.BaseColor = chosen;
         }
-        else if (tag == "AsdwHighlight")
+        else if (tag == "Wasd")
         {
-            var dialog = new ColorPickerDialog(_vm.AsdwHighlightColor, "ASDW Highlight");
+            var dialog = new ColorPickerDialog(_vm.WasdColor, "WASD highlight");
             var result = await dialog.ShowDialog<Color?>(this);
-            if (result is { } chosen) _vm.AsdwHighlightColor = chosen;
+            if (result is { } chosen) _vm.WasdColor = chosen;
         }
     }
 
@@ -55,11 +55,6 @@ public partial class MainWindow : Window
         var dialog = new ColorPickerDialog(slot.Color, slot.Label);
         var result = await dialog.ShowDialog<Color?>(this);
         if (result is { } chosen) slot.Color = chosen;
-    }
-
-    private void OnAddColorClicked(object? sender, RoutedEventArgs e)
-    {
-        _vm.AddColorCommand.Execute(null);
     }
 
     private void OnRemoveColorClicked(object? sender, RoutedEventArgs e)

@@ -40,7 +40,7 @@ namespace Chromatics.Core
             int relaunch = MessageBoxW(IntPtr.Zero,
                 "Chromatics requires administrator privileges to read FFXIV process memory.\n\n" +
                 "Would you like to relaunch Chromatics as Administrator?",
-                "Chromatics — Administrator Required",
+                "Chromatics - Administrator Required",
                 MB_YESNO | MB_ICONWARNING);
 
             if (relaunch != IDYES) return;
@@ -48,7 +48,7 @@ namespace Chromatics.Core
             int always = MessageBoxW(IntPtr.Zero,
                 "Would you like Chromatics to always relaunch as Administrator automatically?\n\n" +
                 "You can turn this off in Settings → Advanced.",
-                "Chromatics — Always Run as Administrator?",
+                "Chromatics - Always Run as Administrator?",
                 MB_YESNO | MB_ICONQUESTION);
 
             if (always == IDYES)
@@ -69,18 +69,15 @@ namespace Chromatics.Core
             }
             catch
             {
-                // User cancelled the UAC prompt — continue without admin.
+                // User cancelled the UAC prompt - continue without admin.
                 return;
             }
 
-            // Force-kill the non-admin parent immediately. Environment.Exit
-            // here hangs on Sentry's AppDomain.ProcessExit flush handler,
-            // leaving the parent alive holding the single-instance mutex AND
-            // Sentry's envelope cache. The elevated child then sees the
-            // mutex held and prompts "Already running?" on every launch
-            // (and its Sentry can't write events into the locked cache).
-            // SentryService.Shutdown does a sync flush first so any pending
-            // events leave the wire before TerminateProcess fires.
+            // The new copy waits three seconds for this, and sending to Sentry can
+            // take longer.
+            Program.ReleaseSingleInstance();
+
+            // Environment.Exit can hang on Sentry's own exit handler.
             try { SentryService.Shutdown(); } catch { }
             try { Process.GetCurrentProcess().Kill(); } catch { }
         }

@@ -2,7 +2,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Linq.Expressions;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -37,18 +36,6 @@ namespace Chromatics.Extensions
             }
 
             return false;
-        }
-
-        /// <summary>Casts an object to another type.</summary>
-        /// <param name="obj">The object to cast.</param>
-        /// <param name="type">The end type to cast to.</param>
-        /// <returns>Returns the casted object.</returns>
-        public static object Cast(this object obj, Type type)
-        {
-            var dataParam = Expression.Parameter(obj == null ? typeof(object) : obj.GetType(), "data");
-            var body = Expression.Block(Expression.Convert(dataParam, type));
-            var run = Expression.Lambda(body, dataParam).Compile();
-            return run.DynamicInvoke(obj);
         }
 
         /// <summary>Creates a late-bound dictionary.</summary>

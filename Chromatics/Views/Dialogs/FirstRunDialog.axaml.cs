@@ -3,13 +3,13 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Chromatics.Core;
+using Chromatics.Core.Providers;
 using Chromatics.Enums;
 using Chromatics.Extensions;
 using Chromatics.Extensions.RGB.NET.Devices.Hue;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight;
 using Chromatics.Localization;
-using RGB.NET.Devices.Logitech;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,16 +20,19 @@ namespace Chromatics.Views.Dialogs
     {
         private bool _suppressLanguageWrite;
 
+        /// <summary>Continue saved the choices. False when the window was closed another way.</summary>
+        public bool IsFinished { get; private set; }
+
         // Re-entrancy guards for the network-discovery tiles. Setting
         // IsChecked=false from inside an IsCheckedChanged handler re-fires
-        // the same handler — without these flags the tile would loop
+        // the same handler - without these flags the tile would loop
         // (and re-prompt for discovery on every loop).
         private bool _suppressHueChange;
         private bool _suppressLifxChange;
         private bool _suppressYeelightChange;
 
         // Captured discovery results per network provider. The OnContinue
-        // handler reads these to write the adoption lists into settings —
+        // handler reads these to write the adoption lists into settings -
         // separate from the tile state because we want the tile to
         // remain enabled across repeated open/close cycles within the
         // same dialog session.
@@ -56,7 +59,7 @@ namespace Chromatics.Views.Dialogs
 
             // Windows Dynamic Lighting needs the Windows 11 LampArray API
             // (build 22000+). On Windows 10 there's no point letting users
-            // turn the toggle on — the provider would adopt zero devices.
+            // turn the toggle on - the provider would adopt zero devices.
             // Grey the tile out and bolt a Windows-11-required tooltip on top
             // of the existing description so users understand why it's
             // unavailable rather than thinking the tile is broken.
@@ -98,9 +101,10 @@ namespace Chromatics.Views.Dialogs
             s.systemLanguage = entry.Value;
             AppSettings.SaveSettings(s);
             // Bumps LocalizationService.Version, which all {loc:Tr Key='...'}
-            // bindings in this dialog (and elsewhere) re-evaluate against — so
+            // bindings in this dialog (and elsewhere) re-evaluate against - so
             // the dialog re-renders in the new language immediately.
             LocalizationService.Instance.SetLanguage(entry.Value);
+            _ = GameVersionNotice.ShowIfNeededAsync(entry.Value, this);
         }
 
         // Local-discovery tiles (USB / SDK init / no network probe). The
@@ -146,27 +150,12 @@ namespace Chromatics.Views.Dialogs
             var s = AppSettings.GetSettings();
             try
             {
-                var bridgeDlg = new HueBridgeDialog(s.deviceHueBridgeIP);
-                await bridgeDlg.ShowDialog(this);
-                if (!bridgeDlg.BridgeConfigured) { UncheckHue(); return; }
+                var choice = await ViewModels.HueSetup.ChooseLightsAsync(s, window => window.ShowDialog(this));
+                if (choice == null) { UncheckHue(); return; }
 
-                _hueBridgeIp = bridgeDlg.BridgeIp;
-                _hueBridgeKey = string.IsNullOrEmpty(bridgeDlg.BridgeKey) ? s.deviceHueBridgeClientKey : bridgeDlg.BridgeKey;
-
-                // GroupBy tolerates a light persisted twice (CHROMATICS-1C class).
-                var alreadyAdopted = (s.deviceHueAdoptedDevices ?? new List<HueAdoptedDevice>())
-                    .GroupBy(d => d.LightId)
-                    .ToDictionary(g => g.Key, g => g.Last());
-
-                var adoptDlg = new HueAdoptionDialog(_hueBridgeIp ?? "", _hueBridgeKey ?? "", alreadyAdopted);
-                await adoptDlg.ShowDialog(this);
-
-                if (!adoptDlg.Saved || adoptDlg.SelectedDevices == null || adoptDlg.SelectedDevices.Count == 0)
-                {
-                    UncheckHue();
-                    return;
-                }
-                _huePending = adoptDlg.SelectedDevices;
+                _hueBridgeIp = choice.Ip;
+                _hueBridgeKey = choice.Key;
+                _huePending = choice.Lights;
             }
             catch
             {
@@ -269,50 +258,31 @@ namespace Chromatics.Views.Dialogs
 
         private async void OnContinue(object? sender, RoutedEventArgs e)
         {
-            // Logitech probe: if the user ticked Logitech, try loading the
-            // provider now so we can catch the "G HUB not running" failure
-            // before persisting the setting and closing the wizard. The
-            // SDK only loads while G HUB is running, and surfacing that on
-            // every subsequent startup would be confusing. Other providers
-            // tolerate being enabled without their backend running (they
-            // just produce zero devices), so this probe is Logitech-only.
+            BtnContinue.IsEnabled = false;
+            try
+            {
+                await SaveChoicesAsync();
+                IsFinished = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not save your choices: {ex.Message}");
+                UpdateContinueState();
+            }
+        }
+
+        private async System.Threading.Tasks.Task SaveChoicesAsync()
+        {
+            // A blocked library is explained in the console. Saving it as enabled
+            // would repeat that on every launch.
             if (TileLogitech.IsChecked == true)
             {
-                // The provider reference has to sit inside the lambda. A vendor
-                // type named in this method's own body resolves while OnContinue
-                // is being JIT-compiled, which is before any try here exists, so
-                // App Control blocking RGB.NET.Core took the whole handler down
-                // instead of the probe (CHROMATICS-1N).
-                Exception? loadError = null;
-                bool probeRan = Helpers.AssemblyLoadGuard.TryRun("Logitech", () =>
-                {
-                    RGBController.LoadDeviceProvider(LogitechDeviceProvider.Instance, out var probeError);
-                    loadError = probeError;
-                });
+                // A device that loads is matched with the saved layers.
+                await System.Threading.Tasks.Task.Run(Layers.MappingLayers.LoadMappings);
+                var load = await DeviceProviders.Load(DeviceProviders.Logitech);
 
-                // The guard swallowing the fault leaves loadError null, so
-                // without this the wizard would save Logitech as enabled for a
-                // provider whose library never loaded - the exact outcome this
-                // probe exists to prevent. The guard has already told the user
-                // what happened, so just untick and carry on.
-                if (!probeRan)
-                {
-                    TileLogitech.IsChecked = false;
-                    UpdateContinueState();
-                }
-
-                if (loadError != null
-                    && loadError.Message.Contains("Failed to initialize Logitech-SDK", StringComparison.OrdinalIgnoreCase))
-                {
-                    Helpers.AssemblyLoadGuard.TryRun("Logitech",
-                        () => RGBController.UnloadDeviceProvider(LogitechDeviceProvider.Instance));
-                    TileLogitech.IsChecked = false;
-                    UpdateContinueState();
-                    await Views.Dialogs.DialogService.ShowAsync(
-                        LocalizationService.Instance["Logitech G HUB not detected"],
-                        LocalizationService.Instance["Chromatics couldn't load the Logitech LightSync SDK. The SDK only loads while Logitech G HUB is running. Open G HUB on this machine, then re-enable the Logitech provider. If G HUB is already open, try restarting it."]);
-                    return;
-                }
+                if (load.State == ProviderLoadState.Blocked) TileLogitech.IsChecked = false;
             }
 
             var s = AppSettings.GetSettings();
@@ -335,13 +305,14 @@ namespace Chromatics.Views.Dialogs
             // Network-discovery providers: persist the adoption results
             // captured during the in-dialog discovery flows. The tile's
             // checked state is the source of truth for "should this
-            // provider load on next start" — we only persist the adoption
+            // provider load on next start" - we only persist the adoption
             // payload when the tile is checked AND discovery succeeded.
             s.deviceHueEnabled = (TileHue.IsChecked == true) && _huePending != null;
             if (s.deviceHueEnabled)
             {
                 if (!string.IsNullOrEmpty(_hueBridgeIp)) s.deviceHueBridgeIP = _hueBridgeIp;
                 if (!string.IsNullOrEmpty(_hueBridgeKey)) s.deviceHueBridgeClientKey = _hueBridgeKey;
+                s.deviceHueBridgeId = "";
                 s.deviceHueAdoptedDevices = _huePending!;
             }
 
@@ -362,7 +333,7 @@ namespace Chromatics.Views.Dialogs
             // Identity binding for THIS process can only happen at
             // CreateProcess time (loader scans the embedded fusion manifest
             // before any user code runs), so this process keeps running
-            // without identity — but Program.cs's auto-restart on the next
+            // without identity - but Program.cs's auto-restart on the next
             // launch picks it up. Net effect: foreground lighting works
             // for the rest of this session, background lighting kicks in
             // after the user next closes and reopens Chromatics.
@@ -375,8 +346,7 @@ namespace Chromatics.Views.Dialogs
                 // path shows on first enable.
                 try
                 {
-                    await ViewModels.SettingsViewModel.ShowDynamicLightingOverlapPopupIfNeededAsync(
-                        "Windows Dynamic Lighting (Beta)");
+                    await new ViewModels.DeviceToggleList((title, body) => DialogService.ShowAsync(title, body, this)).ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
                 }
                 catch { /* advisory popup; never block first-run completion */ }
 
@@ -413,14 +383,11 @@ namespace Chromatics.Views.Dialogs
                 }
                 catch { /* dialog failure shouldn't block continue */ }
             }
-
-            Close();
         }
 
         private void OnExit(object? sender, RoutedEventArgs e)
         {
-            // Exit without writing firstrun=false so the wizard re-appears next launch.
-            Environment.Exit(0);
+            Close();
         }
     }
 }

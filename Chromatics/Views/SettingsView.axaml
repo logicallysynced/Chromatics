@@ -35,6 +35,9 @@
                     <CheckBox Content="{loc:Tr Key='Lower the RGB refresh rate while FFXIV is not running.'}"
                               IsChecked="{Binding IdleRefreshWhenDisconnected, Mode=TwoWay}"
                               ToolTip.Tip="{loc:Tr Key='The configured refresh rate resumes when Chromatics attaches to FFXIV. Default: Enabled'}" />
+                    <CheckBox Content="{loc:Tr Key='Let other lighting apps control your devices while FFXIV is not running.'}"
+                              IsChecked="{Binding ReleaseDevicesWhenDisconnected, Mode=TwoWay}"
+                              ToolTip.Tip="{loc:Tr Key='Chromatics takes them back when it attaches to FFXIV, and while the Mappings tab is open. Default: Disabled'}" />
                 </StackPanel>
             </HeaderedContentControl>
 
@@ -45,6 +48,7 @@
                         <TextBlock Text="{loc:Tr Key=Theme}" Width="160" VerticalAlignment="Center" />
                         <ComboBox ItemsSource="{Binding ThemeOptions}"
                                   SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
                                   MinWidth="240" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -59,9 +63,20 @@
                                   SelectedItem="{Binding SelectedKeyboardLayout, Mode=TwoWay}"
                                   MinWidth="240" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12"
+                                ToolTip.Tip="{loc:Tr Key='The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.'}">
+                        <TextBlock Text="{loc:Tr Key='Keyboard Shape'}" Width="160" VerticalAlignment="Center" />
+                        <ComboBox SelectedIndex="{Binding KeyboardShapeIndex, Mode=TwoWay}"
+                                  MinWidth="240">
+                            <ComboBoxItem Content="{loc:Tr Key='Automatic'}" />
+                            <ComboBoxItem Content="{loc:Tr Key='US (ANSI)'}" />
+                            <ComboBoxItem Content="{loc:Tr Key='European (ISO)'}" />
+                        </ComboBox>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="{loc:Tr Key='Global Brightness'}" Width="160" VerticalAlignment="Center" />
                         <Slider Minimum="0" Maximum="100"
+                                AutomationProperties.Name="{loc:Tr Key='Global Brightness'}"
                                 Value="{Binding GlobalBrightness, Mode=TwoWay}"
                                 Width="240" />
                         <TextBlock Text="{Binding GlobalBrightnessLabel}"
@@ -115,11 +130,14 @@
                               ToolTip.Tip="{loc:Tr Key='Default: Enabled. Controls background telemetry (performance metrics, non-fatal errors). Crash reports are independent — if Chromatics crashes, you are always asked before anything is sent. No personally identifying information is collected. See the Privacy section of the README for details.'}" />
                     <CheckBox Content="{loc:Tr Key='Dynamic Lighting: Allow control of devices already covered by another Chromatics provider.'}"
                               IsChecked="{Binding DynamicLightingBypassConflictCheck, Mode=TwoWay}"
-                              ToolTip.Tip="{loc:Tr Key='Default: Disabled. By default the vendor SDK provider (Razer, Logitech, ASUS, MSI, SteelSeries) takes exclusive control of any device it shares with Dynamic Lighting, and Dynamic Lighting silently skips those duplicates so the two providers cannot fight for the same hardware. Enable this to let Dynamic Lighting adopt every compatible device Windows lists regardless of overlap. Expect flickering if both providers end up writing to the same device.'}" />
+                              ToolTip.Tip="{loc:Tr Key='Default: Disabled. By default the vendor SDK provider (Razer, Logitech, ASUS, MSI, SteelSeries, Alienware) takes exclusive control of any device it shares with Dynamic Lighting, and Dynamic Lighting silently skips those duplicates so the two providers cannot fight for the same hardware. Enable this to let Dynamic Lighting adopt every compatible device Windows lists regardless of overlap. Expect flickering if both providers end up writing to the same device.'}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Content="{loc:Tr Key='Check for Updates'}"
                                 Click="OnCheckUpdatesClick"
                                 ToolTip.Tip="{loc:Tr Key='Check for a new Chromatics update now.'}" />
+                        <Button Content="{loc:Tr Key='Match devices'}"
+                                Click="OnMatchDevicesClick"
+                                ToolTip.Tip="{loc:Tr Key='Choose which device your saved layers belong to.'}" />
                         <Button Content="{loc:Tr Key='Reset Chromatics'}"
                                 Click="OnResetClick"
                                 ToolTip.Tip="{loc:Tr Key='Restore Chromatics to its default state. Requires application restart.'}" />

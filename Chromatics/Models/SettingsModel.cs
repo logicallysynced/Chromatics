@@ -19,6 +19,7 @@ namespace Chromatics.Models
         public double? ffxivExpansion { get; set; } = 6.0;
         public bool firstrun { get; set; } = true;
         public bool winstart { get; set; } = false;
+        public bool startupSwitchesRepaired { get; set; } = false;
         public bool minimizetray { get; set; } = false;
         public bool trayonstartup { get; set; } = false;
         public bool checkupdates { get; set; } = true;
@@ -28,11 +29,13 @@ namespace Chromatics.Models
         public bool showDeviceErrors { get; set; } = true;
         public bool showEmulatorDevices { get; set; } = false;
         public KeyboardLocalization keyboardLayout { get; set; } = KeyboardLocalization.qwerty;
+        public KeyboardShape keyboardShape { get; set; } = KeyboardShape.Automatic;
         public double rgbRefreshRate { get; set; } = 0.05;
         // Drop the surface tick rate to the idle rate while FFXIV is not
         // connected; the configured rate resumes on attach. Off means the
         // configured rate runs at all times.
         public bool idleRefreshWhenDisconnected { get; set; } = true;
+        public bool releaseDevicesWhenDisconnected { get; set; } = false;
         public int globalbrightness { get; set; } = 100;
         public double criticalHpPercentage { get; set; } = 20.0;
         public int screenCaptureTopLeftOffsetX { get; set; } = 0;
@@ -53,7 +56,7 @@ namespace Chromatics.Models
         public bool deviceWootingEnabled { get; set; } = true;
         public bool deviceNovationEnabled { get; set; } = true;
         public bool deviceOpenRGBEnabled { get; set; } = false;
-        // Hidden setting — not exposed in the Settings UI. Edit
+        // Hidden setting - not exposed in the Settings UI. Edit
         // settings.chromatics4 manually to point Chromatics at a remote
         // OpenRGB SDK server (e.g. an OpenRGB instance running on another
         // machine on the LAN). Default 127.0.0.1 covers the common case
@@ -113,7 +116,7 @@ namespace Chromatics.Models
         public bool dynamicLightingHintShown { get; set; } = false;
         // Default: false (bypass off, conservative dedup is on).
         // Dynamic Lighting silently skips devices that a Chromatics
-        // vendor provider could also drive — the vendor SDK retains
+        // vendor provider could also drive - the vendor SDK retains
         // exclusive control of overlapping hardware. Users who want
         // Dynamic Lighting to claim every device Windows enumerates
         // (and are willing to accept the risk of two providers writing
@@ -122,6 +125,7 @@ namespace Chromatics.Models
         public bool dynamicLightingBypassConflictCheck { get; set; } = false;
         public string deviceHueBridgeIP { get; set; } = "127.0.0.1";
         public string deviceHueBridgeClientKey { get; set; } = "";
+        public string deviceHueBridgeId { get; set; } = "";
         public double deviceHueBridgeBrightness { get; set; } = -1;
         public bool deviceRazerCheckSDKOverride { get; set; } = false;
         public bool enableCrashReports { get; set; } = true;

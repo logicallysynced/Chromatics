@@ -1,9 +1,8 @@
 ﻿using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -12,9 +11,9 @@ using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class PulseDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class PulseDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly RGBDeviceType deviceType;
         private readonly int interval;
         private readonly int stepspeed;
@@ -29,10 +28,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private Dictionary<Led, Color> savedColors;
         private double Timing;
         private double stepDelay;
-        private double updateCounter = 0;
         private int globalStep;
 
-        public PulseDecorator(ListLedGroup _ledGroup, int interval, int stepspeed, double fadeSpeed, Color highlightColor, RGBSurface surface, RGBDeviceType deviceType, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
+        public PulseDecorator(EffectLedGroup _ledGroup, int interval, int stepspeed, double fadeSpeed, Color highlightColor, RGBSurface surface, RGBDeviceType deviceType, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.deviceType = deviceType;
@@ -143,7 +141,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
 
                         // increment the current brightness of the LED
-                        currentBrightness[led.Key] += (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                        currentBrightness[led.Key] += (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                         // check if the current brightness of the LED has reached the max brightness
                         if (currentBrightness[led.Key] >= maxBrightness)
@@ -188,7 +186,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 3;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 3)
                 {
@@ -209,7 +207,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 4;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 4)
                 {
@@ -230,7 +228,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 5;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 5)
                 {
@@ -251,7 +249,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 6;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 6)
                 {
@@ -272,7 +270,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 7;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 7)
                 {
@@ -293,7 +291,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 8;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 8)
                 {
@@ -315,7 +313,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     globalStep = 9;
-                    stepDelay = Timing + (stepspeed / 1000);
+                    stepDelay = Timing + (stepspeed / 1000.0);
                 }
                 else if (globalStep == 9)
                 {
@@ -330,7 +328,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
 
                         // decrement the current brightness of the LED
-                        currentBrightness[led.Key] -= (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                        currentBrightness[led.Key] -= (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                         // check if the current brightness of the LED has reached the min brightness
                         if (currentBrightness[led.Key] <= minBrightness)
@@ -362,7 +360,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         {
                             foreach (var led in ledGroup)
                             {
-                                led.Color = savedColors[led];
+                                led.Paint(savedColors[led]);
                             } 
 
                             currentBrightness.Clear();
@@ -372,7 +370,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                             savedColors.Clear();
                             Timing = 0;
                             globalStep = 0;
-                            stepDelay = Timing + (interval / 1000);
+                            stepDelay = Timing + (interval / 1000.0);
                         }
 
                     }
@@ -381,14 +379,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
             foreach (var led in currentColors)
             {
-                led.Key.Color = led.Value;
+                led.Key.Paint(led.Value);
                 //Surface.Update(true);
             }
 
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -404,34 +402,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
-        }
-
-        private void WaitForInterval(double deltaTime)
-        {
-            updateCounter += deltaTime;
-
-            if (updateCounter >= (interval / 1000))
-            {
-                updateCounter = 0;
-                
-                
-            }
-        }
-
-        private bool ShouldUpdate(double deltaTime)
-        {
-            updateCounter += deltaTime;
-            if (updateCounter >= interval / 1000)
-            {
-                return true;
-            }
-            return false;
-        }
-
-        private void ResetUpdateCounter()
-        {
-            updateCounter = 0;
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
 
         public static readonly Dictionary<int, LedId[]> pulseSteps= new Dictionary<int, LedId[]>()

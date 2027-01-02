@@ -4,13 +4,10 @@ using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
+using RGB.NET.Rendering;
 using System.Drawing;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
-using Size = RGB.NET.Core.Size;
-using TextureBrush = RGB.NET.Core.TextureBrush;
 
 namespace Chromatics.Layers
 {
@@ -37,60 +34,31 @@ namespace Chromatics.Layers
             }
         }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
-            // Read once: Dispose runs from the UI thread at app exit and nulls
-            // the field mid-tick, so a second read here would attach to null.
-            var activeSurface = surface;
-            if (activeSurface == null) return;
+            if (surface == null || RGBController.IsBaseLayerEffectRunning(layer.deviceGuid)) return;
 
-            if (RGBController.IsBaseLayerEffectRunning()) return;
-
-            var _layergroups = RGBController.GetLiveLayerGroups();
-            var ledArray     = GetLedArray(layer);
-
-            ListLedGroup layergroup;
-            if (_layergroups.ContainsKey(layer.layerID))
-            {
-                layergroup = _layergroups[layer.layerID].FirstOrDefault();
-                layergroup.ZIndex = layer.zindex;
-            }
-            else
-            {
-                layergroup = new ListLedGroup(activeSurface, ledArray) { ZIndex = layer.zindex };
-                _layergroups[layer.layerID] = new[] { layergroup };
-                layergroup.Detach();
-            }
-
+            var layergroup = GroupOf(layer, out _);
             if (!layer.Enabled)
             {
-                _screenCapture?.Stop();
                 layergroup.Brush = new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
             }
             else
             {
-                EnsureCaptureRunning();
-
-                var screenColours = _screenCapture?.GetScreenColours();
+                // The field can be cleared on another thread while the app closes.
+                var capture = _screenCapture ??= new ScreenCaptureExtension();
+                var screenColours = capture.GetScreenColours();
                 layergroup.Brush = screenColours != null
                     ? BuildGradientBrush(screenColours)
                     : new SolidColorBrush(ColorHelper.ColorToRGBColor(System.Drawing.Color.Black));
             }
 
-            layergroup.Attach(activeSurface);
-            _init = true;
+            Attach(layergroup);
             layer.requestUpdate = false;
         }
 
-        private static void EnsureCaptureRunning()
-        {
-            if (_screenCapture == null)
-                _screenCapture = new ScreenCaptureExtension();
-            _screenCapture.Start();
-        }
-
         // Builds a horizontal LinearGradient from the left-to-right column samples.
-        private static TextureBrush BuildGradientBrush(ScreenCaptureExtension.ScreenColor colours)
+        private static IBrush BuildGradientBrush(ScreenCaptureExtension.ScreenColor colours)
         {
             var samples = colours.HorizontalSamples;
 
@@ -116,14 +84,13 @@ namespace Chromatics.Layers
                 };
             }
 
-            return new TextureBrush(new LinearGradientTexture(new Size(100, 100), new LinearGradient(stops)));
+            return GradientBrush.Linear(new LinearGradient(stops));
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                _screenCapture?.Stop();
                 _screenCapture?.Dispose();
                 _screenCapture = null;
             }

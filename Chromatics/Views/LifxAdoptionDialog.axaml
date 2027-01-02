@@ -47,6 +47,7 @@
                                 <Grid ColumnDefinitions="Auto,*,Auto">
                                     <CheckBox Grid.Column="0"
                                               IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                              AutomationProperties.Name="{Binding Label}"
                                               VerticalAlignment="Center"
                                               Margin="0,0,12,0" />
 
@@ -84,14 +85,17 @@
             <Button Name="DiscoverAgainButton"
                     Content="{loc:Tr Key='Search again'}"
                     Click="OnDiscoverAgain"
+                    IsEnabled="{Binding !IsDiscovering}"
                     MinWidth="120" />
             <Button Name="CancelButton"
                     Content="{loc:Tr Key=Cancel}"
+                    IsCancel="True"
                     Click="OnCancel"
                     MinWidth="100" />
             <Button Name="SaveButton"
                     Content="{loc:Tr Key=Save}"
                     Classes="accent"
+                    IsDefault="True"
                     Click="OnSave"
                     MinWidth="100" />
         </StackPanel>

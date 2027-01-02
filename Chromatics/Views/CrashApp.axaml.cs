@@ -3,7 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
+using Chromatics.Core;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Sentry;
 using System;
 
@@ -17,16 +19,14 @@ namespace Chromatics.Views
     /// </summary>
     public partial class CrashApp : Application
     {
-        // Static handoff: AppBuilder.Configure<T> instantiates T with no args,
-        // so we stash the exception (and its pre-captured Sentry event id) on
-        // the type before calling Start. Pre-capturing in ShowFallback rather
-        // than in the dialog ctor avoids double-capturing the same crash.
+        // Avalonia creates this class itself, so there is no other way in.
         public static Exception PendingException { get; set; }
-        public static SentryId PendingEventId { get; set; } = SentryId.Empty;
+        public static SentryEvent PendingReport { get; set; }
 
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
+            try { LocalizationService.Instance.SetLanguage(AppSettings.GetSettings().systemLanguage); } catch { }
 
             // ThemeVariant "Default" in Avalonia 12 does NOT fall through to
             // the Dark/Light ThemeDictionary entries we declared in XAML, so
@@ -52,7 +52,7 @@ namespace Chromatics.Views
             {
                 desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
 
-                var dlg = new CrashFeedbackDialog(PendingException, PendingEventId);
+                var dlg = new CrashFeedbackDialog(PendingException, PendingReport);
                 desktop.MainWindow = dlg;
             }
 

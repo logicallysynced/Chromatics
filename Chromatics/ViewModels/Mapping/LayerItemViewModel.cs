@@ -38,13 +38,13 @@ namespace Chromatics.ViewModels.Mapping
         public LayerType RootLayerType => _layer.rootLayerType;
         public Guid DeviceId => _layer.deviceGuid;
 
-        // Base and Effect are structural — not user-addable, not user-removable,
+        // Base and Effect are structural - not user-addable, not user-removable,
         // not draggable. The UI uses this to hide/disable the corresponding
         // affordances (drag grip, delete, copy).
         public bool IsLocked => _layer.rootLayerType != LayerType.DynamicLayer;
         public bool IsDraggable => !IsLocked;
 
-        // Effect layers don't expose any user-selectable variant — their combo
+        // Effect layers don't expose any user-selectable variant - their combo
         // is hidden entirely in the card and the badge itself carries the name.
         // Base layers keep their combo (user picks a BaseLayerType variant);
         // Dynamic layers are fully editable.
@@ -68,15 +68,14 @@ namespace Chromatics.ViewModels.Mapping
         public Color AccentColor { get; }
         public IBrush AccentBrush { get; }
         public IReadOnlyList<LayerTypeOption> TypeOptions { get; private set; }
-        public IReadOnlyList<LayerModes> ModeOptions { get; }
+        public IReadOnlyList<LayerModeOption> ModeOptions { get; private set; }
 
         [ObservableProperty] private bool _isEnabled;
         [ObservableProperty] private int _zIndex;
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(HelpText))] private int _layerTypeIndex;
-        [ObservableProperty] private LayerModes _mode;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedMode))] private LayerModes _mode;
         [ObservableProperty] private bool _allowBleed;
 
-        // Visual state only — owned by MappingViewModel, which toggles it so
+        // Visual state only - owned by MappingViewModel, which toggles it so
         // exactly one layer is in edit mode at a time.
         [ObservableProperty] private bool _isEditing;
 
@@ -105,10 +104,10 @@ namespace Chromatics.ViewModels.Mapping
             _onUndoKeys = onUndoKeys;
             _onLayerStateChanged = onLayerStateChanged;
 
-            AccentColor = (Color)EnumExtensions.GetAttribute<DefaultValueAttribute>(layer.rootLayerType).Value;
+            AccentColor = layer.rootLayerType.GetColor();
             AccentBrush = new SolidColorBrush(AvColor.FromArgb(AccentColor.A, AccentColor.R, AccentColor.G, AccentColor.B));
             TypeOptions = BuildTypeOptions(layer.rootLayerType);
-            ModeOptions = new[] { LayerModes.None, LayerModes.Interpolate, LayerModes.Fade };
+            ModeOptions = BuildModeOptions();
 
             _suspendCommit = true;
             _isEnabled = layer.Enabled;
@@ -127,12 +126,40 @@ namespace Chromatics.ViewModels.Mapping
             {
                 TypeOptions = BuildTypeOptions(_layer.rootLayerType);
                 OnPropertyChanged(nameof(TypeOptions));
+                OnPropertyChanged(nameof(LayerTypeIndex));
+                ModeOptions = BuildModeOptions();
+                OnPropertyChanged(nameof(ModeOptions));
+                OnPropertyChanged(nameof(SelectedMode));
                 OnPropertyChanged(nameof(BadgeText));
                 OnPropertyChanged(nameof(HelpText));
             }
         }
 
         public Layer Model => _layer;
+
+        private int _layerTypeIndex;
+        public int LayerTypeIndex
+        {
+            get => _layerTypeIndex;
+            set
+            {
+                // A ComboBox writes -1 when its list is replaced.
+                if (value < 0 || !SetProperty(ref _layerTypeIndex, value)) return;
+                OnPropertyChanged(nameof(HelpText));
+                Commit(l => l.layerTypeindex = value);
+            }
+        }
+
+        public LayerModeOption SelectedMode
+        {
+            get => ModeOptions.FirstOrDefault(o => o.Value == Mode);
+            set { if (value != null) Mode = value.Value; }
+        }
+
+        private static IReadOnlyList<LayerModeOption> BuildModeOptions() =>
+            [.. Enum.GetValues<LayerModes>().Select(m => new LayerModeOption(m, LocService.Instance[m.GetDisplayName()]))];
+
+        public sealed record LayerModeOption(LayerModes Value, string Name);
 
         partial void OnIsEnabledChanged(bool value)
         {
@@ -147,7 +174,7 @@ namespace Chromatics.ViewModels.Mapping
             //      stale ledgroups on the next frame. Without this, effect-
             //      class groups sit frozen on their last brush evaluation and
             //      obscure the underlying base / dynamic painting.
-            //   2. Tagged effects (startup, title) reconciled per-device —
+            //   2. Tagged effects (startup, title) reconciled per-device -
             //      detach this device's group OR build a fresh one. Other
             //      devices' groups are untouched, so their animation phase
             //      isn't disturbed.
@@ -160,11 +187,10 @@ namespace Chromatics.ViewModels.Mapping
         partial void OnZIndexChanged(int value)
         {
             Commit(l => l.zindex = value);
-            // BadgeText derives from ZIndex for dynamic layers — nudge the
+            // BadgeText derives from ZIndex for dynamic layers - nudge the
             // view so the card updates after a reorder.
             OnPropertyChanged(nameof(BadgeText));
         }
-        partial void OnLayerTypeIndexChanged(int value) => Commit(l => l.layerTypeindex = value);
         partial void OnModeChanged(LayerModes value) => Commit(l => l.layerModes = value);
         partial void OnAllowBleedChanged(bool value) => Commit(l => l.allowBleed = value);
 
@@ -174,7 +200,7 @@ namespace Chromatics.ViewModels.Mapping
             mutate(_layer);
             _layer.requestUpdate = true;
             MappingLayers.UpdateLayer(_layer);
-            MappingLayers.SaveMappings();
+            MappingLayers.SaveSoon();
         }
 
         public string HelpText
@@ -194,13 +220,25 @@ namespace Chromatics.ViewModels.Mapping
                      option.Value == (int)DynamicLayerType.JobGaugeC))
                 {
                     var job = GameController.GetCurrectJob();
-                    if (job != Actor.Job.Unknown &&
-                        _jobGaugeDescriptions.TryGetValue((job, (DynamicLayerType)option.Value), out var jobDesc))
+                    if (GaugeHelp(job, (DynamicLayerType)option.Value) is { } jobDesc)
                         return TextHelper.ParseLayerHelperText($"{job}: {LocService.Instance[jobDesc]}");
                 }
 
                 return TextHelper.ParseLayerHelperText(option.Description);
             }
+        }
+
+        /// <summary>What a gauge layer shows for a job, or null when it has no text of its own. A first class shares the gauge of its job.</summary>
+        internal static string GaugeHelp(Actor.Job job, DynamicLayerType gauge)
+        {
+            job = job switch
+            {
+                Actor.Job.PGL when gauge != DynamicLayerType.JobGaugeC => Actor.Job.MNK,
+                Actor.Job.THM => Actor.Job.BLM,
+                Actor.Job.ACN => Actor.Job.SMN,
+                _ => job,
+            };
+            return _jobGaugeDescriptions.GetValueOrDefault((job, gauge));
         }
 
         // Job-specific gauge descriptions shown on the layer-type ComboBox header when
@@ -212,43 +250,58 @@ namespace Chromatics.ViewModels.Mapping
             { (Actor.Job.WAR, DynamicLayerType.JobGaugeA), "Beast Gauge (0–100). Fills via combo finishers; spend at 50+ with Fell Cleave or Decimate." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeA), "Oath Gauge (0–100). Fills in combat; spend via Sheltron and Holy Sheltron." },
             { (Actor.Job.MNK, DynamicLayerType.JobGaugeA), "Chakra Stacks (0–5). Fill via Meditation hits; spend with The Forbidden Chakra." },
-            { (Actor.Job.DRG, DynamicLayerType.JobGaugeA), "Dragon Gauge (0–100). Fills during Blood of the Dragon; sustain to remain in Life of the Dragon." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeA), "Life of the Dragon timer (0–20s). Starts when you use Geirskogul." },
             { (Actor.Job.BRD, DynamicLayerType.JobGaugeA), "Song Timer (0–45s). Tracks remaining duration of the active song; colour reflects which song is playing." },
-            { (Actor.Job.WHM, DynamicLayerType.JobGaugeA), "Healing Lilies and Blood Lily. Lilies fill over time; three lilies charge a Blood Lily for Afflatus Misery." },
-            { (Actor.Job.BLM, DynamicLayerType.JobGaugeA), "Astral Fire / Umbral Ice stance timer (0–15s). Tracks the 15-second buff window; lights up on Paradox proc." },
-            { (Actor.Job.SMN, DynamicLayerType.JobGaugeA), "Active summon timer. Tracks the current phase: Carbuncle, Dreadwyrm, Bahamut, or Phoenix." },
+            { (Actor.Job.WHM, DynamicLayerType.JobGaugeA), "Healing Lily timer (0–20s). Fills up until you get the next lily." },
+            { (Actor.Job.BLM, DynamicLayerType.JobGaugeA), "Polyglot timer (0–30s), in the colour of Astral Fire, Umbral Ice or Paradox." },
+            { (Actor.Job.SMN, DynamicLayerType.JobGaugeA), "Primal timer (0–30s), in the colour of Ifrit, Titan or Garuda." },
             { (Actor.Job.SCH, DynamicLayerType.JobGaugeA), "Fairy Gauge (0–100). Fills via Dissipation and Aetherflow spends; used by Fey Union (Aetherpact)." },
-            { (Actor.Job.NIN, DynamicLayerType.JobGaugeA), "Kazematoi Stacks (0–5). Fill via En Droit; spend with Dokumori." },
-            { (Actor.Job.DRK, DynamicLayerType.JobGaugeA), "Blood Gauge (0–100). Fills via Bloodspiller combos; spend at 50+ with Bloodspiller or Quietus." },
+            { (Actor.Job.NIN, DynamicLayerType.JobGaugeA), "Kazematoi Stacks (0–5). Fill via Armor Crush; spend with Aeolian Edge." },
+            { (Actor.Job.DRK, DynamicLayerType.JobGaugeA), "Blood Gauge (0–100). Fills via Souleater combos; spend at 50+ with Bloodspiller or Quietus." },
             { (Actor.Job.AST, DynamicLayerType.JobGaugeA), "Current Arcana. Colour matches the card currently being played." },
-            { (Actor.Job.MCH, DynamicLayerType.JobGaugeA), "Heat Gauge (0–100). Fills with weaponskills; triggers Hypercharge when full." },
+            { (Actor.Job.MCH, DynamicLayerType.JobGaugeA), "Heat Gauge (0–100). Fills with weaponskills; spend at 50+ with Hypercharge." },
             { (Actor.Job.SAM, DynamicLayerType.JobGaugeA), "Kenki Gauge (0–100). Fills via combos; spend with Hissatsu weaponskills." },
-            { (Actor.Job.RDM, DynamicLayerType.JobGaugeA), "Black and White Mana balance (0–100 each). Both must reach 50+/80+ for enchanted melee combos." },
-            { (Actor.Job.DNC, DynamicLayerType.JobGaugeA), "Espirit Gauge (0–100). Fills via partner procs and Technical Finish; spend at 50+ with Saber Dance." },
-            { (Actor.Job.GNB, DynamicLayerType.JobGaugeA), "Powder Gauge / Cartridges (0–3). Filled by Gnashing Fang combo; spend with Burst Strike or Fated Circle." },
-            { (Actor.Job.SGE, DynamicLayerType.JobGaugeA), "Addersgall Stacks (0–3). One stack fills every 20s; spend with Druochole, Kerachole, Ixochole, or Taurochole." },
-            { (Actor.Job.RPR, DynamicLayerType.JobGaugeA), "Soul Gauge (0–100). Fills via Slice and Infernal Slice combos; spend at 50+ with Soul Scythe or Soul Slice." },
-            { (Actor.Job.VPR, DynamicLayerType.JobGaugeA), "Vipersight Gauge. Tracks the twin serpent stacks during the Reawaken phase." },
-            { (Actor.Job.PCT, DynamicLayerType.JobGaugeA), "Palette Gauge (0–100). Fills via Motif combos; spend at 50+ with Holy in White or Comet in Black." },
+            { (Actor.Job.RDM, DynamicLayerType.JobGaugeA), "White Mana (0–100). Job Gauge B shows Black Mana." },
+            { (Actor.Job.DNC, DynamicLayerType.JobGaugeA), "Fourfold Feathers (0–4). Spend with Fan Dance." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeA), "Royal Guard. Lights every key while your tank stance is on." },
+            { (Actor.Job.SGE, DynamicLayerType.JobGaugeA), "Addersgall timer (0–20s). Lights every key in the stack colour while you have all 3 stacks." },
+            { (Actor.Job.RPR, DynamicLayerType.JobGaugeA), "Soul Gauge (0–100). Fills via combos and Soul Slice; spend at 50+ with Blood Stalk or Gluttony." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeA), "Rattling Coil Stacks (0–3). Spend with Uncoiled Fury." },
+            { (Actor.Job.PCT, DynamicLayerType.JobGaugeA), "Palette Gauge (0–100). Fills via Water in Blue; spend at 50+ with Subtractive Palette." },
 
             // ── Job Gauge B ──────────────────────────────────────────────────────────
-            { (Actor.Job.BRD, DynamicLayerType.JobGaugeB), "Soul Voice (0–100). Fills during songs; spend at 80+ with Apex Arrow or Blast Arrow." },
+            { (Actor.Job.WAR, DynamicLayerType.JobGaugeB), "Defiance. Lights every key in one colour while your tank stance is on, and in another while it is off." },
+            { (Actor.Job.BRD, DynamicLayerType.JobGaugeB), "Soul Voice (0–100). Fills during songs; at 80+ Apex Arrow unlocks Blast Arrow." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeB), "Confiteor Combo Timer. Tracks the remaining window to execute the Confiteor blade combo chain." },
-            { (Actor.Job.MNK, DynamicLayerType.JobGaugeB), "Beast Chakra Aggregate (0–6). Total OpoOpo, Raptor and Coeurl stacks accumulated for Perfect Balance." },
+            { (Actor.Job.MNK, DynamicLayerType.JobGaugeB), "Fury Stacks (0–4). Opo-opo, Raptor and Coeurl stacks added together." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeB), "Firstminds' Focus (0–2). Spend both stacks with Wyrmwind Thrust." },
+            { (Actor.Job.WHM, DynamicLayerType.JobGaugeB), "Healing Lilies (0–3), in the Blood Lily colour when Afflatus Misery is ready." },
             { (Actor.Job.BLM, DynamicLayerType.JobGaugeB), "Astral Soul Stacks (0–6). Fill with Fire IV during Astral Fire; spend all 6 stacks with Flare Star." },
+            { (Actor.Job.SMN, DynamicLayerType.JobGaugeB), "Summon timer (0–15s), in the colour of Carbuncle, Dreadwyrm, Bahamut or Phoenix." },
             { (Actor.Job.SCH, DynamicLayerType.JobGaugeB), "Aetherflow Stacks (0–3). Spend with Energy Drain, Lustrate, Excogitation, Indomitability, or Sacred Soil." },
+            { (Actor.Job.NIN, DynamicLayerType.JobGaugeB), "Ninki Gauge (0–100). Spend at 50+ with Bhavacakra or Bunshin." },
+            { (Actor.Job.MCH, DynamicLayerType.JobGaugeB), "Battery Gauge (0–100). Spend at 50+ with Automaton Queen." },
+            { (Actor.Job.DRK, DynamicLayerType.JobGaugeB), "Darkside timer (0–60s). Extended by Edge of Shadow and Flood of Shadow." },
             { (Actor.Job.AST, DynamicLayerType.JobGaugeB), "Drawn Card. Colour matches the next card currently held in hand." },
+            { (Actor.Job.SAM, DynamicLayerType.JobGaugeB), "Meditation Stacks (0–3). Spend with Shoha." },
+            { (Actor.Job.RDM, DynamicLayerType.JobGaugeB), "Black Mana (0–100). Job Gauge A shows White Mana." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeB), "Cartridges (0–3). Spend with Gnashing Fang, Burst Strike or Fated Circle." },
+            { (Actor.Job.DNC, DynamicLayerType.JobGaugeB), "Esprit Gauge (0–100). Fills when you and your partner attack; spend at 50+ with Saber Dance." },
+            { (Actor.Job.RPR, DynamicLayerType.JobGaugeB), "Shroud Gauge (0–100). Spend at 50+ with Enshroud." },
+            { (Actor.Job.SGE, DynamicLayerType.JobGaugeB), "Addersting Stacks (0–3). Spend with Toxikon." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeB), "Serpent Offering (0–100). Spend at 50+ with Reawaken." },
+            { (Actor.Job.PCT, DynamicLayerType.JobGaugeB), "Painted canvas. Lights every key in the colour of the motif you painted." },
 
             // ── Job Gauge C ──────────────────────────────────────────────────────────
-            { (Actor.Job.DRG, DynamicLayerType.JobGaugeC), "Firstminds' Focus (0–2). Fills during Life of the Dragon; spend both stacks with Dragonfire Dive or Stardiver." },
+            { (Actor.Job.DRG, DynamicLayerType.JobGaugeC), "Firstminds' Focus (0–2). Spend both stacks with Wyrmwind Thrust." },
             { (Actor.Job.DRK, DynamicLayerType.JobGaugeC), "Living Shadow Timer. Tracks the remaining duration of the Living Shadow summon." },
-            { (Actor.Job.GNB, DynamicLayerType.JobGaugeC), "Bloodfest Timer. Tracks the Bloodfest cooldown scaled to its maximum duration." },
+            { (Actor.Job.GNB, DynamicLayerType.JobGaugeC), "Combo Step (0–2). Shows progress through the Gnashing Fang and Reign of Beasts combos." },
             { (Actor.Job.MNK, DynamicLayerType.JobGaugeC), "Nadi (Lunar / Solar). Tracks which Nadi are accumulated; both are needed for Phantom Rush." },
             { (Actor.Job.PLD, DynamicLayerType.JobGaugeC), "Confiteor Combo Step (0–3). Shows progress through Confiteor → Blade of Faith → Truth → Valor." },
             { (Actor.Job.RDM, DynamicLayerType.JobGaugeC), "Mana Stacks (0–3). Fill via Enchanted Riposte → Zwerchhau → Redoublement; spend 3 with Verholy or Verflare." },
-            { (Actor.Job.SAM, DynamicLayerType.JobGaugeC), "Kaeshi Ready. Indicator that a Kaeshi follow-up is queued for the last Hissatsu used." },
-            { (Actor.Job.VPR, DynamicLayerType.JobGaugeC), "Reawakened Timer. Tracks the remaining duration of the Reawakened phase." },
-            { (Actor.Job.AST, DynamicLayerType.JobGaugeC), "Draw Type (Astral / Umbral). Indicates which side of the draw cycle is currently active." },
+            { (Actor.Job.SAM, DynamicLayerType.JobGaugeC), "Kaeshi Ready. Lights every key while you can use Tsubame-gaeshi." },
+            { (Actor.Job.VPR, DynamicLayerType.JobGaugeC), "Reawakened Timer. Also lights every key while a Serpent's Tail follow-up is ready." },
+            { (Actor.Job.AST, DynamicLayerType.JobGaugeC), "Draw Type (Astral / Umbral). Lights while you hold cards, in the colour of the draw they came from." },
 
             // ── Beastmaster ──────────────────────────────────────────────────────────
             // BST had no gauge until game patch 7.57, which is why these slots used
@@ -308,6 +361,10 @@ namespace Chromatics.ViewModels.Mapping
         // a private copy drifts the first time a layer type is added.
         internal static IReadOnlyList<DynamicLayerType> DynamicLayerOrder => _dynamicLayerOrder;
 
+        /// <summary>The translated name of the type a saved layer has.</summary>
+        internal static string TypeName(Layer layer) =>
+            BuildTypeOptions(layer.rootLayerType).ElementAtOrDefault(layer.layerTypeindex)?.Name ?? LocService.Instance["None"];
+
         private static IReadOnlyList<LayerTypeOption> BuildTypeOptions(LayerType layerType) => layerType switch
         {
             LayerType.BaseLayer    => BuildOptionsFor<BaseLayerType>(),
@@ -326,7 +383,6 @@ namespace Chromatics.ViewModels.Mapping
                     return new LayerTypeOption(
                         LocService.Instance[rawName],
                         Convert.ToInt32(v),
-                        display?.LayerTypeCompatibility ?? new[] { LayerModes.None },
                         string.IsNullOrEmpty(rawDesc) ? rawDesc : LocService.Instance[rawDesc]);
                 })
                 .ToList();

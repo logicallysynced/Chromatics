@@ -1,9 +1,9 @@
 using Chromatics.Core;
 using Chromatics.Localization;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -11,9 +11,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 {
     // Spawns an expanding ripple ring from the center of the device on each
     // beat. Multiple overlapping ripples create a layered wave pattern.
-    public class BPMRippleDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMRippleDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
+        private readonly EffectLedGroup ledGroup;
         private readonly int bpm;
         private readonly double beatsPerCycle;
         private readonly double fadeWidth;
@@ -36,14 +36,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color { get; set; }
         }
 
-        public BPMRippleDecorator(ListLedGroup _ledGroup, int bpm, double beatsPerCycle, double fadeWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMRippleDecorator(EffectLedGroup _ledGroup, int bpm, double beatsPerCycle, double fadeWidth, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.beatsPerCycle = Math.Max(0.25, beatsPerCycle);
             this.fadeWidth = Math.Max(0.5, fadeWidth);
-            this.colors = colors.Length > 0 ? colors : [new Color(0, 150, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 150, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 0) : baseColor;
 
             _beatInterval = 60.0 / this.bpm;
             int maxRow, maxCol;
@@ -97,7 +97,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos))
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                         continue;
                     }
 
@@ -124,20 +124,20 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = bestIntensity > 0.01f
+                    led.Paint(bestIntensity > 0.01f
                         ? LerpColor(baseColor, bestColor, Math.Min(bestIntensity, 1f))
-                        : baseColor;
+                        : baseColor);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMRippleDecorator: {ex.Message}");
+                Report(ex);
             }
         }
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

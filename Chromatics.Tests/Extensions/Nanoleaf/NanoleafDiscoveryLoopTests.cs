@@ -1,4 +1,6 @@
 using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 
 namespace Chromatics.Tests.Extensions.Nanoleaf;
@@ -31,7 +33,8 @@ public class NanoleafDiscoveryLoopTests
         AppDomain.CurrentDomain.FirstChanceException += recorder;
         try
         {
-            await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500));
+            using var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+            await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500), TestContext.Current.CancellationToken, (IPEndPoint)silent.Client.LocalEndPoint!);
         }
         finally
         {
@@ -60,12 +63,12 @@ public class NanoleafDiscoveryLoopTests
         AppDomain.CurrentDomain.FirstChanceException += recorder;
         try
         {
-            // Refused: loopback port with no listener answers immediately.
-            var refused = await NanoleafDiscovery.ProbeAsync("127.0.0.1", GetClosedTcpPort(), TimeSpan.FromSeconds(2));
-            // Blackhole: TEST-NET-1 is reserved, so the connect times out.
-            var timedOut = await NanoleafDiscovery.ProbeAsync("192.0.2.1", 16021, TimeSpan.FromMilliseconds(500));
+            // Refused: loopback port with no listener.
+            var refused = await NanoleafDiscovery.ProbeAsync("127.0.0.1", GetClosedTcpPort(), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            // Windows tries a closed port for about two seconds, so this one times out.
+            var timedOut = await NanoleafDiscovery.ProbeAsync("127.0.0.1", GetClosedTcpPort(), TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
             // Not an IP at all.
-            var invalid = await NanoleafDiscovery.ProbeAsync("not-an-ip", 16021, TimeSpan.FromMilliseconds(100));
+            var invalid = await NanoleafDiscovery.ProbeAsync("not-an-ip", 16021, TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
 
             Assert.Null(refused);
             Assert.Null(timedOut);
@@ -81,9 +84,9 @@ public class NanoleafDiscoveryLoopTests
 
     private static int GetClosedTcpPort()
     {
-        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         return port;
     }

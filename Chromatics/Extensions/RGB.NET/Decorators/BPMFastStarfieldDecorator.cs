@@ -1,17 +1,17 @@
 ﻿using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMFastStarfieldDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMFastStarfieldDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int numberOfLeds;
         private readonly double fadeSpeed;
         private readonly double densityMultiplier;
@@ -26,7 +26,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private double startDelay;
         private double interval;
 
-        public BPMFastStarfieldDecorator(ListLedGroup _ledGroup, int numberOfLeds, int bpm, double fadeSpeed, Color[] colors, RGBSurface surface, double densityMultiplier = 1.0, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public BPMFastStarfieldDecorator(EffectLedGroup _ledGroup, int numberOfLeds, int bpm, double fadeSpeed, Color[] colors, RGBSurface surface, double densityMultiplier = 1.0, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             // See StarfieldDecorator for floor-of-1 rationale.
@@ -115,7 +115,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                             currentBrightness.Add(led.Key, minBrightness);
                         }
 
-                        currentBrightness[led.Key] += (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                        currentBrightness[led.Key] += (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                         if (currentBrightness[led.Key] >= maxBrightness)
                         {
@@ -138,7 +138,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         currentBrightness.Add(led.Key, maxBrightness);
                     }
 
-                    currentBrightness[led.Key] -= (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                    currentBrightness[led.Key] -= (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                     if (currentBrightness[led.Key] <= minBrightness)
                     {
@@ -159,21 +159,21 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 {
                     if (fadingInLeds != null && fadingInLeds.ContainsKey(led))
                     {
-                        led.Color = fadingInLeds[led];
+                        led.Paint(fadingInLeds[led]);
                     }
                     else if (fadingOutLeds != null && fadingOutLeds.ContainsKey(led))
                     {
-                        led.Color = fadingOutLeds[led];
+                        led.Paint(fadingOutLeds[led]);
                     }
                     else
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -202,7 +202,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((int)(r * 255), (int)(g * 255), (int)(b * 255));
+            return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
         }
     }
 }

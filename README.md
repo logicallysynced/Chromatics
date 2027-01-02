@@ -1,6 +1,6 @@
 **LOOKING FOR C# DEVELOPERS TO HELP MAINTAIN THIS - Please contact me if you're keen to get involved!**
 
-![Chromatics Logo](http://thejourneynetwork.net/chromatics/chromatics_black_md.png)
+![Chromatics Logo](Chromatics/Resources/logo.png)
 
 [![Github All Releases](https://img.shields.io/github/downloads/logicallysynced/Chromatics/total.svg?style=flat)](https://github.com/logicallysynced/Chromatics/releases)
 [![Github Latest Releases](https://img.shields.io/github/downloads/logicallysynced/Chromatics/latest/total.svg?style=flat)](https://github.com/logicallysynced/Chromatics/releases/latest)
@@ -62,29 +62,34 @@ Chromatics reads game memory to integrate with the game. It never writes to, cha
 <br>
 
 ### Developers ### 
-To build Chromatics yourself, clone the active branch and open it in Visual Studio 2022. Restore the NuGet packages and link any extra libraries from Build Dependencies before building. Need a hand? Find us on Discord.
+To build Chromatics yourself you need Windows and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). Clone the active branch, then run `build.cmd` to build and `test.cmd` to run the tests. To work in Visual Studio, open `Chromatics.sln` in Visual Studio 2026.
+
+The vendor SDK DLLs for Logitech, Corsair, Razer and others are not in this repo. Without them Chromatics still runs, but those providers find no devices. [AGENTS.md](AGENTS.md) explains how the code is laid out. Need a hand? Find us on Discord.
 <br><br>
 
 ### Open Source Libraries ### 
-* [RGB.NET](https://github.com/DarthAffe/RGB.NET) - used for RGB device integration
-* [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading
-* [Sentry](https://sentry.io/) - error monitoring, logs, metrics, tracing, and profiling
+* [RGB.NET](https://github.com/DarthAffe/RGB.NET) - used for RGB device integration (LGPL 2.1)
+* [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading (MIT)
+* [Sentry](https://sentry.io/) - error monitoring and performance data (MIT)
+
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every library and its licence.
 <br><br>
 
 ### Privacy / Telemetry ###
 Chromatics uses [Sentry](https://sentry.io/) for two independent reporting paths: **background telemetry** (performance metrics, non-fatal errors) and **crash reports** (unhandled exceptions that terminate the app). The two are controlled separately. Opting out of telemetry does **not** disable the crash dialog, but crash reports never leave your machine unless you click **Send** in that dialog.
 
 **Background telemetry (toggleable):**
-* Error-tier log lines only - other log types are kept local
-* Performance transactions and profiling samples
+* Error messages, each with up to 100 earlier Console lines as context
+* Startup time
 * Anonymous session counts used to compute crash-free release-health statistics
-* Process metrics: working-set / private memory, managed heap size, CPU percent, GC counts, thread count, stamped on a 60-second heartbeat
+* Process metrics: working-set / private memory, managed heap size, CPU percent, GC counts, thread count, sent every five minutes
 
 **Crash reports (always opt-in per event):**
 * When Chromatics crashes, a dialog appears showing the error type, a Sentry reference id, and an optional free-text comment box
 * Nothing is sent until you click **Send**. Clicking **Don't Send** discards the report
 * The crash report contains the exception stack trace and the ~100 preceding log lines as breadcrumbs, plus the version/OS/runtime fields described above
-* Comments you type are sent as-is - do not include personal information
+* Your Windows user folder, IP addresses and MAC addresses are removed before anything is sent
+* Comments you type are sent too - do not include personal information
 
 **What we do NOT collect:**
 * Your name, email, or any other personally identifying information - the crash dialog asks only for free-text comments
@@ -98,7 +103,19 @@ Chromatics uses [Sentry](https://sentry.io/) for two independent reporting paths
 
 <br><br>
 
+### AI Use ###
+
+Chromatics was originally created in 2014, long before the emergence of modern generative AI. As FFXIV and its community have grown, maintaining the application, introducing new features and meeting the expectations of its users has become increasingly challenging as a solo developer.
+
+The introduction of agentic AI has made these challenges considerably more manageable. As the original creator, these tools have allowed me to bring more of my original vision for Chromatics to life.
+
+While Chromatics was not originally developed using AI, AI-assisted development has since been adopted to support its ongoing maintenance, improvement and feature development.
+
+Every effort is made to ensure that AI-generated code is reviewed, tested and validated before release, with the project's direction and development remaining under human oversight.
+
+<br><br>
+
 ### Disclaimer ###
 Chromatics is not in any way affiliated with Square Enix or FINAL FANTASY. All rights to their respective owners.
 
-© 2010-2026 SQUARE ENIX CO., LTD. All Rights Reserved. A REALM REBORN is a registered trademark or trademark of Square Enix Co., Ltd. FINAL FANTASY, SQUARE ENIX and the SQUARE ENIX logo are registered trademarks or trademarks of Square Enix Holdings Co., Ltd.
+© 2010-2027 SQUARE ENIX CO., LTD. All Rights Reserved. A REALM REBORN is a registered trademark or trademark of Square Enix Co., Ltd. FINAL FANTASY, SQUARE ENIX and the SQUARE ENIX logo are registered trademarks or trademarks of Square Enix Holdings Co., Ltd.

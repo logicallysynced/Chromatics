@@ -1,161 +1,128 @@
-﻿using Chromatics.Enums;
-using Chromatics.Layers.DynamicLayers;
+using Chromatics.Core;
+using Chromatics.Enums;
+using Chromatics.Interfaces;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Chromatics.Layers
 {
+    /// <summary>Makes the processor of a layer type when a layer first needs it, and keeps it until the player logs out.</summary>
     public class LayerProcessorFactory
     {
         private static LayerProcessorFactory _instance;
-        private readonly Dictionary<BaseLayerType, LayerProcessor> _baseProcessors = new Dictionary<BaseLayerType, LayerProcessor>();
-        private readonly Dictionary<EffectLayerType, LayerProcessor> _effectProcessors = new Dictionary<EffectLayerType, LayerProcessor>();
-        private readonly Dictionary<DynamicLayerType, LayerProcessor> _dynamicProcessors = new Dictionary<DynamicLayerType, LayerProcessor>();
+        private readonly Dictionary<BaseLayerType, LayerProcessor> _baseProcessors = new();
+        private readonly Dictionary<DynamicLayerType, LayerProcessor> _dynamicProcessors = new();
+        private readonly HashSet<Enum> _unknownTypes = new();
 
         private LayerProcessorFactory() { }
 
-        public static LayerProcessorFactory Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new LayerProcessorFactory();
-                }
-                return _instance;
-            }
-        }
+        public static LayerProcessorFactory Instance => _instance ??= new LayerProcessorFactory();
 
         public LayerProcessor GetProcessor(BaseLayerType type)
         {
-            if (!_baseProcessors.ContainsKey(type))
-            {
-                _baseProcessors[type] = CreateBaseProcessor(type);
-            }
-            return _baseProcessors[type];
-        }
-
-        public LayerProcessor GetProcessor(EffectLayerType type)
-        {
-            if (!_effectProcessors.ContainsKey(type))
-            {
-                _effectProcessors[type] = CreateEffectProcessor(type);
-            }
-            return _effectProcessors[type];
+            if (!_baseProcessors.TryGetValue(type, out var processor))
+                _baseProcessors[type] = processor = CreateBaseProcessor(type);
+            return processor;
         }
 
         public LayerProcessor GetProcessor(DynamicLayerType type)
         {
-            if (!_dynamicProcessors.ContainsKey(type))
-            {
-                _dynamicProcessors[type] = CreateDynamicProcessor(type);
-            }
-            return _dynamicProcessors[type];
+            if (!_dynamicProcessors.TryGetValue(type, out var processor))
+                _dynamicProcessors[type] = processor = CreateDynamicProcessor(type);
+            return processor;
         }
 
-        private LayerProcessor CreateBaseProcessor(BaseLayerType type)
+        private LayerProcessor CreateBaseProcessor(BaseLayerType type) => type switch
         {
-            return type switch
-            {
-                BaseLayerType.Static => StaticProcessor.Instance,
-                BaseLayerType.ReactiveWeather => ReactiveWeatherProcessor.Instance,
-                BaseLayerType.BattleStance => BaseBattleStanceProcessor.Instance,
-                BaseLayerType.JobClasses => JobClassesProcessor.Instance,
-                BaseLayerType.ScreenCapture => ScreenCaptureProcessor.Instance,
-                BaseLayerType.AudioVisualizer => AudioVisualizerBaseProcessor.Instance,
-                BaseLayerType.Black => BlackBaseProcessor.Instance,
-                _ => throw new ArgumentException("Unknown BaseLayerType")
-            };
+            BaseLayerType.Static => new StaticProcessor(),
+            BaseLayerType.ReactiveWeather => new ReactiveWeatherProcessor(),
+            BaseLayerType.BattleStance => new BaseBattleStanceProcessor(),
+            BaseLayerType.JobClasses => new JobClassesProcessor(),
+            BaseLayerType.ScreenCapture => ScreenCaptureProcessor.Instance,
+            BaseLayerType.AudioVisualizer => AudioVisualizerBaseProcessor.Instance,
+            BaseLayerType.Black => new BlackBaseProcessor(),
+            _ => Unknown(type),
+        };
+
+        private LayerProcessor CreateDynamicProcessor(DynamicLayerType type) => type switch
+        {
+            DynamicLayerType.None => new NoneProcessor(),
+            DynamicLayerType.Highlight => new HighlightProcessor(),
+            DynamicLayerType.Keybinds => KeybindsProcessor.Instance,
+            DynamicLayerType.EnmityTracker => new EnmityTrackerProcessor(),
+            DynamicLayerType.TargetHP => new TargetHPProcessor(),
+            DynamicLayerType.TargetCastbar => new TargetCastbarProcessor(),
+            DynamicLayerType.HPTracker => new HPTrackerProcessor(),
+            DynamicLayerType.MPTracker => new MPTrackerProcessor(),
+            DynamicLayerType.JobGaugeA => new JobGaugeAProcessor(),
+            DynamicLayerType.JobGaugeB => new JobGaugeBProcessor(),
+            DynamicLayerType.JobGaugeC => new JobGaugeCProcessor(),
+            DynamicLayerType.ExperienceTracker => new ExperienceTrackerProcessor(),
+            DynamicLayerType.BattleStance => new DynamicBattleStanceProcessor(),
+            DynamicLayerType.Castbar => new CastbarProcessor(),
+            DynamicLayerType.JobClassesHighlight => new JobClassesHighlightProcessor(),
+            DynamicLayerType.ReactiveWeatherHighlight => new ReactiveWeatherHighlightProcessor(),
+            DynamicLayerType.FocusTargetHP => new FocusTargetHPProcessor(),
+            DynamicLayerType.FocusTargetCastbar => new FocusTargetCastbarProcessor(),
+            DynamicLayerType.Black => new BlackProcessor(),
+            _ => Unknown(type),
+        };
+
+        // One damaged layer must not stop the others.
+        private LayerProcessor Unknown(Enum type)
+        {
+            if (_unknownTypes.Add(type))
+                Logger.WriteConsole(LoggerTypes.Error, $"A layer has a type this version does not know ({type.GetType().Name} {type}), so it stays dark.", forwardToSentry: false);
+            return new NoneProcessor();
         }
 
-        private LayerProcessor CreateEffectProcessor(EffectLayerType type)
-        {
-            return type switch
-            {
-                EffectLayerType.None => NoneProcessor.Instance,
-                EffectLayerType.DutyFinderBell => DutyFinderBellProcessor.Instance,
-                EffectLayerType.DamageFlash => DamageFlashProcessor.Instance,
-                EffectLayerType.GoldSaucerVegas => GoldSaucerVegasProcessor.Instance,
-                EffectLayerType.CutsceneAnimation => CutsceneAnimationProcessor.Instance,
-                EffectLayerType.CastingSuccess => CastingSuccessProcessor.Instance,
-                EffectLayerType.StatusInflicted => StatusInflictedProcessor.Instance,
-                _ => throw new ArgumentException("Unknown EffectLayerType")
-            };
-        }
-
-        private LayerProcessor CreateDynamicProcessor(DynamicLayerType type)
-        {
-            return type switch
-            {
-                DynamicLayerType.None => NoneProcessor.Instance,
-                DynamicLayerType.Highlight => HighlightProcessor.Instance,
-                DynamicLayerType.Keybinds => KeybindsProcessor.Instance,
-                DynamicLayerType.EnmityTracker => EnmityTrackerProcessor.Instance,
-                DynamicLayerType.TargetHP => TargetHPProcessor.Instance,
-                DynamicLayerType.TargetCastbar => TargetCastbarProcessor.Instance,
-                DynamicLayerType.HPTracker => HPTrackerProcessor.Instance,
-                DynamicLayerType.MPTracker => MPTrackerProcessor.Instance,
-                DynamicLayerType.JobGaugeA => JobGaugeAProcessor.Instance,
-                DynamicLayerType.JobGaugeB => JobGaugeBProcessor.Instance,
-                DynamicLayerType.JobGaugeC => JobGaugeCProcessor.Instance,
-                DynamicLayerType.ExperienceTracker => ExperienceTrackerProcessor.Instance,
-                DynamicLayerType.BattleStance => DynamicBattleStanceProcessor.Instance,
-                DynamicLayerType.Castbar => CastbarProcessor.Instance,
-                DynamicLayerType.JobClassesHighlight => JobClassesHighlightProcessor.Instance,
-                DynamicLayerType.ReactiveWeatherHighlight => ReactiveWeatherHighlightProcessor.Instance,
-                DynamicLayerType.FocusTargetHP => FocusTargetHPProcessor.Instance,
-                DynamicLayerType.FocusTargetCastbar => FocusTargetCastbarProcessor.Instance,
-                DynamicLayerType.Black => BlackProcessor.Instance,
-                _ => throw new ArgumentException("Unknown DynamicLayerType")
-            };
-        }
+        public IEnumerable<LayerProcessor> GetActiveBaseProcessors() => _baseProcessors.Values;
 
         public IEnumerable<LayerProcessor> GetActiveDynamicProcessors() => _dynamicProcessors.Values;
 
-        public void DisposeProcessor(BaseLayerType type)
+        // These run beside the processor of the layer's own type, and are never made again.
+        private static IEnumerable<LayerProcessor> OverlayProcessors =>
+            EffectLayerProcessorFactory.GetProcessors().Values.Append(RaidEffectProcessor.Instance).Append(RaidEffectHighlightProcessor.Instance);
+
+        private Dictionary<int, IMappingLayer> _lastLayers = new();
+
+        /// <summary>
+        /// Takes the lights of deleted layers off the devices. Call once per tick with
+        /// the layers that exist. An import puts other layers under the same ids.
+        /// </summary>
+        public void ForgetDeletedLayers(IEnumerable<IMappingLayer> layers)
         {
-            if (_baseProcessors.ContainsKey(type))
+            // A damaged file can hold an id twice.
+            var current = new Dictionary<int, IMappingLayer>();
+            foreach (var layer in layers) current.TryAdd(layer.layerID, layer);
+
+            foreach (var (id, last) in _lastLayers)
             {
-                _baseProcessors[type].Dispose();
-                _baseProcessors.Remove(type);
+                if (current.TryGetValue(id, out var now) && ReferenceEquals(now, last)) continue;
+                RGBController.RemoveLayerGroup(id);
+                foreach (var processor in _baseProcessors.Values.Concat(_dynamicProcessors.Values).Concat(OverlayProcessors))
+                    processor.CleanupLayer(id);
             }
+
+            foreach (var (id, layer) in current)
+                if (!_lastLayers.TryGetValue(id, out var last) || !ReferenceEquals(layer, last)) layer.requestUpdate = true;
+
+            _lastLayers = current;
         }
 
-        public void DisposeProcessor(EffectLayerType type)
-        {
-            if (_effectProcessors.ContainsKey(type))
-            {
-                _effectProcessors[type].Dispose();
-                _effectProcessors.Remove(type);
-            }
-        }
-
-        public void DisposeProcessor(DynamicLayerType type)
-        {
-            if (_dynamicProcessors.ContainsKey(type))
-            {
-                _dynamicProcessors[type].Dispose();
-                _dynamicProcessors.Remove(type);
-            }
-        }
-
+        /// <summary>Takes every layer off the devices. The next tick starts all of them over.</summary>
         public void DisposeAll()
         {
-            foreach (var processor in _baseProcessors.Values)
-                processor.Dispose();
-            foreach (var processor in _effectProcessors.Values)
-                processor.Dispose();
-            foreach (var processor in _dynamicProcessors.Values)
-                processor.Dispose();
+            foreach (var processor in OverlayProcessors)
+                foreach (var id in _lastLayers.Keys) processor.CleanupLayer(id);
+            _lastLayers = new();
 
+            RGBController.ResetLayerGroups();
+
+            foreach (var processor in _baseProcessors.Values.Concat(_dynamicProcessors.Values)) processor.Dispose();
             _baseProcessors.Clear();
-            _effectProcessors.Clear();
             _dynamicProcessors.Clear();
         }
     }
-
 }

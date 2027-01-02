@@ -7,17 +7,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
     // QMK firmware quantum/via.h + quantum/via.c on master.
     //
     // RGB Matrix lighting in modern VIA-compatible QMK firmware goes
-    // through the channel-based id_custom_set_value protocol — NOT the
+    // through the channel-based id_custom_set_value protocol - NOT the
     // older flat id_lighting_set_value path some older docs describe.
     // The on-wire layout is:
     //
-    //   data[0] = 0x07         (id_custom_set_value)   — top-level command
-    //   data[1] = 0x03         (id_qmk_rgb_matrix_channel) — channel selector
+    //   data[0] = 0x07         (id_custom_set_value)   - top-level command
+    //   data[1] = 0x03         (id_qmk_rgb_matrix_channel) - channel selector
     //   data[2] = value_id     (1=brightness, 2=effect, 3=speed, 4=color)
     //   data[3..] = payload    (effect index, hue, sat, etc.)
     //
     // Pre-4.2.35 builds were sending data[0]=0x07 then immediately
-    // data[1]=sub-id (0x81..0x84) with no channel byte — the firmware's
+    // data[1]=sub-id (0x81..0x84) with no channel byte - the firmware's
     // via_qmk_rgb_matrix_command never matched the channel, the packet
     // was silently dropped, and nothing visible happened on the board.
     internal static class ViaProtocol
@@ -30,10 +30,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         public const byte Id_CustomGetValue       = 0x08;
         public const byte Id_CustomSave           = 0x09;
 
+        /// <summary>Replaces the command in the answer to one the firmware does not know.</summary>
+        public const byte Id_Unhandled            = 0xFF;
+
         // Channel selector (data[1]) for the RGB Matrix subsystem.
         // QMK also defines id_qmk_backlight_channel (0x00),
         // id_qmk_rgblight_channel (0x01), id_qmk_led_matrix_channel (0x02),
-        // and id_qmk_audio_channel (0x04) — we only target rgb_matrix here
+        // and id_qmk_audio_channel (0x04) - we only target rgb_matrix here
         // because that's the per-key-RGB lighting subsystem.
         public const byte Channel_QmkRgbMatrix    = 0x03;
 
@@ -63,12 +66,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         // (no allocation). Caller is responsible for the leading report-id
         // byte the HidSharp output buffer needs.
 
-        public static void BuildGetProtocolVersion(Span<byte> payload)
-        {
-            payload.Clear();
-            payload[0] = Id_GetProtocolVersion;
-        }
-
         public static void BuildSetRgbMatrixEffect(Span<byte> payload, byte effectIndex)
         {
             payload.Clear();
@@ -87,7 +84,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[3] = brightness0to255;
         }
 
-        // Hue + saturation in a single packet — the RGB Matrix Color
+        // Hue + saturation in a single packet - the RGB Matrix Color
         // value carries 2 bytes of payload (hue at value_data[0],
         // saturation at value_data[1]). Both 0-255.
         public static void BuildSetRgbMatrixColor(Span<byte> payload, byte hue0to255, byte sat0to255)
@@ -100,14 +97,22 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[4] = sat0to255;
         }
 
-        // Persist the current RGB matrix settings to EEPROM so they
-        // survive a reboot. Not needed every frame — call sparingly
-        // when the user explicitly wants their config saved.
-        public static void BuildLightingSave(Span<byte> payload)
+        /// <summary>The answer repeats the first three bytes and puts the value behind them.</summary>
+        public static void BuildGetRgbMatrixValue(Span<byte> payload, byte valueId)
         {
             payload.Clear();
-            payload[0] = Id_CustomSave;
+            payload[0] = Id_CustomGetValue;
             payload[1] = Channel_QmkRgbMatrix;
+            payload[2] = valueId;
+        }
+
+        public static void BuildSetRgbMatrixSpeed(Span<byte> payload, byte speed)
+        {
+            payload.Clear();
+            payload[0] = Id_CustomSetValue;
+            payload[1] = Channel_QmkRgbMatrix;
+            payload[2] = ValueId_RgbMatrixEffectSpeed;
+            payload[3] = speed;
         }
 
         // Reply parser for GetProtocolVersion. Returns 0 if the reply

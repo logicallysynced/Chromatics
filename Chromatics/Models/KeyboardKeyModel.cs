@@ -36,25 +36,5 @@ namespace Chromatics.Models
             this.margin_top = margin_top;
             this.enabled = enabled;
         }
-
-        public KeyboardKey UpdateFromOtherKey(KeyboardKey otherKey)
-        {
-            if (otherKey != null)
-            {
-                if (otherKey.visualName != null) this.visualName = otherKey.visualName;
-                if (otherKey.LedType != LedId.Invalid)
-                    this.LedType = otherKey.LedType;
-
-                if (otherKey.line_break != null) this.line_break = otherKey.line_break;
-                if (otherKey.width != null) this.width = otherKey.width;
-                if (otherKey.height != null)
-                    this.height = otherKey.height;
-                if (otherKey.font_size != null) this.font_size = otherKey.font_size;
-                if (otherKey.margin_left != null) this.margin_left = otherKey.margin_left;
-                if (otherKey.margin_top != null) this.margin_top = otherKey.margin_top;
-                if (otherKey.enabled != null) this.enabled = otherKey.enabled;
-            }
-            return this;
-        }
     }
 }

@@ -14,9 +14,6 @@ namespace Chromatics.ViewModels
         private string _title = "Chromatics";
 
         [ObservableProperty]
-        private string _headerText = "Chromatics";
-
-        [ObservableProperty]
         private bool _isLightTheme;
 
         public ConsoleViewModel Console { get; }
@@ -36,7 +33,7 @@ namespace Chromatics.ViewModels
             // DeviceConnectionChanged subscription is deferred to InitializeAfterRgb()
             // so that device events fired during RGBController.Setup() (which runs
             // on a background thread) don't trigger RefreshDevices before
-            // LoadMappings has populated _layers — that would create default layers
+            // LoadMappings has populated _layers - that would create default layers
             // for every device on every launch, overwriting any user customisation.
 
             Title = $"Chromatics {Helpers.VersionHelper.DisplayVersion}";
@@ -46,10 +43,10 @@ namespace Chromatics.ViewModels
             App.ThemeVariantChanged += OnThemeVariantChanged;
         }
 
-        // Called once RGBController.Setup has finished (from MainWindow.OnOpened).
+        // Called once RGBController.Setup has finished (from MainWindow.StartBackendAsync).
         // MappingLayers.LoadMappings has ALREADY run in the background Task.Run
         // before RGBController.Setup, so subscribing to DeviceConnectionChanged
-        // here is safe — any devices surfaced now have their layers ready.
+        // here is safe - any devices surfaced now have their layers ready.
         public void InitializeAfterRgb()
         {
             // Subscribe only after LoadMappings so Setup()-era device events
@@ -83,6 +80,8 @@ namespace Chromatics.ViewModels
             RGBController.DeviceConnectionChanged -= OnDeviceConnectionChanged;
             Console.Dispose();
             Mapping.Dispose();
+            Palette.Dispose();
+            Settings.Dispose();
         }
     }
 }

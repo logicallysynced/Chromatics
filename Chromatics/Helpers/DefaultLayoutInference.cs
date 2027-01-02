@@ -1,6 +1,5 @@
 using Chromatics.Localization;
 using RGB.NET.Core;
-using System.Linq;
 
 namespace Chromatics.Helpers
 {
@@ -12,13 +11,13 @@ namespace Chromatics.Helpers
     // Replaces the legacy `Layouts/Default/Keyboard/*.xml` +
     // `Layouts/Default/Headset/*.xml` fallback that loaded an Artemis-shaped
     // default layout via RGB.NET.Layout. Those XMLs ship with the archived
-    // RGB.NET-Resources repo and aren't being maintained — and the headset
+    // RGB.NET-Resources repo and aren't being maintained - and the headset
     // path was already broken (the code pointed at `.../Keyboard/Artemis 4
     // LEDs headset.xml`, the file lives under `.../Headset/`). Deriving the
     // layout algorithmically from KeyLocalization's QWERTY grid removes the
     // dependency on the archived data while also fixing the headset path.
     //
-    // Only the topological layout matters here — every decorator that reads
+    // Only the topological layout matters here - every decorator that reads
     // Led.Location does so relative to other LEDs on the same device.
     // CellSize=19 mirrors RGB.NET's own LogitechPerKeyRGBDevice spacing so
     // synthesised devices behave the same way as real Logitech per-key
@@ -34,23 +33,22 @@ namespace Chromatics.Helpers
         /// </summary>
         public static void Apply(IRGBDevice device)
         {
-            if (device == null) return;
-            if (device.Count() > 0) return;
+            if (device is not { Leds.Count: 0 }) return;
 
             switch (device.DeviceInfo.DeviceType)
             {
                 case RGBDeviceType.Keyboard:
-                    ApplyKeyboard(device);
+                    device.ConfigureLeds(ApplyKeyboard);
                     break;
                 case RGBDeviceType.Headset:
-                    ApplyHeadset(device);
+                    device.ConfigureLeds(ApplyHeadset);
                     break;
             }
         }
 
-        private static void ApplyKeyboard(IRGBDevice device)
+        private static void ApplyKeyboard(LedCollection.Builder leds)
         {
-            // Same grid LogitechLayoutFixup uses — full ANSI 104 set of
+            // Same grid LogitechLayoutFixup uses - full ANSI 104 set of
             // Keyboard_* LedIds with [row, col] coordinates.
             var grid = KeyLocalization.QWERTY_Grid;
             int maxRow = 0;
@@ -59,26 +57,24 @@ namespace Chromatics.Helpers
             {
                 int row = kvp.Value[0];
                 int col = kvp.Value[1];
-                device.AddLed(kvp.Key, new Point(col * CellSize, row * CellSize), new Size(CellSize, CellSize));
+                leds.Add(kvp.Key, new Point(col * CellSize, row * CellSize), new Size(CellSize, CellSize));
                 if (row > maxRow) maxRow = row;
                 if (col > maxCol) maxCol = col;
             }
-            device.Size = new Size((maxCol + 1) * CellSize, (maxRow + 1) * CellSize);
+            leds.SetDeviceSize(new Size((maxCol + 1) * CellSize, (maxRow + 1) * CellSize));
         }
 
-        private static void ApplyHeadset(IRGBDevice device)
+        private static void ApplyHeadset(LedCollection.Builder leds)
         {
             // 2x2 grid: left ear top/bottom, right ear top/bottom. Mirrors the
             // count and topology of the legacy Artemis 4-LED headset XML. The
-            // exact spacing doesn't matter — DeviceGridHelper's third-tier
-            // fallback normalises whatever positions we set into a row/col
-            // grid for decorators.
+            // exact spacing doesn't matter.
             const float earGap = CellSize * 6f;
-            device.AddLed(LedId.Headset1, new Point(0,      0),         new Size(CellSize, CellSize));
-            device.AddLed(LedId.Headset2, new Point(0,      CellSize),  new Size(CellSize, CellSize));
-            device.AddLed(LedId.Headset3, new Point(earGap, 0),         new Size(CellSize, CellSize));
-            device.AddLed(LedId.Headset4, new Point(earGap, CellSize),  new Size(CellSize, CellSize));
-            device.Size = new Size(earGap + CellSize, CellSize * 2f);
+            leds.Add(LedId.Headset1, new Point(0,      0),         new Size(CellSize, CellSize));
+            leds.Add(LedId.Headset2, new Point(0,      CellSize),  new Size(CellSize, CellSize));
+            leds.Add(LedId.Headset3, new Point(earGap, 0),         new Size(CellSize, CellSize));
+            leds.Add(LedId.Headset4, new Point(earGap, CellSize),  new Size(CellSize, CellSize));
+            leds.SetDeviceSize(new Size(earGap + CellSize, CellSize * 2f));
         }
     }
 }

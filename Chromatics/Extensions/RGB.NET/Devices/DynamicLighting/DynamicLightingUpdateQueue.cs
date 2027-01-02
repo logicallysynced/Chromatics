@@ -1,197 +1,126 @@
 using Chromatics.Core;
 using Chromatics.Enums;
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using RGB.NET.Core;
+using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
-using Windows.Devices.Lights;
-using Color = RGB.NET.Core.Color;
+using System.Threading.Tasks;
 using WinColor = Windows.UI.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
-    public class DynamicLightingUpdateQueue : UpdateQueue
+    public class DynamicLightingUpdateQueue : OwnUpdateQueue
     {
-        #region Properties & Fields
+        private static readonly WinColor _black = WinColor.FromArgb(255, 0, 0, 0);
 
-        private readonly DynamicLightingClientDefinition _def;
+        private readonly ILamps _lamps;
+        private readonly LostControlNotice _notice;
         private readonly Lock _lock = new();
-        private volatile bool _shuttingDown;
-        // Per-device disable gate — parity with LIFX/Hue/QMK/Yeelight.
-        private volatile bool _perDeviceDisable;
 
-        private PerDeviceBrightnessCorrection _perDeviceBrightness;
+        // Reused, because frames come 30 times a second.
+        private readonly int[] _indices;
+        private readonly WinColor[] _colors;
 
-        // LedId → lamp index, set by DynamicLightingDevice after layout
-        // construction. Not built here because the device is the only
-        // place that knows about VirtualKey-based semantic mapping.
-        private Dictionary<LedId, int> _ledIndexByLedId = new();
+        private Dictionary<LedId, int> _lampOfLed = [];
+        private volatile bool _hasMissedFrames;
 
-        // Per-lamp colour cache. Skips redundant SetSingleColor calls
-        // when nothing changed for a lamp this frame.
-        private byte[] _lampBytes;
-        private int _lampCount;
-
-        // Reusable buffers for SetColorsForIndices to avoid per-frame
-        // allocations on the trigger thread.
-        private int[] _dirtyIndicesBuffer;
-        private WinColor[] _dirtyColorsBuffer;
-
-        #endregion
-
-        #region Constructors
-
-        public DynamicLightingUpdateQueue(IDeviceUpdateTrigger trigger, DynamicLightingClientDefinition def)
-            : base(trigger)
+        public DynamicLightingUpdateQueue(DeviceUpdateLoop loop, DynamicLightingClientDefinition def, LostControlNotice notice)
+            : base(loop)
         {
-            _def = def;
-            _lampCount = def.LampArray?.LampCount ?? 0;
-            _lampBytes = new byte[Math.Max(_lampCount, 1) * 3];
-            _dirtyIndicesBuffer = new int[Math.Max(_lampCount, 1)];
-            _dirtyColorsBuffer = new WinColor[Math.Max(_lampCount, 1)];
+            _lamps = def.Lamps;
+            _notice = notice;
+            _indices = new int[_lamps.Count];
+            _colors = new WinColor[_lamps.Count];
         }
 
-        #endregion
+        private bool IsOurs => _lamps.IsConnected && _lamps.IsEnabled;
 
-        #region Lifecycle
-
-        public void BeginShutdown() => _shuttingDown = true;
-        public void SetPerDeviceDisabled(bool disabled) => _perDeviceDisable = disabled;
-
-        public void ResetCache()
-        {
-            lock (_lock)
-            {
-                Array.Clear(_lampBytes, 0, _lampBytes.Length);
-            }
-        }
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _perDeviceBrightness = correction;
-
-        // Called by DynamicLightingDevice once layout has been built.
-        // We don't construct the map here because the device is the only
-        // layer that knows about VirtualKey-based semantic mapping vs
-        // Custom1..N fallback.
+        /// <summary>Called once the device knows which lamp belongs to which key.</summary>
         public void SetLedIndexMap(Dictionary<LedId, int> map)
         {
-            lock (_lock)
-            {
-                _ledIndexByLedId = map ?? new Dictionary<LedId, int>();
-            }
+            lock (_lock) _lampOfLed = map;
         }
 
-        #endregion
-
-        #region Update
-
-        protected override bool Update(ReadOnlySpan<(object key, Color color)> dataSet)
+        // Windows cannot say what the lamps showed.
+        protected override Task<bool> ShowOriginalAsync() => Task.Run(() =>
         {
             lock (_lock)
             {
-                if (_shuttingDown || _perDeviceDisable) return true;
-                if (dataSet.IsEmpty) return true;
+                if (!IsSilent) return false;
+                if (!IsOurs) return true;
 
-                var lampArray = _def.LampArray;
-                if (lampArray == null) return true;
+                for (var i = 0; i < _indices.Length; i++) (_indices[i], _colors[i]) = (i, _black);
+                try { _lamps.Show(_colors, _indices); }
+                catch (COMException) { /* another app has them */ }
+                return true;
+            }
+        });
 
-                // Skip the entire frame when the OS has yielded our
-                // device to a higher-priority owner (a foreground app
-                // with the lighting AppExtension, or system overrides).
-                // Without the IsEnabled gate every paint frame would
-                // throw an unhandled COMException since the WinRT
-                // surface refuses writes when our app isn't the
-                // currently-allowed lighting client.
-                //
-                // IsConnected reports whether the underlying USB / BT
-                // device is physically present; IsEnabled reports
-                // whether Windows is currently letting us write to
-                // it (foreground / background priority gate).
-                if (!lampArray.IsConnected || !lampArray.IsEnabled) return true;
+        protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
+        {
+            lock (_lock)
+            {
+                if (IsSilent) return true;
+                CheckControl();
 
-                try
+                // Windows ignores or refuses colours while another app has the lamps.
+                if (!IsOurs)
                 {
-                    int globalPct = GlobalBrightnessCorrection.Instance.BrightnessPercent;
-                    int perDevicePct = _perDeviceBrightness?.BrightnessPercent ?? 100;
-                    double brightnessScale = (globalPct / 100.0) * (perDevicePct / 100.0);
-
-                    int dirtyCount = 0;
-                    foreach (var (key, color) in dataSet)
-                    {
-                        if (!TryResolveLampIndex(key, out int idx)) continue;
-                        if (idx < 0 || idx >= _lampCount) continue;
-
-                        ToRgb255(color, brightnessScale, out byte r, out byte g, out byte b);
-                        int off = idx * 3;
-                        if (_lampBytes[off] == r && _lampBytes[off + 1] == g && _lampBytes[off + 2] == b) continue;
-
-                        _lampBytes[off]     = r;
-                        _lampBytes[off + 1] = g;
-                        _lampBytes[off + 2] = b;
-
-                        _dirtyIndicesBuffer[dirtyCount] = idx;
-                        // WinRT Color.FromArgb takes (a, r, g, b) — alpha 255 since
-                        // LampArray ignores alpha but the API still requires it.
-                        _dirtyColorsBuffer[dirtyCount] = WinColor.FromArgb(255, r, g, b);
-                        dirtyCount++;
-                    }
-
-                    if (dirtyCount == 0) return true;
-
-                    // SetColorsForIndices applies all changed lamps in one
-                    // WinRT call. Cheaper than N SetSingleColor calls
-                    // (one IPC trip vs N), and the WinRT layer batches
-                    // the underlying HID multi-update reports for us.
-                    // The pre-allocated buffers are passed whole to avoid a
-                    // per-frame slice allocation, so the tail beyond
-                    // dirtyCount is padded with copies of entry 0. Leaving
-                    // stale entries there instead would repaint a lamp with
-                    // an OLDER colour whenever its position in the dirty
-                    // ordering drops between frames.
-                    for (int i = dirtyCount; i < _lampCount; i++)
-                    {
-                        _dirtyIndicesBuffer[i] = _dirtyIndicesBuffer[0];
-                        _dirtyColorsBuffer[i] = _dirtyColorsBuffer[0];
-                    }
-                    lampArray.SetColorsForIndices(_dirtyColorsBuffer, _dirtyIndicesBuffer);
+                    _hasMissedFrames = true;
                     return true;
                 }
-                catch (Exception ex)
+
+                if (_hasMissedFrames)
                 {
-                    // COMException with E_ACCESSDENIED happens when the
-                    // OS revokes our write permission mid-frame (another
-                    // app took foreground priority). It's expected under
-                    // the foreground/background priority model and not
-                    // worth alerting the user about each frame; we just
-                    // wait for AvailabilityChanged on the device side.
-                    if (ex is System.Runtime.InteropServices.COMException) return true;
-                    DynamicLightingRGBDeviceProvider.Instance?.Throw(ex);
-                    return false;
+                    RepaintAll();
+                    return true;
                 }
+
+                var count = 0;
+                foreach (var (key, color) in changed)
+                {
+                    if (!_lampOfLed.TryGetValue(key, out var lamp)) continue;
+
+                    ToRgb255(color, out var r, out var g, out var b);
+                    (_indices[count], _colors[count]) = (lamp, WinColor.FromArgb(255, r, g, b));
+                    count++;
+                }
+                if (count == 0) return true;
+
+                // The call takes whole arrays. The rest repeats the first lamp, or
+                // entries of an older frame would paint their old colours again.
+                _indices.AsSpan(count).Fill(_indices[0]);
+                _colors.AsSpan(count).Fill(_colors[0]);
+
+                try { _lamps.Show(_colors, _indices); }
+                catch (COMException)
+                {
+                    // Windows gave the lamps to another app in the middle of the frame.
+                    _hasMissedFrames = true;
+                }
+                return true;
             }
         }
 
-        private bool TryResolveLampIndex(object key, out int idx)
+        // Nothing else would repaint a still colour once Windows lets us back in.
+        protected override void KeepAlive()
         {
-            if (key is LedId id && _ledIndexByLedId.TryGetValue(id, out idx)) return true;
-            if (key is Led led && _ledIndexByLedId.TryGetValue(led.Id, out idx)) return true;
-            idx = -1;
-            return false;
+            CheckControl();
+            if (_hasMissedFrames && IsOurs) RepaintAll();
         }
 
-        #endregion
-
-        #region Helpers
-
-        private static void ToRgb255(Color rgb, double brightnessScale, out byte r, out byte g, out byte b)
+        private void CheckControl()
         {
-            double scale = Math.Clamp(brightnessScale, 0.0, 1.0);
-            r = (byte)Math.Round(Math.Clamp(rgb.R, 0.0, 1.0) * 255 * scale);
-            g = (byte)Math.Round(Math.Clamp(rgb.G, 0.0, 1.0) * 255 * scale);
-            b = (byte)Math.Round(Math.Clamp(rgb.B, 0.0, 1.0) * 255 * scale);
+            if (_lamps.IsConnected && _notice.Check(this, _lamps.IsEnabled))
+                Logger.WriteConsole(LoggerTypes.Devices, "[DynamicLighting] Windows gave your lights to another app. To get them back, open Settings -> Personalization -> Dynamic Lighting -> Background light control in Windows and move Chromatics to the top.", forwardToSentry: false);
         }
 
-        #endregion
+        private void RepaintAll()
+        {
+            _hasMissedFrames = false;
+            RequestResend();
+        }
     }
 }

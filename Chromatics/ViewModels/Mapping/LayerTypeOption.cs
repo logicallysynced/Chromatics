@@ -1,24 +1,8 @@
-using Chromatics.Enums;
-
 namespace Chromatics.ViewModels.Mapping
 {
-    // Entry in the layer's inner type combobox (e.g. Static / Reactive Weather
-    // for a BaseLayer, or Highlight / Keybinds for a DynamicLayer).
-    public sealed class LayerTypeOption
+    /// <summary>Entry in the type list of a layer card, such as Static for a base layer.</summary>
+    public sealed record LayerTypeOption(string Name, int Value, string Description)
     {
-        public string Name { get; }
-        public int Value { get; }
-        public LayerModes[] SupportedModes { get; }
-        public string Description { get; }
-
-        public LayerTypeOption(string name, int value, LayerModes[] supportedModes, string description = null)
-        {
-            Name = name;
-            Value = value;
-            SupportedModes = supportedModes;
-            Description = description ?? string.Empty;
-        }
-
         public override string ToString() => Name;
     }
 }

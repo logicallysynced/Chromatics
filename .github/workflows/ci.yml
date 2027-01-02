@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*']
+    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*', 'rgbnet-*']
   pull_request:
-    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*']
+    branches: [master, 'chromatics-4.0.x', 'chromatics-4.*', 'rgbnet-*']
 
 # Minimum-privilege GITHUB_TOKEN: the workflow only checks out the repo and
-# runs build/test/manifest-validation locally on the runner — it never calls
+# runs build/test/manifest-validation locally on the runner - it never calls
 # the GitHub API to write commits, comments, releases, packages, etc. So
 # contents: read is the only permission needed. Explicit block also silences
 # the GitHub Advanced Security warning about unrestricted token scope.
@@ -21,7 +21,9 @@ permissions:
 # newer run cancels the older one, so we get a single CI completion per
 # commit instead of two parallel ones.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # The repository is part of it so that two forks with the same branch name do
+  # not cancel each other.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -43,13 +45,19 @@ jobs:
       matrix:
         runner: [windows-2022, windows-2025]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: 1
 
+    # Actions are pinned to a commit, because a tag can be moved to other code.
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -59,27 +67,34 @@ jobs:
       # build to absorb transient feed flakiness without needing a
       # manual re-run.
       - name: Restore
-        uses: nick-fields/retry@v4
-        with:
-          timeout_minutes: 10
-          max_attempts: 3
-          retry_wait_seconds: 30
-          shell: pwsh
-          command: dotnet restore Chromatics.sln
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          foreach ($attempt in 1..3) {
+            dotnet restore Chromatics.sln
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Host "Restore attempt $attempt failed."
+            if ($attempt -lt 3) { Start-Sleep -Seconds 30 }
+          }
+          exit 1
 
       - name: Build (Release, no restore)
-        run: dotnet build Chromatics.sln --configuration Release --no-restore --nologo
+        timeout-minutes: 10
+        run: dotnet build Chromatics.sln --configuration Release --no-restore --nologo -warnaserror
 
       - name: Test (Release, no build)
-        run: dotnet test Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build --nologo --verbosity normal
+        timeout-minutes: 20
+        run: dotnet test --project Chromatics.Tests/Chromatics.Tests.csproj --configuration Release --no-build --timeout 15m
 
       # Validate the Dynamic Lighting sparse-package manifest by packing it
-      # with makeappx (no signing, /nv = no schema validation skipping). The
+      # with makeappx. No signing. /nv skips makeappx's check that the files a
+      # manifest names exist, because Chromatics.exe is not in the package, so
+      # the logos are checked here. The
       # real publish.py pipeline does this against a freshly-bumped version
       # number; here we substitute 0.0.0.0 just to satisfy the 4-part
       # version requirement. Catches schema regressions (typo'd capability
       # names, namespace drift, missing assets) before they reach a user,
-      # because registration failures at runtime are silent — the AppX
+      # because registration failures at runtime are silent - the AppX
       # subsystem reports them via DeploymentResult.ErrorText into the log,
       # not via a dialog or exception. SDK 10 ships on both runners.
       - name: Validate sparse-package manifest (makeappx)
@@ -99,12 +114,20 @@ jobs:
           if (Test-Path $work) { Remove-Item $work -Recurse -Force }
           Copy-Item $src $work -Recurse
 
-          # Substitute the {{VERSION}} placeholder so the manifest parses.
-          $manifest = Join-Path $work 'AppxManifest.xml'
-          (Get-Content $manifest -Raw) -replace '\{\{VERSION\}\}', '0.0.0.0' `
-              | Set-Content $manifest -NoNewline
+          # Portable builds register the second manifest under the name of the first.
+          foreach ($name in 'AppxManifest.xml', 'AppxManifest.Portable.xml') {
+            $logos = Select-String -Path (Join-Path $src $name) -Pattern '[\w./\\-]+\.png' -AllMatches |
+              ForEach-Object { $_.Matches.Value } | Sort-Object -Unique
+            if (-not $logos) { throw "$name names no logo" }
+            foreach ($logo in $logos) {
+              if (-not (Test-Path (Join-Path $src $logo))) { throw "$name names $logo, which does not exist" }
+            }
 
-          $out = Join-Path $env:RUNNER_TEMP 'Chromatics.test.appx'
-          & $makeappx pack /d $work /p $out /o /nv
-          if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITCODE" }
-          Write-Host "Sparse package validated: $out"
+            (Get-Content (Join-Path $src $name) -Raw) -replace '\{\{VERSION\}\}', '0.0.0.0' `
+                | Set-Content (Join-Path $work 'AppxManifest.xml') -NoNewline
+
+            $out = Join-Path $env:RUNNER_TEMP 'Chromatics.test.appx'
+            & $makeappx pack /d $work /p $out /o /nv
+            if ($LASTEXITCODE -ne 0) { throw "makeappx pack of $name failed with exit code $LASTEXITCODE" }
+            Write-Host "Sparse package validated: $name"
+          }

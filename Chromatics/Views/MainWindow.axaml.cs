@@ -7,12 +7,14 @@ using Avalonia.Threading;
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.ViewModels;
 using Chromatics.Views.Dialogs;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chromatics.Views
@@ -47,13 +49,13 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] Could not re-load taskbar icon: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] Could not re-load taskbar icon: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
         // Two-stage taskbar icon fix.
         //
-        // STAGE 1 — PKEY_AppUserModel_RelaunchIconResource. Points the shell
+        // STAGE 1 - PKEY_AppUserModel_RelaunchIconResource. Points the shell
         // at "<exe>,0" (first icon resource in Chromatics.exe) for this
         // window's taskbar entry and jump-list relaunch icon. Mostly cosmetic
         // jump-list polish for installer builds (the Start Menu shortcut
@@ -61,7 +63,7 @@ namespace Chromatics.Views
         // extractions where no shortcut exists, so the shell falls through
         // to this property when resolving the AUMID's icon.
         //
-        // STAGE 2 — WM_SETICON. Sets the window's own HICON pair from the
+        // STAGE 2 - WM_SETICON. Sets the window's own HICON pair from the
         // EXE's embedded application icon. Title bar and Alt-Tab thumbnail
         // read this directly; the Win11 taskbar uses it as the final
         // fallback if the AUMID + RelaunchIconResource chain still lands
@@ -115,7 +117,7 @@ namespace Chromatics.Views
                 }
                 catch (Exception ex)
                 {
-                    Logger.WriteVerbose($"[MainWindow] Property-store path failed: {ex.GetType().Name} — {ex.Message}");
+                    Logger.WriteVerbose($"[MainWindow] Property-store path failed: {ex.GetType().Name} - {ex.Message}");
                 }
             }
 
@@ -144,7 +146,7 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] WM_SETICON path failed: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] WM_SETICON path failed: {ex.GetType().Name} - {ex.Message}");
             }
         }
 
@@ -187,7 +189,7 @@ namespace Chromatics.Views
 
             public static readonly Guid IID_IPropertyStore = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
 
-            // PKEY_AppUserModel_RelaunchIconResource — see
+            // PKEY_AppUserModel_RelaunchIconResource - see
             // https://learn.microsoft.com/windows/win32/properties/props-system-appusermodel-relauniconresource
             public static readonly PROPERTYKEY PKEY_AppUserModel_RelaunchIconResource = new PROPERTYKEY
             {
@@ -231,17 +233,61 @@ namespace Chromatics.Views
             public static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore propStore);
         }
 
+        private Task _backendStart;
+        private bool _backendStopped;
+
+        /// <summary>The app is closing. The window must not come back.</summary>
+        public bool IsBackendStopped => _backendStopped;
+        private bool _askingAboutDevices;
+        private bool _hasOpened;
+        private bool _updateChecked;
+        private bool _updateCheckRunning;
+        private TrayNotice _updateNotice;
+        private readonly CancellationTokenSource _closing = new();
+
         private async void OnOpened(object sender, EventArgs e)
         {
+            _hasOpened = true;
+            _updateNotice?.Dispose();
+            _updateNotice = null;
             ForceTaskbarIcon();
+            try { await StartBackendAsync(); }
+            catch (Exception ex)
+            {
+                CrashHandler.HandleCrash(ex);
+                return;
+            }
+            await AskAboutDevicesAsync();
 
-            // Match Fm_MainWindow's bring-up order so backend subsystems initialize
-            // exactly as they did under WinForms. Settings are already loaded by
-            // Program.Main. Offload BOTH RGBController.Setup (device enumeration)
-            // AND KeyController.Setup to a background task — KeyController's
-            // SetWindowsHookEx path touches Process.MainModule, which blocks
-            // for hundreds of ms to seconds on Windows while the OS resolves
-            // the loaded-module list, freezing the UI and tab switching.
+            if (_updateChecked || _updateCheckRunning || !AppSettings.GetSettings().checkupdates) return;
+            _ = CheckForUpdateAsync();
+        }
+
+        // A start in the tray has no window to ask in, so this waits until it opens.
+        private async Task AskAboutDevicesAsync()
+        {
+            if (_askingAboutDevices) return;
+            _askingAboutDevices = true;
+            try
+            {
+                if (IsVisible && RGBController.ShouldMatchDevices) await MatchDevicesDialog.AskAsync(this);
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not ask about your saved layers: {ex.Message}");
+            }
+            finally { _askingAboutDevices = false; }
+        }
+
+        /// <summary>
+        /// Starts devices, the keyboard hook and the game connection. Runs once
+        /// however often it is called: Opened fires every time the window comes
+        /// back from the tray, and a start in the tray has no window to open.
+        /// </summary>
+        public Task StartBackendAsync() => _backendStart ??= StartBackendCoreAsync();
+
+        private async Task StartBackendCoreAsync()
+        {
             // Version in the first console line so a user pasting their log
             // tells us which build they're on without being asked.
             Logger.WriteConsole(LoggerTypes.System, $"Chromatics {VersionHelper.DisplayVersion} is starting up..");
@@ -256,22 +302,15 @@ namespace Chromatics.Views
                         // LoadMappings runs first so it's populated BEFORE
                         // RGBController.Setup fires DeviceConnectionChanged.
                         // Off the UI thread because it deserialises the whole
-                        // layers.chromatics4 file — the single largest UI-thread
+                        // layers.chromatics4 file - the single largest UI-thread
                         // blocker during startup. LoadMappings uses
                         // ConcurrentDictionary internally so concurrent reads
                         // from the UI thread are safe.
                         if (!Chromatics.Layers.MappingLayers.LoadMappings())
                         {
-                            Logger.WriteConsole(LoggerTypes.System, "No layer file found. Defaults will be created per device.");
+                            Logger.WriteConsole(LoggerTypes.System, "No saved layers to load. Defaults will be created per device.");
                         }
-                        // The blocking part (Process.MainModule) stays here, but
-                        // the install itself goes to the UI thread: a low-level
-                        // hook is invoked by posting a message to the thread that
-                        // installed it, so installing it on this background task
-                        // produced a valid handle that never once fired, and every
-                        // modifier keybind stayed dark.
-                        KeyController.PrepareModuleHandle();
-                        Dispatcher.UIThread.Post(KeyController.Setup);
+                        KeyController.Setup();
 
                         // Backstop for assembly-load faults that fire when
                         // Setup is JIT-compiled (a blocked DLL resolves at
@@ -282,6 +321,7 @@ namespace Chromatics.Views
                         try
                         {
                             RGBController.Setup();
+                            if (RGBController.IsLoaded()) Chromatics.Layers.MappingLayers.ImportWaitingLayers();
                         }
                         catch (Exception ex)
                         {
@@ -295,16 +335,57 @@ namespace Chromatics.Views
             // cycle has completed. If we run InitializeAfterRgb inline here, the
             // Mappings tab content (an unrealized TabItem on the first pass) is
             // still mid-measure when we mutate its bound ObservableCollections
-            // — the container generator ends up producing blank rows until
+            // - the container generator ends up producing blank rows until
             // something forces a re-realization (theme toggle, tray-hide/show).
             // Loaded priority fires after layout settles, so the ItemsControls
             // see a populated collection from their first container pass.
             Avalonia.Threading.Dispatcher.UIThread.Post(
                 () => (DataContext as MainWindowViewModel)?.InitializeAfterRgb(),
                 Avalonia.Threading.DispatcherPriority.Loaded);
+        }
 
-            if (AppSettings.GetSettings().checkupdates)
-                _ = CheckForUpdateAsync();
+        public void StopBackend()
+        {
+            if (_backendStopped) return;
+            _backendStopped = true;
+
+            _closing.Cancel();
+            _updateNotice?.Dispose();
+            // One that fails must not leave the lights on or the process running.
+            Attempt(GameController.Exit);
+            Attempt(KeyController.Stop);
+            Attempt(RGBController.Unload);
+            Attempt(() => (DataContext as MainWindowViewModel)?.Dispose());
+            Attempt(DelayedSave.FlushAll);
+
+            static void Attempt(Action step)
+            {
+                try { step(); }
+                catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not stop cleanly: {ex}"); }
+            }
+        }
+
+        /// <summary>Tells someone who started Chromatics in the tray about an update. Opening the window offers to install it.</summary>
+        public async Task LookForUpdateInTrayAsync(Action openWindow)
+        {
+            if (!AppSettings.GetSettings().checkupdates) return;
+            try
+            {
+                var update = await TrayUpdateCheck.RunAsync(
+                    () => UpdateService.CheckAsync(AppSettings.GetSettings().betaChannel), () => _hasOpened, TimeSpan.FromMinutes(5), _closing.Token);
+                if (update == null) return;
+
+                var loc = LocalizationService.Instance;
+                var version = update.Info.TargetFullRelease.Version;
+                _updateNotice = new TrayNotice(loc["Update Available"],
+                    string.Format(loc["Chromatics {0} is available. Click here to install it."], $"{version.Major}.{version.Minor}.{version.Patch}"),
+                    () => Dispatcher.UIThread.Post(openWindow));
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                Logger.WriteVerbose($"[MainWindow] No update notice: {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         private async Task CheckForUpdateAsync()
@@ -314,27 +395,38 @@ namespace Chromatics.Views
             // path and Sentry captures it as an unhandled crash. Wrap the whole
             // body so the worst case is a verbose-log line, not a beta-channel
             // Sentry event.
+            _updateCheckRunning = true;
             try
             {
                 var includeBeta = AppSettings.GetSettings().betaChannel;
-                var result = await UpdateService.CheckAsync(includeBeta);
-                if (result == null) return;
+                var (result, completed) = await UpdateService.CheckAsync(includeBeta);
+                if (result == null)
+                {
+                    // A failed check runs again the next time the window opens.
+                    _updateChecked = completed;
+                    return;
+                }
 
                 await Dispatcher.UIThread.InvokeAsync(async () =>
                 {
                     // If the user hid the window to the tray between the check
                     // kickoff and the result landing, ShowDialog throws "Cannot
-                    // show window with non-visible owner". The next launch will
-                    // re-detect the same update, so skip silently this run.
+                    // show window with non-visible owner". Opening the window
+                    // again repeats the check.
                     if (!IsVisible) return;
 
+                    _updateChecked = true;
                     var dialog = new UpdateDialog(result);
                     await dialog.ShowDialog(this);
                 });
             }
             catch (Exception ex)
             {
-                Logger.WriteVerbose($"[MainWindow] CheckForUpdateAsync skipped: {ex.GetType().Name} — {ex.Message}");
+                Logger.WriteVerbose($"[MainWindow] CheckForUpdateAsync skipped: {ex.GetType().Name} - {ex.Message}");
+            }
+            finally
+            {
+                _updateCheckRunning = false;
             }
         }
 
@@ -354,43 +446,16 @@ namespace Chromatics.Views
 
         private void OnClosed(object sender, EventArgs e)
         {
-            GameController.Exit();
-            KeyController.Stop();
-            RGBController.Unload();
+            StopBackend();
 
-            (DataContext as MainWindowViewModel)?.Dispose();
-
-            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
-
-            // desktop.Shutdown() ends Avalonia's loop but background threads
-            // (Sentry.Profiling EventPipe, RGB.NET update timer that wasn't
-            // fully torn down by RGBController.Unload, Sharlayan polling,
-            // Hue update trigger) keep the process alive — and Environment.Exit
-            // can stall on Sentry's AppDomain.ProcessExit flush handler. Without
-            // an explicit Process.Kill the "closed" Chromatics survives as a
-            // zombie that holds the single-instance mutex AND Sentry's envelope
-            // cache, causing both "Already running" prompts on the next launch
-            // AND silent crash-event drops. SentryService.Shutdown does a sync
-            // 3-second flush first so any pending events leave the wire before
-            // we kill the process.
-            //
-            // Flush the OLE clipboard first so anything the user copied via
-            // Ctrl+C in the Console (or the Copy All button) materialises
-            // into the system clipboard and survives Process.Kill. Avalonia
-            // uses OLE delayed rendering for its clipboard writes; without
-            // this, paste-after-close returns empty.
-            try { Chromatics.Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
-            try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-            try { Process.GetCurrentProcess().Kill(); } catch { }
+            App.Quit();
         }
 
         private void OnHelpClick(object sender, RoutedEventArgs e)
         {
             const string url = "https://docs.chromaticsffxiv.com/chromatics-4";
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not open {url}: {ex.Message}"); }
         }
     }
 }

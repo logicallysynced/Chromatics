@@ -1,288 +1,267 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading.Tasks;
-using HueApi;
-using RGB.NET.Core;
-using RGBColor = HueApi.ColorConverters.RGBColor;
-using HueApi.Models;
-using HueApi.Models.Clip;
 using Chromatics.Core;
+using Chromatics.Enums;
+using Chromatics.Helpers;
+using Chromatics.Models;
+using HueApi;
+using HueApi.Models;
+using HueApi.Models.Exceptions;
+using RGB.NET.Core;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 {
-    public class HueRGBDeviceProvider : AbstractRGBDeviceProvider
+    public class HueRGBDeviceProvider() : OwnDeviceProvider<HueDevice>("Hue", CreateOptions())
     {
-        #region Constructors
+        /// <summary>The bridges to connect to.</summary>
+        public List<HueClientDefinition> ClientDefinitions { get; } = [];
 
-        public HueRGBDeviceProvider()
+        private readonly Dictionary<HueClientDefinition, HueBridge> _bridges = [];
+
+        // Bulbs that wait to be opened, because their bridge stopped answering in between.
+        private readonly List<(HueBridge Bridge, Light Light, string ModelId)> _waiting = [];
+
+        // Philips refuses an address that asks too often.
+        private static readonly TimeSpan _searchPause = TimeSpan.FromMinutes(10);
+        private DateTime _nextBridgeSearch;
+        private HashSet<Guid> _withoutPower = [];
+
+        // To ask for bulbs that lost their power.
+        protected override bool KeepsSearching => true;
+
+        protected override bool IsAnswering(HueDevice device) => !device.Bridge.IsSilent;
+
+        // A bulb gives up after the first request without an answer, so the log says why.
+        protected override TimeSpan RestoreLimit => RequestTimeout + TimeSpan.FromSeconds(2);
+
+        /// <summary>How long the bridge gets to answer one request.</summary>
+        protected virtual TimeSpan RequestTimeout => TimeSpan.FromSeconds(5);
+
+        protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
+        protected override bool IsAnyMissing => _waiting.Count > 0 || ClientDefinitions.Exists(d => !_bridges.ContainsKey(d));
+
+        protected override void OnDisconnected()
         {
-            if (_instance != null) ThrowHueError(1, true, $"There can be only one instance of type {nameof(HueRGBDeviceProvider)}");
-            _instance = this;
+            _bridges.Clear();
+            _waiting.Clear();
+            _withoutPower = [];
+            _nextBridgeSearch = default;
         }
 
-        #endregion
-
-        #region Properties & Fields
-
-        private static HueRGBDeviceProvider _instance;
-
-        public static HueRGBDeviceProvider Instance => _instance ?? new HueRGBDeviceProvider();
-        public List<HueClientDefinition> ClientDefinitions { get; } = new();
-
-        #endregion
-
-        #region Methods
-
-        private void ThrowHueError(int errorCode, bool isCritical, string message = null) => Throw(new Exception(message), isCritical);
-
-
-        protected override void InitializeSDK()
+        /// <summary>Connects to a bridge. Tests put a simulated bridge here.</summary>
+        protected virtual HttpClient CreateClient(string ip) => new(new HttpClientHandler
         {
-            // Each client definition has its own connection initialized in LoadDevices
-        }
+            // A bridge signs its own certificate.
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+        }) { Timeout = RequestTimeout };
 
-        protected override IEnumerable<IRGBDevice> LoadDevices()
+        /// <summary>The bridges on the network, as Philips knows them.</summary>
+        protected virtual Task<IReadOnlyList<HueBridgeDiscovery.DiscoveredBridge>> FindBridgesAsync(CancellationToken cancellationToken) =>
+            HueBridgeDiscovery.DiscoverAsync(cancellationToken);
+
+        protected override async IAsyncEnumerable<HueDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            return LoadDevicesAsync().GetAwaiter().GetResult();
-        }
-
-        private async Task<IEnumerable<IRGBDevice>> LoadDevicesAsync()
-        {
-            List<IRGBDevice> devices = new List<IRGBDevice>();
-            var appSettings = AppSettings.GetSettings();
-
-            foreach (HueClientDefinition clientDefinition in ClientDefinitions)
+            foreach (var definition in ClientDefinitions)
             {
+                if (_bridges.ContainsKey(definition)) continue;
+                if (await ConnectAsync(definition, cancellationToken).ConfigureAwait(false) is not var (bridge, lights, modelIds)) continue;
+
+                _bridges[definition] = bridge;
+
+                _waiting.AddRange(lights.Select(light => (bridge, light, light.Owner != null ? modelIds.GetValueOrDefault(light.Owner.Rid, "") : "")));
+            }
+
+            foreach (var bulb in _waiting.ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (bulb.Bridge.IsSilent || await OpenAsync(bulb.Bridge, bulb.Light, bulb.ModelId).ConfigureAwait(false) is not { } device) continue;
+
+                _waiting.Remove(bulb);
+                yield return device;
+            }
+        }
+
+        // A bulb that was switched off at the wall comes back in its own colour,
+        // and the bridge does not send it ours again.
+        protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
+        {
+            var withoutPower = new HashSet<Guid>();
+            foreach (var (definition, bridge) in _bridges)
+            {
+                if (bridge.IsSilent && await FindAgainAsync(definition, cancellationToken).ConfigureAwait(false) is { } moved) bridge.Api = moved;
                 try
                 {
-                    // Initialize the Hue client with the IP and App Key
-                    
-                    if (appSettings.deviceHueBridgeClientKey == null || appSettings.deviceHueBridgeClientKey == "")
-                    {
-                        RegisterEntertainmentResult regResult = null;
-
-                        try
-                        {
-                            regResult = await LocalHueApi.RegisterAsync(clientDefinition.Ip, clientDefinition.AppKey, "RGB.NET");
-                        }
-                        catch (HueApi.Models.Exceptions.LinkButtonNotPressedException)
-                        {
-                            ThrowHueError(99, true, $"[Hue] Button must be pressed on Hue Bridge. Please press the button and restart Chromatics.");
-                            break;
-                        }
-
-                        if (regResult != null)
-                        {
-                            appSettings.deviceHueBridgeClientKey = regResult.Username;
-                            AppSettings.SaveSettings(appSettings);
-                        }
-
-                    }
-
-
-                    if (appSettings.deviceHueBridgeClientKey != null && appSettings.deviceHueBridgeClientKey != "")
-                    {
-                        Logger.WriteConsole(Enums.LoggerTypes.Devices, $"Registered with Hue Bridge: {appSettings.deviceHueBridgeClientKey}");
-
-                        var localHueApi = new LocalHueApi(clientDefinition.Ip, appSettings.deviceHueBridgeClientKey);
-
-                        // CLIP v2 splits Device from Light: the hardware model id (used by
-                        // HueDevice's per-bulb layout switch and by HueUpdateQueue's gamut
-                        // calculation) lives on Device.ProductData.ModelId, not Light. Each
-                        // Light has Owner.Rid pointing to its parent Device, so we fetch
-                        // devices once and build a Guid→modelId map for the join.
-                        Dictionary<Guid, string> modelIdByDeviceId = new();
-                        try
-                        {
-                            var devicesResponse = await localHueApi.Device.GetAllAsync();
-                            foreach (var d in devicesResponse.Data)
-                                modelIdByDeviceId[d.Id] = d.ProductData?.ModelId ?? "";
-                        }
-                        catch (Exception ex)
-                        {
-                            // Non-fatal — falls back to light.Type below, which only loses
-                            // accurate per-bulb layout/gamut. The bridge would be non-CLIP-v2
-                            // for this to fail, which is unsupported anyway.
-                            //
-                            // A bridge that times out or refuses the connection is the user's
-                            // network, so it reports to the console tab only (CHROMATICS-1X).
-                            bool unreachable = Chromatics.Helpers.NetworkFailureHelper.IsUnreachable(ex);
-                            Logger.WriteConsole(unreachable ? Enums.LoggerTypes.Devices : Enums.LoggerTypes.Error,
-                                $"[Hue] Failed to enumerate devices for model id lookup: {ex.Message}",
-                                forwardToSentry: !unreachable);
-                        }
-
-                        // Discover lights on the bridge
-                        var lights = await localHueApi.Light.GetAllAsync();
-
-                        // Adoption filter: only construct devices for bulbs the
-                        // user has explicitly adopted via the Hue adoption
-                        // dialog. Empty list = treat as "adopt everything"
-                        // (auto-adopt migration path — first launch after
-                        // upgrading from a pre-adoption build, the SettingsView
-                        // toggle handler seeds the list before LoadDevices
-                        // runs, so an empty list at this layer means we're
-                        // running through the legacy code path and should keep
-                        // the original "adopt everything" behaviour).
-                        var adopted = appSettings.deviceHueAdoptedDevices ?? new System.Collections.Generic.List<HueAdoptedDevice>();
-                        var adoptedIds = new System.Collections.Generic.HashSet<Guid>(adopted.Select(a => a.LightId));
-                        bool adoptEverything = adoptedIds.Count == 0;
-
-                        foreach (var light in lights.Data)
-                        {
-                            if (!adoptEverything && !adoptedIds.Contains(light.Id))
-                                continue;
-
-                            try
-                            {
-                                string modelId = "";
-                                if (light.Owner != null && modelIdByDeviceId.TryGetValue(light.Owner.Rid, out var m))
-                                    modelId = m;
-
-                                HueDeviceInfo deviceInfo = new HueDeviceInfo(light, modelId);
-                                var queue = new HueUpdateQueue(GetUpdateTrigger(), light, modelId, localHueApi);
-                                HueDevice device = new HueDevice(deviceInfo, queue);
-
-                                // Bulbs persisted-disabled in the Mapping tab
-                                // get the queue gated immediately so the brief
-                                // surface.Load → post-Load detach window in
-                                // RGBController can't drain a buffered LED
-                                // frame and send an UpdateLight to the bridge
-                                // before the disable flag is set. Hue's
-                                // CaptureOriginalStateAsync is harmless here
-                                // (it only reads), but Update sends colour +
-                                // power, which would visibly turn the bulb on.
-                                var deviceGuid = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(deviceInfo.DeviceName);
-                                if (Chromatics.Layers.MappingLayers.IsDeviceDisabled(deviceGuid))
-                                    queue.SetPerDeviceDisabled(true);
-
-                                // Snapshot the bulb's current state before the
-                                // surface starts pushing colour updates. Failures
-                                // are logged inside; we still add the device to
-                                // the surface so layers paint correctly even if
-                                // the snapshot didn't complete.
-                                await device.CaptureOriginalStateAsync().ConfigureAwait(false);
-
-                                devices.Add(device);
-                            }
-                            catch (Exception ex)
-                            {
-                                ThrowHueError(8, true, $"[Hue] Error setting up device for light {light.Id}: {ex.Message}");
-                            }
-                        }
-                    }
+                    foreach (var state in (await AskAsync(bridge.Api.ZigbeeConnectivity.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data)
+                        if (state.Status != ConnectivityStatus.connected && state.Owner != null) withoutPower.Add(state.Owner.Rid);
+                    bridge.IsSilent = false;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    ThrowHueError(9, true, $"[Hue] Unhandled error loading devices for client {clientDefinition.Ip}: {ex.Message}");
+                    bridge.IsSilent = true;
+                    withoutPower.UnionWith(OpenDevices.Where(d => d.Bridge == bridge).Select(d => d.OwnerId).Where(_withoutPower.Contains));
                 }
             }
 
-            return devices;
+            foreach (var device in OpenDevices)
+                if ((_withoutPower.Contains(device.OwnerId) || device.IsRefusing) && !withoutPower.Contains(device.OwnerId) && IsAnswering(device)) device.Repaint();
+            _withoutPower = withoutPower;
         }
 
-        protected override IDeviceUpdateTrigger CreateUpdateTrigger(int id, double updateRateHardLimit)
+        private async Task<(HueBridge Bridge, List<Light> Lights, Dictionary<Guid, string> ModelIds)?> ConnectAsync(HueClientDefinition definition, CancellationToken cancellationToken)
         {
-            // 100ms per bulb = 10 Hz. Without an explicit UpdateFrequency
-            // the trigger's Thread.Sleep throttle is skipped (gated on
-            // UpdateFrequency > 0) and every decorator tick produces an
-            // HTTP request, which blows past the bridge's ~10 req/s budget
-            // and causes it to reply with HTML error pages. JSON parsing
-            // then chokes and the `[Hue] JSON Exception` log fires. 10Hz/bulb
-            // keeps a single-bulb setup at the limit and multi-bulb setups
-            // at a manageable overshoot that the bridge usually absorbs.
-            return new HueDeviceUpdateTrigger(0.1);
-        }
-
-        // Before tearing down the provider, restore each bulb to the state
-        // we captured when we adopted it (colour, brightness, on/off), so
-        // the bridge returns to whatever the user had pre-Chromatics when
-        // they disable Hue in Settings or close Chromatics. Bulbs that
-        // failed to capture state get no restore call (logged inside the
-        // queue) — they keep whatever colour was last sent, which is a
-        // strict improvement over the previous unconditional TurnOff.
-        //
-        // Sequential, not parallel: the Hue bridge throttles concurrent CLIP v2
-        // PUTs aggressively (and the HueApi LocalHueApi instance is shared across
-        // all bulbs), so firing N requests at once silently dropped all but the
-        // first one. Sequential with a short pacing delay matches the bridge's
-        // ~10 req/s budget and gets every bulb.
-        //
-        // All work runs inside Task.Run so HueApi's HTTP continuations don't
-        // capture the Avalonia dispatcher (which the outer .Wait would block).
-        // Per-bulb timeout is 2s; total budget grows with device count, capped
-        // so a dead bridge can't hang shutdown forever.
-        //
-        // After the restore-pass, clearing _instance lets the next Instance
-        // access construct a fresh provider (prevents ObjectDisposedException
-        // on HueBridgeDialog reconnect or Settings re-toggle).
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
+            try
             {
+                var settings = AppSettings.GetSettings();
+                if (string.IsNullOrEmpty(settings.deviceHueBridgeClientKey))
+                {
+                    try
+                    {
+                        var registration = await AskAsync(LocalHueApi.RegisterAsync(definition.Ip, definition.AppKey, "RGB.NET", cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+                        if (registration == null) return null;
+                        settings.deviceHueBridgeClientKey = registration.Username;
+                        AppSettings.SaveSettings(settings);
+                    }
+                    catch (LinkButtonNotPressedException)
+                    {
+                        ReportMissing("Press the button on the Hue Bridge to let Chromatics in.");
+                        return null;
+                    }
+
+                    if (string.IsNullOrEmpty(settings.deviceHueBridgeClientKey)) return null;
+                }
+
+                var bridge = new LocalHueApi(definition.Ip, settings.deviceHueBridgeClientKey, CreateClient(definition.Ip));
+                var modelIds = await ReadModelIdsAsync(bridge, cancellationToken).ConfigureAwait(false);
+                var lights = (await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data;
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.", forwardToSentry: false);
+
+                await SaveBridgeIdAsync(bridge, settings, cancellationToken).ConfigureAwait(false);
+
+                // An empty list is from before lights could be picked, and means all of them.
+                var adopted = (settings.deviceHueAdoptedDevices ?? []).Select(a => a.LightId).ToHashSet();
+                return (new HueBridge(bridge), lights.Where(l => adopted.Count == 0 || adopted.Contains(l.Id)).ToList(), modelIds);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                ReportMissing("The Hue Bridge no longer accepts Chromatics. Pair it again in Settings.");
+                return null;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (await FindAgainAsync(definition, cancellationToken).ConfigureAwait(false) != null)
+                    return await ConnectAsync(definition, cancellationToken).ConfigureAwait(false);
+
+                ReportFailure($"could not load the lights of the bridge at {definition.Ip}", ex);
+                return null;
+            }
+        }
+
+        // So that the key goes to no other bridge when this one has to be found again.
+        private static async Task SaveBridgeIdAsync(LocalHueApi bridge, SettingsModel settings, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var id = (await AskAsync(bridge.Bridge.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data.FirstOrDefault()?.BridgeId;
+                if (string.IsNullOrEmpty(id) || id == settings.deviceHueBridgeId) return;
+
+                settings.deviceHueBridgeId = id;
+                AppSettings.SaveSettings(settings);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Hue] no bridge id: {ex.Message}");
+            }
+        }
+
+        private static bool IsAnotherBridge(HueBridgeDiscovery.DiscoveredBridge found, string ourId) =>
+            !string.IsNullOrEmpty(found.Id) && !string.IsNullOrEmpty(ourId) && !string.Equals(found.Id, ourId, StringComparison.OrdinalIgnoreCase);
+
+        // A router can give the bridge another address. Saves the new one, if a
+        // bridge there knows our key.
+        private async Task<LocalHueApi> FindAgainAsync(HueClientDefinition definition, CancellationToken cancellationToken)
+        {
+            var settings = AppSettings.GetSettings();
+            if (DateTime.UtcNow < _nextBridgeSearch || string.IsNullOrEmpty(settings.deviceHueBridgeClientKey)) return null;
+            _nextBridgeSearch = DateTime.UtcNow + _searchPause;
+
+            foreach (var found in await FindBridgesAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var ip = found.InternalIp;
+                if (ip == definition.Ip || IsAnotherBridge(found, settings.deviceHueBridgeId)) continue;
+
+                var client = CreateClient(ip);
+                var isOurs = false;
                 try
                 {
-                    var devices = Devices.OfType<HueDevice>().ToList();
-                    if (devices.Count > 0)
-                    {
-                        // Step 1: gate every queue so the trigger thread stops sending
-                        // colour updates before we issue the restore. Without this
-                        // gate the trigger could fire one more Update() per bulb
-                        // after we've already sent the restore, racing the bridge
-                        // into the wrong final state — which manifested as
-                        // "sometimes only one bulb actually turned off".
-                        foreach (var d in devices)
-                            d.BeginShutdown();
+                    var bridge = new LocalHueApi(ip, settings.deviceHueBridgeClientKey, client);
+                    if ((await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data is not { Count: > 0 }) continue;
 
-                        // Per-bulb budget covers the retried PUTs plus the
-                        // verify GET and a possible repair PUT (worst case a
-                        // few seconds when the bridge is shedding load).
-                        int totalBudgetSec = Math.Min(30, 2 + devices.Count * 4);
-                        Task.Run(async () =>
-                        {
-                            // Step 2: brief grace window so any Update() that was already
-                            // mid-flight (holding _lock) finishes its HTTP send before we
-                            // start the restore. New Update() calls hit the _shuttingDown
-                            // gate and return immediately.
-                            await Task.Delay(150).ConfigureAwait(false);
-
-                            // Step 3: sequential restore with pacing — Hue bridge throttles
-                            // concurrent CLIP v2 PUTs and will silently drop most of them
-                            // when fired in parallel. Sequential with a short pacing delay
-                            // matches the bridge's request budget and gets every bulb.
-                            foreach (var d in devices)
-                            {
-                                try
-                                {
-                                    var restore = d.RestoreOriginalStateAsync();
-                                    var completed = await Task.WhenAny(restore, Task.Delay(5000)).ConfigureAwait(false);
-                                    if (completed != restore)
-                                        Logger.WriteConsole(Enums.LoggerTypes.Devices, $"[Hue] Restore timed out for {d.DeviceInfo.DeviceName}");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Logger.WriteConsole(Enums.LoggerTypes.Devices, $"[Hue] Restore failed for {d.DeviceInfo.DeviceName}: {ex.Message}");
-                                }
-                                await Task.Delay(200).ConfigureAwait(false);
-                            }
-                        }).Wait(TimeSpan.FromSeconds(totalBudgetSec));
-                    }
+                    Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] The bridge moved from {definition.Ip} to {ip}.", forwardToSentry: false);
+                    settings.deviceHueBridgeIP = definition.Ip = ip;
+                    AppSettings.SaveSettings(settings);
+                    isOurs = true;
+                    return bridge;
                 }
-                catch { }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[Hue] not our bridge: {ex.Message}");
+                }
+                finally
+                {
+                    if (!isOurs) client.Dispose();
+                }
             }
-
-            base.Dispose(disposing);
-
-            if (ReferenceEquals(_instance, this))
-                _instance = null;
+            return null;
         }
 
-        #endregion
+        // HueApi cannot cancel a request.
+        private static async Task<T> AskAsync<T>(Task<T> request, CancellationToken cancellationToken)
+        {
+            request.OnLateFailure(ex => System.Diagnostics.Debug.WriteLine($"[Hue] late answer: {ex.Message}"));
+            return await request.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+        }
+
+        // The model decides the layout and the colours a light can show. The
+        // bridge keeps it on the device that owns the light. Without it the
+        // light still works, with less accurate colours.
+        private async Task<Dictionary<Guid, string>> ReadModelIdsAsync(LocalHueApi bridge, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await AskAsync(bridge.Device.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data.ToDictionary(d => d.Id, d => d.ProductData?.ModelId ?? "");
+            }
+            catch (Exception ex) when (ex is not UnauthorizedAccessException && !cancellationToken.IsCancellationRequested)
+            {
+                ReportFailure("could not read the models of the lights", ex);
+                return [];
+            }
+        }
+
+        private async Task<HueDevice> OpenAsync(HueBridge bridge, Light light, string modelId)
+        {
+            try
+            {
+                var loop = GetUpdateLoop();
+                loop.MinUpdateInterval = TimeSpan.FromMilliseconds(100);
+                loop.RetryDelay = TimeSpan.FromMilliseconds(500);
+
+                var device = new HueDevice(MakeId(light.Id.ToString()), new HueDeviceInfo(light, modelId), new HueUpdateQueue(loop, light, modelId, bridge));
+                PauseIfDisabled(device);
+                return await device.CaptureOriginalStateAsync().ConfigureAwait(false) ? device : null;
+            }
+            catch (Exception ex)
+            {
+                ReportFailure($"failed to set up light {light.Id}", ex);
+                return null;
+            }
+        }
+
+        // A busy bridge refuses a few requests in a row without being gone.
+        private static RGBDeviceProviderOptions CreateOptions() => new() { Watch = { FailuresUntilDisconnected = 10 } };
     }
-
-    
-
-    
 }

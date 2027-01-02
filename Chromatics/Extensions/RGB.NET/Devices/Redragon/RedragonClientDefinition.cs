@@ -38,7 +38,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
         // than one Redragon mouse of the same model plugged in.
         public string DevicePath { get; }
 
-        // Single-LED model — every Redragon mouse on this protocol exposes
+        // Single-LED model - every Redragon mouse on this protocol exposes
         // exactly one addressable colour zone (the logo + DPI underglow
         // share one register). Hard-coded so the Device + UpdateQueue
         // don't have to carry it.

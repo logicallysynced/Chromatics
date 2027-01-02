@@ -1,13 +1,16 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Chromatics.Core;
+using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.Layers;
 using Chromatics.ViewModels.Mapping;
+using Chromatics.Views.Dialogs;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -16,12 +19,17 @@ namespace Chromatics.Views.Mapping
     public partial class MappingView : UserControl
     {
         private TabControl _hostTab;
+        private Window _hostWindow;
+        private IDisposable _deviceHold;
+        private MappingViewModel _vm;
 
         public MappingView()
         {
             InitializeComponent();
             AttachedToVisualTree += OnAttached;
             DetachedFromVisualTree += OnDetached;
+            // Another tab being selected takes the DataContext away.
+            DataContextChanged += (_, _) => _vm = DataContext as MappingViewModel ?? _vm;
         }
 
         private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
@@ -29,9 +37,10 @@ namespace Chromatics.Views.Mapping
             _hostTab = this.FindAncestorOfType<TabControl>();
             if (_hostTab != null)
                 _hostTab.SelectionChanged += OnTabSelectionChanged;
-
-            if (DataContext is MappingViewModel vm)
-                vm.RefreshRotatingTip();
+            _hostWindow = this.FindAncestorOfType<Window>();
+            if (_hostWindow != null)
+                _hostWindow.PropertyChanged += OnWindowPropertyChanged;
+            HoldDevicesWhileOpen();
         }
 
         private void OnDetached(object sender, VisualTreeAttachmentEventArgs e)
@@ -41,32 +50,59 @@ namespace Chromatics.Views.Mapping
                 _hostTab.SelectionChanged -= OnTabSelectionChanged;
                 _hostTab = null;
             }
+            if (_hostWindow != null)
+            {
+                _hostWindow.PropertyChanged -= OnWindowPropertyChanged;
+                _hostWindow = null;
+            }
+            HoldDevicesWhileOpen();
         }
 
-        // Default Avalonia TabControl keeps every TabItem's content materialised
-        // and just hides the inactive ones — so neither AttachedToVisualTree
-        // nor IsVisibleProperty change on this UserControl fire when the user
-        // switches tabs. Subscribing to the parent TabControl's
-        // SelectionChanged is the reliable signal: when the new SelectedContent
-        // is this view, the Mapping tab just became active.
+        private void OnWindowPropertyChanged(object sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == IsVisibleProperty || e.Property == Window.WindowStateProperty) HoldDevicesWhileOpen();
+        }
+
+        // The tab lists, previews and edits connected devices, so it needs them
+        // even when they are released because the game is not running.
+        private void HoldDevicesWhileOpen()
+        {
+            var isOpen = _hostWindow is { IsVisible: true } window && window.WindowState != WindowState.Minimized
+                && _hostTab?.SelectedItem is TabItem tab && ReferenceEquals(tab.Content, this);
+
+            if (_vm != null) _vm.IsOnScreen = isOpen;
+            if (isOpen) _deviceHold ??= RGBController.Control.Hold();
+            else
+            {
+                _vm?.StopIdentifying();
+                _deviceHold?.Dispose();
+                _deviceHold = null;
+            }
+        }
+
+        // A ComboBox inside a tab raises this event too.
         private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (sender is TabControl tc
-                && ReferenceEquals(tc.SelectedContent, this)
-                && DataContext is MappingViewModel vm)
-            {
-                vm.RefreshRotatingTip();
-            }
+            if (!ReferenceEquals(e.Source, sender)) return;
+            HoldDevicesWhileOpen();
+            if (_vm is { IsOnScreen: true }) _vm.RefreshRotatingTip();
         }
 
         private async void OnImportClick(object sender, RoutedEventArgs e)
         {
+            try { await ImportAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not import layers: {ex.Message}"); }
+        }
+
+        private async Task ImportAsync()
+        {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
+            var loc = LocalizationService.Instance;
 
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Import Chromatics Layers",
+                Title = loc["Import Chromatics Layers"],
                 AllowMultiple = false,
                 FileTypeFilter = new List<FilePickerFileType> { ImportableLayerFileType }
             });
@@ -83,33 +119,40 @@ namespace Chromatics.Views.Mapping
             var (valid, reason) = await Task.Run(() => FileOperationsHelper.ValidateLayerFile(path));
             if (!valid)
             {
-                await ShowMessageDialog(owner,
-                    "Invalid File",
-                    $"The selected file cannot be imported.\n\n{reason}",
-                    isError: true);
+                await DialogService.ShowAsync(loc["Invalid File"],
+                    $"{loc["The selected file cannot be imported."]}\n\n{loc[reason]}", owner);
                 return;
             }
 
-            // Confirm before overwriting — import is destructive.
-            bool confirmed = await ShowConfirmDialog(owner,
-                "Import Layers",
-                "Importing will overwrite all current layer mappings for every device.\n\nThis cannot be undone. Continue?");
+            bool confirmed = await DialogService.ConfirmAsync(loc["Import Layers"],
+                loc["This replaces the layers of every device in the file. Other devices keep theirs, and your current layers are backed up first. Continue?"],
+                loc["Continue"], loc["Cancel"], owner);
             if (!confirmed) return;
 
-            await Task.Run(() => MappingLayers.ImportMappingsFromPath(path));
+            if (!await Task.Run(() => MappingLayers.ImportMappingsFromPath(path)))
+            {
+                await DialogService.ShowAsync(loc["Nothing imported"],
+                    loc["The file has no layers for the devices that are connected. Your layers have not changed. The Console tab has details."], owner);
+                return;
+            }
 
-            if (DataContext is MappingViewModel vm)
-                vm.ReloadAfterImport();
+            _vm?.ReloadAfterImport();
         }
 
         private async void OnExportClick(object sender, RoutedEventArgs e)
+        {
+            try { await ExportAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not export layers: {ex.Message}"); }
+        }
+
+        private async Task ExportAsync()
         {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
 
             var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Export Chromatics Layers",
+                Title = LocalizationService.Instance["Export Chromatics Layers"],
                 SuggestedFileName = "layers",
                 DefaultExtension = "chromatics4",
                 FileTypeChoices = new List<FilePickerFileType> { LayerFileType }
@@ -122,89 +165,16 @@ namespace Chromatics.Views.Mapping
             await Task.Run(() => MappingLayers.ExportMappingsToPath(path));
         }
 
-        private static async Task<bool> ShowConfirmDialog(Window owner, string title, string message)
-        {
-            var result = false;
-
-            var dialog = new Window
-            {
-                Title = title,
-                Width = 400,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height,
-            };
-
-            var yesBtn = new Button { Content = "Continue", MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-            var noBtn  = new Button { Content = "Cancel",   MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-
-            yesBtn.Click += (_, _) => { result = true;  dialog.Close(); };
-            noBtn.Click  += (_, _) => { result = false; dialog.Close(); };
-
-            dialog.Content = new StackPanel
-            {
-                Margin  = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    new StackPanel
-                    {
-                        Orientation         = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing             = 8,
-                        Children            = { noBtn, yesBtn },
-                    }
-                }
-            };
-
-            await dialog.ShowDialog(owner);
-            return result;
-        }
-
-        private static async Task ShowMessageDialog(Window owner, string title, string message, bool isError = false)
-        {
-            var dialog = new Window
-            {
-                Title = title,
-                Width = 400,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height,
-            };
-
-            var okBtn = new Button { Content = "OK", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
-            okBtn.Click += (_, _) => dialog.Close();
-
-            dialog.Content = new StackPanel
-            {
-                Margin  = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    new StackPanel
-                    {
-                        Orientation         = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Children            = { okBtn },
-                    }
-                }
-            };
-
-            await dialog.ShowDialog(owner);
-        }
-
         // Export uses only the current Chromatics-4 extension.
-        private static readonly FilePickerFileType LayerFileType = new("Chromatics Layer Files")
+        private static FilePickerFileType LayerFileType => new(LocalizationService.Instance["Chromatics Layer Files"])
         {
             Patterns = new[] { "*.chromatics4" }
         };
 
-        // Import accepts all known Chromatics layer extensions — the file content
+        // Import accepts all known Chromatics layer extensions - the file content
         // is validated by ValidateLayerFile regardless of extension, so a valid
         // Chromatics-2 or -3 payload loads cleanly on a Chromatics-4 install.
-        private static readonly FilePickerFileType ImportableLayerFileType = new("Chromatics Layer Files")
+        private static FilePickerFileType ImportableLayerFileType => new(LocalizationService.Instance["Chromatics Layer Files"])
         {
             Patterns = new[] { "*.chromatics4", "*.chromatics3", "*.chromatics2" }
         };

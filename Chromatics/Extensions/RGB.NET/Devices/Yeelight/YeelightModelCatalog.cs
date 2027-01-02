@@ -1,21 +1,21 @@
 using RGB.NET.Core;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
     // Maps SSDP `model` strings reported by Yeelight bulbs to a friendly
     // device-type classification for the Mapping tab. Lets a Lightstrip Plus
-    // show up as `LedStripe`, a Bedside Lamp as `Lamp`, a regular bulb as
-    // `LightBulb`, etc., rather than every device falling into a single
-    // generic bucket.
+    // show up as `LedStripe`, a Bedside Lamp as `Lamp` and so on,
+    // rather than every device falling into a single generic bucket.
     //
     // Source for model strings: https://www.yeelight.com/en_US/developer
     // (the Inter-Operation Spec) plus the LAN-spec community wiki. New
-    // models periodically ship with new strings — when an unknown one is
-    // encountered we fall back to LightBulb, which is the most common form.
+    // models periodically ship with new strings - when an unknown one is
+    // encountered we call it a bulb, which is the most common form.
     //
     // **Single-LED constraint.** The Yeelight LAN protocol's set_rgb /
-    // bg_set_rgb commands paint an entire device one colour at a time —
+    // bg_set_rgb commands paint an entire device one colour at a time -
     // there's no per-zone API for light strips, gradient bulbs, or matrix
     // devices. Models that have a "background light" element (Bedside Lamp
     // 2, some ceiling lights) are the only exception and get two LEDs via
@@ -79,7 +79,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             ["lamp1"]    = new("lamp1",    "Lamp 1",               RGBDeviceType.LedController),
             ["lamp15"]   = new("lamp15",   "Smart Lamp",           RGBDeviceType.LedController),
 
-            // Ceiling lights — single-colour from the LAN protocol's perspective
+            // Ceiling lights - single-colour from the LAN protocol's perspective
             ["ceiling"]   = new("ceiling",   "Ceiling Light",      RGBDeviceType.LedController),
             ["ceiling1"]  = new("ceiling1",  "Ceiling Light 1",    RGBDeviceType.LedController),
             ["ceiling2"]  = new("ceiling2",  "Ceiling Light 2",    RGBDeviceType.LedController),
@@ -103,8 +103,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             ["cube1"]    = new("cube1",    "Cube Light 1",         RGBDeviceType.LedMatrix),
         };
 
-        // Look up a model. Unknown models fall back to a generic LightBulb
-        // entry — Yeelight ships new bulbs faster than we can catalog them
+        // Look up a model. Unknown models fall back to a generic bulb
+        // entry - Yeelight ships new bulbs faster than we can catalog them
         // and the LAN protocol behaviour is consistent across the line.
         public static ProductInfo GetOrDefault(string model)
         {
@@ -113,6 +113,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
             string key = model.Trim().ToLowerInvariant();
             if (_byModel.TryGetValue(key, out var info)) return info;
+
+            // Versions before 4.5.55 saved the name instead of the model, and put
+            // "Yeelight" before one they did not know each time it was saved.
+            while (key.StartsWith("yeelight ")) key = key[9..];
+            if (_byModel.TryGetValue(key, out info)) return info;
+            if (_byModel.Values.FirstOrDefault(p => p.DisplayName.ToLowerInvariant() == key) is { } named) return named;
+            if (key == "bulb") return GetOrDefault(null);
+            model = model.Trim()[^key.Length..];
             return new ProductInfo(model, $"Yeelight {model}", RGBDeviceType.LedController);
         }
     }

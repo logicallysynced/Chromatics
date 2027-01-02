@@ -35,6 +35,7 @@ namespace Chromatics.Views
                 try
                 {
                     var bridges = await HueBridgeDiscovery.DiscoverAsync(_discoveryCts.Token);
+                    if (!IsVisible) return;
                     DiscoveryProgress.IsVisible = false;
 
                     if (bridges.Count == 0)
@@ -71,7 +72,7 @@ namespace Chromatics.Views
         private void OnUseDiscoveredBridge(object sender, RoutedEventArgs e)
         {
             // Tag carries the IP. Plant it in the manual textbox so the
-            // existing Submit path can run unmodified — single source of
+            // existing Submit path can run unmodified - single source of
             // truth for the IP that will be paired against.
             if (sender is Button b && b.Tag is string ip)
                 IpText.Text = ip;
@@ -85,7 +86,7 @@ namespace Chromatics.Views
 
         // Pair against the bridge directly (no provider load) so the caller
         // can run the adoption dialog before any bulbs are attached to the
-        // surface. Returns BridgeIp + BridgeKey on success — the caller
+        // surface. Returns BridgeIp + BridgeKey on success - the caller
         // saves them and proceeds to adoption.
         //
         // LocalHueApi.RegisterAsync does the link-button handshake; the
@@ -128,7 +129,7 @@ namespace Chromatics.Views
             }
             catch (Exception ex)
             {
-                // User-initiated pairing — connection refused / unreachable /
+                // User-initiated pairing - connection refused / unreachable /
                 // wrong IP / TLS handshake failures are all expected outcomes
                 // of "user typed something into the IP box and pressed Submit".
                 // The status line already tells them the pair failed and which

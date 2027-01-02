@@ -1,58 +1,39 @@
-using Chromatics.Extensions.RGB.NET.ColorCorrections;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using Chromatics.Helpers;
+using HidSharp;
 using RGB.NET.Core;
+using System.Collections.Generic;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    public class AlienwareDevice : AbstractRGBDevice<AlienwareDeviceInfo>
+    public class AlienwareDevice(DeviceId id, AlienwareDeviceInfo info, AlienwareUpdateQueue updateQueue, AlienwareClientDefinition def, HidStream stream, IHidControl control, string devicePath)
+        : OwnDevice<AlienwareDeviceInfo>(id, info, updateQueue, stream)
     {
-        private readonly AlienwareUpdateQueue _updateQueue;
-        private readonly AlienwareClientDefinition _def;
+        // Not the saved path, because the keyboard can be in another port by now.
+        public override string DevicePath => devicePath;
 
-        public AlienwareDevice(AlienwareDeviceInfo info, AlienwareUpdateQueue updateQueue, AlienwareClientDefinition def)
-            : base(info, updateQueue)
+        /// <summary>The LEDs it had in 4.4, if they were others.</summary>
+        public IReadOnlyList<LedId> EarlierLeds => AlienwareDefaultKeymap.EarlierLeds(def);
+
+        public override void Close()
         {
-            _updateQueue = updateQueue;
-            _def = def;
-            InitializeLayout();
+            control?.Dispose();
+            base.Close();
         }
 
-        public AlienwareClientDefinition Definition => _def;
-
-        public void BeginShutdown() => _updateQueue.BeginShutdown();
-        public void SetPerDeviceDisabled(bool disabled) => _updateQueue.SetPerDeviceDisabled(disabled);
-        public void ResetCache() => _updateQueue.ResetCache();
-
-        public void SetPerDeviceBrightness(PerDeviceBrightnessCorrection correction)
-            => _updateQueue.SetPerDeviceBrightness(correction);
-
-        // Layout decision is per dialect:
-        //
-        //   Per-key keyboards (V5 notebook, V8 external) — apply the
-        //   default ANSI 104 QWERTY keymap so Highlight / Keybind layers
-        //   light approximately the right keys out of the box. Lights
-        //   past the first 104 surface as Custom* in a tail row below
-        //   the keyboard. Where the firmware's enumeration order doesn't
-        //   match standard matrix-scan order the user can remap via
-        //   the Mapping tab. See AlienwareDefaultKeymap for the
-        //   reasoning + tradeoff.
-        //
-        //   Zone-based chassis (V4) — each light is an opaque per-board
-        //   zone (Front, Rear, Left, Right, Logo, etc.) with no
-        //   universal layout. Surface as Custom1..N in a synthetic
-        //   grid; user positions them in the Mapping tab.
-        private void InitializeLayout()
+        // Zones have no known places. The user puts them where they belong in the
+        // Mappings tab.
+        protected override void InitializeLeds(LedCollection.Builder leds)
         {
-            int count = System.Math.Max(1, _def.LightCount);
+            int count = System.Math.Max(1, def.LightCount);
 
-            if (_def.ApiVersion == AlienwareApiVersion.PerKeyV5
-                || _def.ApiVersion == AlienwareApiVersion.PerKeyV8)
+            if (def.ApiVersion == AlienwareApiVersion.PerKeyV5
+                || def.ApiVersion == AlienwareApiVersion.PerKeyV8)
             {
-                var keymap = AlienwareDefaultKeymap.BuildAnsi104(count);
-                foreach (var entry in keymap)
+                foreach (var entry in AlienwareDefaultKeymap.Build(def))
                 {
-                    var led = AddLed(entry.LedId, entry.Location, entry.Size);
-                    if (led != null) led.Shape = Shape.Rectangle;
+                    var led = leds.Add(entry.LedId, entry.Location, entry.Size);
+                    led.Shape = Shape.Rectangle;
                 }
                 return;
             }
@@ -64,11 +45,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             {
                 int col = i % cols;
                 int row = i / cols;
-                var led = AddLed(
+                var led = leds.Add(
                     (LedId)((int)LedId.Custom1 + i),
                     new Point(col * cell, row * cell),
                     new Size(cell, cell));
-                if (led != null) led.Shape = Shape.Rectangle;
+                led.Shape = Shape.Rectangle;
             }
         }
     }

@@ -2,28 +2,21 @@ using Chromatics.Views;
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Chromatics.Core
 {
     /// <summary>
-    /// Single point of entry for "Chromatics is dying, do the dialog +
-    /// telemetry + force-kill dance". Wired into every place an exception
-    /// can get out of our control: AppDomain.UnhandledException,
-    /// TaskScheduler.UnobservedTaskException, the Avalonia message-loop
-    /// try/catch in Program.Main, and App.OnFrameworkInitializationCompleted.
-    ///
-    /// Re-entrant calls are short-circuited to a hard kill — without that, a
-    /// secondary throw inside the dialog's own bootstrap (e.g. Avalonia
-    /// service init failing) loops back into HandleCrash and never lets the
-    /// process die.
+    /// The one path for a fatal error: shows the crash window, then ends the
+    /// process.
     /// </summary>
     public static class CrashHandler
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-        private static readonly System.Threading.Lock _gate = new();
-        private static bool _alreadyHandling;
+        private static readonly Lock _gate = new();
+        private static Thread _handler;
 
         /// <summary>
         /// Capture, prompt, kill. Returns only if a debugger is attached
@@ -33,20 +26,24 @@ namespace Chromatics.Core
         {
             if (ex == null) ex = new Exception("Unknown unhandled exception (non-CLR object thrown)");
 
-            // Under a debugger, leave handling to the IDE — no Sentry, no
+            // Under a debugger, leave handling to the IDE - no Sentry, no
             // dialog, no kill. The break-on-unhandled flow takes over.
             if (Debugger.IsAttached) return;
 
-            // Re-entrancy guard. A throw inside CrashFeedbackDialog/CrashApp
-            // bootstrap would loop back here; on the second hit we just kill.
+            Thread first;
             lock (_gate)
             {
-                if (_alreadyHandling)
-                {
-                    try { Process.GetCurrentProcess().Kill(); } catch { }
-                    return;
-                }
-                _alreadyHandling = true;
+                first = _handler;
+                _handler ??= Thread.CurrentThread;
+            }
+            if (first != null)
+            {
+                // The crash window itself failed, or the thread that runs it did.
+                if (first == Thread.CurrentThread || IsUiThread()) Kill();
+
+                // The window for the first crash is still open. Returning would
+                // let the runtime end the process while the user types.
+                Thread.Sleep(Timeout.Infinite);
             }
 
             try
@@ -68,15 +65,21 @@ namespace Chromatics.Core
             }
             finally
             {
-                // Process.Kill — Sentry's already been flushed inside the
-                // dialog flow (CaptureCrash + SubmitFeedback both block on
-                // Flush). Use the OS terminate so background threads
-                // (Sentry.Profiling EventPipe, RGB.NET timer, Sharlayan
-                // polling, Hue update trigger) can't keep the process alive
-                // as a zombie.
+                // Background threads would keep the process alive otherwise.
                 try { SentryService.Shutdown(); } catch { }
-                try { Process.GetCurrentProcess().Kill(); } catch { }
+                Kill();
             }
+        }
+
+        private static bool IsUiThread()
+        {
+            try { return Avalonia.Application.Current != null && Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); }
+            catch { return false; }
+        }
+
+        private static void Kill()
+        {
+            try { Process.GetCurrentProcess().Kill(); } catch { }
         }
     }
 }

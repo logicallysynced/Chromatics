@@ -43,7 +43,7 @@ public class FileOperationsHelperTests
     [Fact]
     public void ValidateLayerJson_NewFormatWithSchemaVersionAndLayers_ReturnsValid()
     {
-        const string json = """{"schemaVersion":3,"layers":{},"deviceLayouts":{}}""";
+        const string json = """{"schemaVersion":3,"layers":{"0":{}},"deviceLayouts":{}}""";
 
         var (valid, _) = FileOperationsHelper.ValidateLayerJson(json);
 
@@ -53,7 +53,7 @@ public class FileOperationsHelperTests
     [Fact]
     public void ValidateLayerJson_LegacyFormatAllIntegerKeys_ReturnsValid()
     {
-        // The legacy format is a bare ConcurrentDictionary<int, Layer> — every
+        // The legacy format is a bare ConcurrentDictionary<int, Layer> - every
         // top-level key is an integer layer ID.
         const string json = """{"1":{},"2":{}}""";
 

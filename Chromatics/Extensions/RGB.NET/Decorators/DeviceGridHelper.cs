@@ -2,6 +2,7 @@ using Chromatics.Core;
 using Chromatics.Helpers;
 using Chromatics.Localization;
 using Chromatics.Layers;
+using Chromatics.ViewModels.Mapping;
 using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
@@ -9,14 +10,14 @@ using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    internal static class DeviceGridHelper
+    public static class DeviceGridHelper
     {
         // Returns a row/col grid for the LEDs in the group. Tries three sources
-        // in order: keyboard layout grid, device mapping overrides (X/Y from the
-        // Mappings tab), and finally a synthetic default grid.
-        internal static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(ListLedGroup ledGroup)
+        // in order: the US keyboard grid, the Mappings tab once the user has moved
+        // a key there, and finally a synthetic default grid.
+        public static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
         {
-            var kbGrid = KeyLocalization.GetActiveGrid(AppSettings.GetSettings().keyboardLayout);
+            var kbGrid = _keyboard;
             if (HasCoverage(ledGroup, kbGrid))
             {
                 int maxR = kbGrid.Values.Max(p => p[0]);
@@ -24,16 +25,21 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 return (kbGrid, maxR, maxC);
             }
 
-            // Try device mapping overrides (positions from the Mappings tab)
             var overrideGrid = BuildFromMappingOverrides(ledGroup);
             if (overrideGrid != null)
                 return overrideGrid.Value;
 
-            // Fallback: build a default grid from LED ordering
             return BuildDefaultGrid(ledGroup);
         }
 
-        private static bool HasCoverage(ListLedGroup ledGroup, Dictionary<LedId, int[]> grid)
+        // The two keys only ISO keyboards have sit in gaps of the US grid.
+        private static readonly Dictionary<LedId, int[]> _keyboard = new(KeyLocalization.QWERTY_Grid)
+        {
+            [LedId.Keyboard_NonUsTilde] = [3, 12],
+            [LedId.Keyboard_NonUsBackslash] = [4, 1],
+        };
+
+        private static bool HasCoverage(EffectLedGroup ledGroup, Dictionary<LedId, int[]> grid)
         {
             foreach (var led in ledGroup)
                 if (grid.ContainsKey(led.Id))
@@ -41,7 +47,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             return false;
         }
 
-        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol)? BuildFromMappingOverrides(ListLedGroup ledGroup)
+        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol)? BuildFromMappingOverrides(EffectLedGroup ledGroup)
         {
             var leds = ledGroup.ToArray();
             if (leds.Length == 0) return null;
@@ -49,24 +55,26 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             var device = leds[0].Device;
             if (device == null) return null;
 
-            // Use the same GUID generation as RGBController
-            var deviceId = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(device.DeviceInfo.DeviceName);
-            var overrides = MappingLayers.GetDeviceLayoutOverrides(deviceId);
+            var overrides = MappingLayers.GetDeviceLayoutOverrides(RGBController.GetDeviceGuid(device));
             if (overrides.Count == 0) return null;
 
-            var matched = new Dictionary<LedId, (double x, double y)>();
-            foreach (var led in leds)
+            var centres = LightPositions.Read(device);
+            if (RazerMouseLights.IsRazerMouse(device))
             {
-                if (overrides.TryGetValue(led.Id, out var pos))
-                    matched[led.Id] = (pos.X, pos.Y);
+                var real = RazerMouseLights.Names(device.DeviceInfo.Model);
+                centres = centres.Where(c => real.ContainsKey(c.Key)).ToDictionary();
             }
 
-            if (matched.Count < 2) return null;
+            var keys = centres.Keys.OrderBy(id => (int)id).ToList();
+            if (!keys.Any(overrides.ContainsKey)) return null;
 
-            return NormalizeToGrid(matched);
+            var places = LightPositions.Place(keys, LightPositions.Start(keys, centres), overrides);
+            var matched = leds.Where(l => places.ContainsKey(l.Id)).ToDictionary(l => l.Id, l => places[l.Id]);
+
+            return matched.Count < 2 ? null : ToGrid(matched);
         }
 
-        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) BuildDefaultGrid(ListLedGroup ledGroup)
+        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) BuildDefaultGrid(EffectLedGroup ledGroup)
         {
             var leds = ledGroup.ToArray();
             int count = leds.Length;
@@ -90,32 +98,22 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             return (grid, Math.Max(0, rows - 1), Math.Max(0, cols - 1));
         }
 
-        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) NormalizeToGrid(Dictionary<LedId, (double x, double y)> positions)
+        private static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) ToGrid(Dictionary<LedId, (double X, double Y)> places)
         {
-            double minX = positions.Values.Min(p => p.x);
-            double maxX = positions.Values.Max(p => p.x);
-            double minY = positions.Values.Min(p => p.y);
-            double maxY = positions.Values.Max(p => p.y);
+            var rows = Lines(places.Values.Select(p => p.Y), LightPositions.CellHeight);
+            var cols = Lines(places.Values.Select(p => p.X), LightPositions.CellWidth);
 
-            double rangeX = maxX - minX;
-            double rangeY = maxY - minY;
-            if (rangeX < 0.01) rangeX = 1;
-            if (rangeY < 0.01) rangeY = 1;
+            return (places.ToDictionary(p => p.Key, p => new[] { rows.Of(p.Value.Y), cols.Of(p.Value.X) }), rows.Last, cols.Last);
+        }
 
-            // Scale to a grid roughly matching keyboard proportions (6 rows x 22 cols)
-            int gridRows = 5;
-            int gridCols = Math.Max(5, (int)(gridRows * rangeX / rangeY));
-
-            var grid = new Dictionary<LedId, int[]>();
-            foreach (var (id, (x, y)) in positions)
-            {
-                int r = (int)Math.Round((y - minY) / rangeY * gridRows);
-                int c = (int)Math.Round((x - minX) / rangeX * gridCols);
-                grid[id] = [Math.Clamp(r, 0, gridRows), Math.Clamp(c, 0, gridCols)];
-            }
-
-            return (grid, gridRows, gridCols);
+        // Keys far apart must not leave many empty lines between them, or an
+        // effect that crosses the grid would miss every light most of the time.
+        private static (Func<double, int> Of, int Last) Lines(IEnumerable<double> places, double cell)
+        {
+            var all = places.ToList();
+            double first = all.Min(), range = all.Max() - first;
+            int last = Math.Min((int)Math.Round(range / cell), all.Count - 1);
+            return (place => last == 0 ? 0 : (int)Math.Round((place - first) / range * last), last);
         }
     }
-
 }

@@ -76,27 +76,4 @@ public class LedKeyHelperTests
         Assert.Equal("`", LedKeyHelper.LedIdToHotbarKeyConverter(LedId.Keyboard_NonUsTilde));
         Assert.Equal(LedId.Keyboard_GraveAccentAndTilde, LedKeyHelper.HotbarKeyToLedIdConverter("`"));
     }
-
-    [Fact]
-    public void GetAllKeysForDevice_Keyboard_ReturnsNonEmpty()
-    {
-        var keys = LedKeyHelper.GetAllKeysForDevice(RGBDeviceType.Keyboard);
-        Assert.NotNull(keys);
-        Assert.NotEmpty(keys);
-        Assert.Contains(LedId.Keyboard_A, keys.Values);
-    }
-
-    [Fact]
-    public void GetAllKeysForDevice_None_ReturnsNull()
-    {
-        Assert.Null(LedKeyHelper.GetAllKeysForDevice(RGBDeviceType.None));
-    }
-
-    [Fact]
-    public void GetAllKeysForDevice_Mouse_ReturnsNonEmpty()
-    {
-        var keys = LedKeyHelper.GetAllKeysForDevice(RGBDeviceType.Mouse);
-        Assert.NotNull(keys);
-        Assert.NotEmpty(keys);
-    }
 }

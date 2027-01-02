@@ -30,19 +30,26 @@
         <Style Selector="Button.keycap:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource ChromaticsAccent}" />
         </Style>
-        <Style Selector="Button.keycap.selected">
+        <Style Selector="Button.keycap.blinking">
             <Setter Property="BorderBrush"      Value="{DynamicResource ChromaticsAccent}" />
-            <Setter Property="BorderThickness"  Value="2" />
+            <Setter Property="BorderThickness"  Value="4" />
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" IterationCount="Infinite">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+                    <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.25" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
         </Style>
 
         <!-- Floating round toolbar buttons pinned to the bottom-right of the
              device area. :is(Button) so the rule matches both ToggleButton
-             (lock + brightness) and plain Button (reset position) — without
+             (lock + brightness) and plain Button (reset position) - without
              this, the reset button falls back to Avalonia's default
              rectangular Button chrome and breaks the row's visual rhythm.
              FontSize 14 (was 16) gives the 🔒/🔓 emoji glyphs enough
              vertical headroom to render fully inside the circular clip
-             — at 16 the lock's shackle was clipped by the corner radius. -->
+             - at 16 the lock's shackle was clipped by the corner radius. -->
         <Style Selector=":is(Button).lockToggle">
             <Setter Property="Width"              Value="36" />
             <Setter Property="Height"             Value="36" />
@@ -91,7 +98,8 @@
                             <Grid Width="{Binding Width}" Height="{Binding Height}"
                                   ClipToBounds="True">
                                 <Button Classes="keycap"
-                                        Classes.selected="{Binding IsSelected}"
+                                        AutomationProperties.Name="{Binding Label}"
+                                        Classes.blinking="{Binding IsBlinking}"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch">
                                     <TextBlock Text="{Binding Label}"
@@ -123,6 +131,26 @@
             </ScrollViewer>
         </Border>
 
+        <!-- While Identify is on, a frame and a message make it hard to miss. -->
+        <Border IsVisible="{Binding IsIdentifying}"
+                BorderBrush="{DynamicResource ChromaticsAccent}"
+                BorderThickness="3"
+                CornerRadius="6"
+                IsHitTestVisible="False" />
+        <Border IsVisible="{Binding IsIdentifying}"
+                Background="{DynamicResource ChromaticsAccent}"
+                CornerRadius="6"
+                Padding="12,8"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="10,0,240,10"
+                IsHitTestVisible="False">
+            <TextBlock Text="{Binding IdentifyMessage}"
+                       Foreground="White"
+                       FontSize="12"
+                       TextWrapping="Wrap" />
+        </Border>
+
         <!-- Reset position + lock + brightness toolbar. Lock and reset stay
              gated on SupportsDragReposition; brightness shows for every
              device type (keyboards too, where lock/reset don't apply) and
@@ -135,22 +163,44 @@
             <Button Classes="lockToggle"
                     IsVisible="{Binding SupportsDragReposition}"
                     Click="OnResetLayoutClick"
-                    ToolTip.Tip="{loc:Tr Key='Reset all keys to default positions'}">
+                    ToolTip.Tip="{loc:Tr Key='Reset all keys to default positions'}"
+                    AutomationProperties.Name="{loc:Tr Key='Reset all keys to default positions'}">
                 <TextBlock Text="&#x21BA;"
                            FontFamily="Segoe UI Emoji, Segoe UI Symbol" />
             </Button>
             <ToggleButton Classes="lockToggle"
                           IsVisible="{Binding SupportsDragReposition}"
                           IsChecked="{Binding IsDraggable, Mode=TwoWay}"
-                          ToolTip.Tip="{loc:Tr Key='Lock / unlock keys for drag repositioning'}">
+                          ToolTip.Tip="{loc:Tr Key='Lock / unlock keys for drag repositioning'}"
+                          AutomationProperties.Name="{loc:Tr Key='Lock / unlock keys for drag repositioning'}">
                 <Grid>
                     <TextBlock Text="&#x1F512;" IsVisible="{Binding !IsDraggable}" />
                     <TextBlock Text="&#x1F513;" IsVisible="{Binding IsDraggable}" />
                 </Grid>
             </ToggleButton>
+            <ToggleButton Classes="lockToggle"
+                          IsChecked="{Binding IsIdentifying, Mode=TwoWay}"
+                          IsEnabled="{Binding CanIdentify}"
+                          ToolTip.ShowOnDisabled="True"
+                          ToolTip.Tip="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}"
+                          AutomationProperties.Name="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}">
+                <Grid Width="36" Height="36">
+                    <Path Data="M 5,12 A 7,7 0 1 1 19,12 A 7,7 0 1 1 5,12 Z M 12,2 V 8 M 12,16 V 22 M 2,12 H 8 M 16,12 H 22 M 11.5,12 H 12.5"
+                          Stretch="Uniform"
+                          Width="20" Height="20"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Stroke="{Binding $parent[ToggleButton].Foreground}"
+                          StrokeThickness="1.6"
+                          StrokeLineCap="Round"
+                          Fill="{x:Null}"
+                          Opacity="0.85" />
+                </Grid>
+            </ToggleButton>
             <Button Classes="lockToggle"
                     Click="OnCopyLayersClick"
-                    ToolTip.Tip="{loc:Tr Key='Copy all layers from this device onto another device'}">
+                    ToolTip.Tip="{loc:Tr Key='Copy all layers from this device onto another device'}"
+                    AutomationProperties.Name="{loc:Tr Key='Copy all layers from this device onto another device'}">
                 <!-- Two overlapping rounded rectangles: classic
                      "copy" affordance. Inner rect offset down-right
                      so both edges read at toolbar size. -->
@@ -168,7 +218,8 @@
             </Button>
             <ToggleButton Name="BrightnessToggle"
                           Classes="lockToggle"
-                          ToolTip.Tip="{loc:Tr Key='Adjust per-device brightness'}">
+                          ToolTip.Tip="{loc:Tr Key='Adjust per-device brightness'}"
+                          AutomationProperties.Name="{loc:Tr Key='Adjust per-device brightness'}">
                 <Grid Width="36" Height="36">
                     <!-- Hollow sun: chunky ring + 8 short stubby rays with
                          rounded caps. Ray inner ends sit just outside the
@@ -200,6 +251,7 @@
                             <Slider Minimum="0" Maximum="100"
                                     TickFrequency="10"
                                     IsSnapToTickEnabled="False"
+                                    AutomationProperties.Name="{loc:Tr Key='Device brightness'}"
                                     Value="{Binding Brightness, Mode=TwoWay}" />
                             <Grid>
                                 <TextBlock Text="{Binding BrightnessLabel}"

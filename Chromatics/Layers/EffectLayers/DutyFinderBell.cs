@@ -1,190 +1,55 @@
-﻿using Chromatics.Core;
-using Chromatics.Extensions.RGB.NET.Decorators;
+#nullable enable
+
+using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET;
-using Chromatics.Helpers;
+using Chromatics.Extensions.RGB.NET.Decorators;
 using Chromatics.Interfaces;
-using RGB.NET.Core;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+using Chromatics.Models;
+using RGB.NET.Rendering;
 
 namespace Chromatics.Layers
 {
-    public class DutyFinderBellProcessor : LayerProcessor
+    /// <summary>Flashes while a duty waits for the player.</summary>
+    public sealed class DutyFinderBellProcessor : DeviceEffectProcessor<DutyFinderBellProcessor.State>
     {
-        private static DutyFinderBellProcessor _instance;
-        private static Dictionary<int, DutyFinderBellEffectModel> layerProcessorModel = new Dictionary<int, DutyFinderBellEffectModel>();
-        private bool _disposed = false;
+        public static DutyFinderBellProcessor Instance { get; } = new();
 
-        // Private constructor to prevent direct instantiation
         private DutyFinderBellProcessor() { }
 
-        // Singleton instance access
-        public static DutyFinderBellProcessor Instance
+        public sealed class State : DeviceEffectState
         {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new DutyFinderBellProcessor();
-                }
-                return _instance;
-            }
+            internal bool Rings;
         }
 
-        public override void Process(IMappingLayer layer)
+        protected override int ZIndex => EffectZIndex.DutyFinderBell;
+
+        protected override bool IsOn(EffectTypesModel settings) => settings.effect_dfbell;
+
+        // The bell keeps going when a layer is edited.
+        protected override void OnNewGroup(State state, EffectLedGroup group) { }
+
+        protected override void Update(IMappingLayer layer, State state, EffectLedGroup group, GameFrame game, EffectTypesModel settings)
         {
-            //Do not apply if layer/effect is disabled
-            var effectSettings = RGBController.GetEffectsSettings();
+            if (game.BellPopped is not { } popped || popped == state.Rings) return;
+            state.Rings = popped;
 
-            DutyFinderBellEffectModel model;
-
-            if (!layerProcessorModel.ContainsKey(layer.layerID))
+            if (!popped)
             {
-                model = new DutyFinderBellEffectModel();
-                layerProcessorModel.Add(layer.layerID, model);
-            }
-            else
-            {
-                model = layerProcessorModel[layer.layerID];
-            }
-
-            //Duty Finder Bell Effect Layer Implementation
-            var _colorPalette = RGBController.GetActivePalette();
-            var _layergroups = RGBController.GetLiveLayerGroups();
-
-            // Own group, pinned at the bell's slot in the effect z-order so a
-            // simultaneous damage flash composites above it instead of
-            // stealing the brush. Rebuilt whenever the generic cleanup in
-            // GameController evicted it from the live registry (requestUpdate,
-            // type switch, layer reset) so LED reassignments are picked up.
-            ListLedGroup layergroup = model.layergroup;
-            bool registered = layergroup != null
-                && _layergroups.TryGetValue(layer.layerID, out var registeredGroups)
-                && Array.IndexOf(registeredGroups, layergroup) >= 0;
-            if (!registered)
-            {
-                layergroup?.RemoveAllDecorators();
-                layergroup?.Detach();
-                layergroup = new ListLedGroup(surface, GetLedArray(layer))
-                {
-                    ZIndex = EffectZIndex.DutyFinderBell,
-                };
-                layergroup.Detach();
-                model.layergroup = layergroup;
-                RGBController.RegisterLiveLayerGroup(layer.layerID, layergroup);
-            }
-
-            if (!layer.Enabled || !effectSettings.effect_dfbell || !MappingLayers.IsDeviceEffectsEnabled(layer.deviceGuid))
-            {
-                if (model.activeBrush != null && model.activeBrush.Decorators.Count > 0)
-                {
-                    model.activeBrush.RemoveAllDecorators();
-                    layergroup.Brush = new SolidColorBrush(Color.Transparent);
-                    model.wasPopped = false;
-                    model.activeBrush = null;
-                }
-
-                model.wasPopped = false;
-                model.wasDisabled = true;
+                Stop(state, group);
                 return;
             }
 
-            var highlight_col = ColorHelper.ColorToRGBColor(_colorPalette.DutyFinderBell.Color);
-            var highlight_brush = new SolidColorBrush(highlight_col);
-
-            var flash = new ShotFlashDecorator(surface)
+            var brush = new SolidColorBrush(ColorOf(RGBController.GetActivePalette().DutyFinderBell));
+            brush.AddDecorator(new ShotFlashDecorator(surface)
             {
                 IsEnabled = true,
                 Order = 100,
                 Attack = 0.2f,
                 Release = 0.2f,
                 Sustain = 0.3f,
-                Repetitions = 0
-            };
-
-            //Process data from FFXIV
-            var _memoryHandler = GameController.GetGameData();
-
-            if (_memoryHandler?.Reader != null)
-            {
-                // Single snapshot per tick — DutyFinderBellPopped is `ContentsFinderQueueState == 3`.
-                var gameState = _memoryHandler.Reader.GetGameState();
-                bool isPopped = gameState.DutyFinderBellPopped;
-
-                if (isPopped != model.wasPopped && !model.wasDisabled)
-                {
-                    if (isPopped)
-                    {
-                        highlight_brush.AddDecorator(flash);
-
-                        layergroup.Brush = highlight_brush;
-                        model.activeBrush = highlight_brush;
-                        model.wasPopped = true;
-                    }
-                    else
-                    {
-                        if (model.activeBrush != null && model.activeBrush.Decorators.Count > 0)
-                        {
-                            model.activeBrush.RemoveAllDecorators();
-                            model.wasPopped = false;
-                        }
-                    }
-
-                    model.wasPopped = isPopped;
-                }
-
-                model.wasDisabled = false;
-            }
-
-            //Apply lighting
-            if (model.activeBrush != null && model.activeBrush.Decorators.Count == 0)
-            {
-                layergroup.Brush = new SolidColorBrush(Color.Transparent);
-                model.activeBrush = null;
-            }
-
-            if (layergroup.Decorators.Count == 0)
-            {
-                layergroup.Attach(surface);
-            }
-
-            model.init = true;
-            layer.requestUpdate = false;
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (!_disposed)
-            {
-                if (disposing)
-                {
-                    // Dispose managed resources
-                    foreach (var model in layerProcessorModel.Values)
-                    {
-                        if (model.activeBrush != null)
-                        {
-                            model.activeBrush.RemoveAllDecorators();
-                        }
-                    }
-                    layerProcessorModel.Clear();
-                }
-
-                _disposed = true;
-            }
-
-            // Call base class implementation if there's one
-            base.Dispose(disposing);
-            _instance = null;
-        }
-
-        private class DutyFinderBellEffectModel
-        {
-            public bool wasPopped { get; set; }
-            public bool wasDisabled { get; set; }
-            public SolidColorBrush activeBrush { get; set; }
-            public ListLedGroup layergroup { get; set; }
-            public bool init { get; set; }
+                Repetitions = 0,
+            });
+            group.Brush = brush;
         }
     }
 }

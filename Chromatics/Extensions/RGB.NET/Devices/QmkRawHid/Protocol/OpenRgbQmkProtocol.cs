@@ -12,7 +12,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
     // of every reply.
     //
     // Wire format: every request is `cmd_byte | request_payload`. Replies
-    // echo cmd_byte in byte 0. Raw HID endpoint size is firmware-defined —
+    // echo cmd_byte in byte 0. Raw HID endpoint size is firmware-defined -
     // OpenRGB-QMK overrides it to 64 bytes via `#define RAW_EPSIZE 64`.
     // Pass slices sized to the device's actual OutputReportByteLength minus
     // the leading report-id byte; callers in this codebase get that size
@@ -33,20 +33,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         public const byte Response_Success       = 50;
         public const byte Response_EndOfMessage  = 100;
 
-        // Each Cmd_DirectModeSetLeds packet header is 3 bytes (cmd | first_led
-        // u8 | number_leds u8). Each LED contributes 3 RGB bytes. For a 64-byte
-        // raw HID endpoint that leaves (64 - 3) / 3 = 20 LEDs per packet.
-        public const int MaxLedsPerSetLeds_RawEpSize64 = (64 - 3) / 3;
-
-        // The firmware encodes LED info as a 7-byte record per LED:
-        //   x | y | flags | r | g | b | keycode
+        /// <summary>x, y, flags, red, green, blue and keycode of one LED.</summary>
         public const int LedInfoRecordBytes = 7;
-        // Budget = payloadBytes - 1 (cmd echo at [0]) - 1 (END_OF_MESSAGE
-        // terminator at [payloadBytes-1]). The firmware writes the terminator
-        // *after* the LED records, so a record whose 7th byte (keycode)
-        // lands on [payloadBytes-1] gets clobbered — every 9th LED would
-        // come back with keycode 0x64 if we asked for 9 records per packet.
-        public const int MaxLedRecordsPerGetLedInfo_RawEpSize64 = (64 - 2) / LedInfoRecordBytes;
 
         // ── Frame builders ────────────────────────────────────────────
 
@@ -62,6 +50,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[0] = Cmd_GetDeviceInfo;
         }
 
+        public static void BuildGetModeInfo(Span<byte> payload)
+        {
+            payload.Clear();
+            payload[0] = Cmd_GetModeInfo;
+        }
+
         public static void BuildGetLedInfo(Span<byte> payload, byte firstLed, byte numberLeds)
         {
             payload.Clear();
@@ -72,13 +66,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 
         // Switch the firmware's active rgb_matrix effect. To paint individual
         // LEDs via DirectModeSetLeds, the active mode must be the OPENRGB_DIRECT
-        // custom effect — the firmware writes SET_LEDS payload bytes into
+        // custom effect - the firmware writes SET_LEDS payload bytes into
         // g_openrgb_direct_mode_colors[] regardless of active mode, but those
         // colors only reach the hardware when OPENRGB_DIRECT is the active
-        // mode. The mode index for OPENRGB_DIRECT depends on which other
-        // built-in effects are compiled in; callers must discover it via
-        // Cmd_GetEnabledModes (it's the highest index not in the enabled-modes
-        // list) or set it indirectly via the firmware's keymap.
+        // mode.
         public static void BuildSetMode(Span<byte> payload, byte hue, byte sat, byte val, byte mode, byte speed, bool save)
         {
             payload.Clear();
@@ -89,16 +80,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[4] = mode;
             payload[5] = speed;
             payload[6] = (byte)(save ? 1 : 0);
-        }
-
-        public static void BuildDirectModeSetSingleLed(Span<byte> payload, byte ledIndex, byte r, byte g, byte b)
-        {
-            payload.Clear();
-            payload[0] = Cmd_DirectModeSetSingleLed;
-            payload[1] = ledIndex;
-            payload[2] = r;
-            payload[3] = g;
-            payload[4] = b;
         }
 
         // Bulk set: pack RGB triplets starting at byte 3. The firmware reads
@@ -116,17 +97,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             rgbBytes.CopyTo(payload.Slice(3, count * 3));
         }
 
-        public static void BuildGetEnabledModes(Span<byte> payload)
-        {
-            payload.Clear();
-            payload[0] = Cmd_GetEnabledModes;
-        }
-
         // ── Reply parsers ─────────────────────────────────────────────
 
         // Firmware reply: [0]=echo, [1]=OPENRGB_PROTOCOL_VERSION (single byte
-        // — 0x0B or 0x0C in the trees we've seen). We accept any non-zero
-        // version as "this is OpenRGB-QMK speaking" — the END_OF_MESSAGE
+        // - 0x0B or 0x0C in the trees we've seen). We accept any non-zero
+        // version as "this is OpenRGB-QMK speaking" - the END_OF_MESSAGE
         // terminator already disambiguates from VIA at the discovery layer.
         public static byte TryParseProtocolVersion(ReadOnlySpan<byte> reply)
         {
@@ -182,12 +157,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             x       = reply[off + 0];
             y       = reply[off + 1];
             flags   = reply[off + 2];
-            // r,g,b at off+3..+5 — current direct-mode colour, not interesting here.
+            // r,g,b at off+3..+5 - current direct-mode colour, not interesting here.
             keycode = reply[off + 6];
             return true;
         }
 
-        // Per-device "max LEDs per packet" calc — header is 3 bytes
+        // Per-device "max LEDs per packet" calc - header is 3 bytes
         // (cmd | first_led | number_leds), payload is RGB triplets.
         public static int MaxLedsPerSetLeds(int payloadBytes)
         {
@@ -195,6 +170,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             return budget > 0 ? budget / 3 : 0;
         }
 
+        // The last byte is the end mark, which would replace the keycode of a record that reaches it.
         public static int MaxLedRecordsPerGetLedInfo(int payloadBytes)
         {
             int budget = payloadBytes - 2;

@@ -14,13 +14,11 @@ namespace Chromatics.Extensions
     /// </summary>
     public sealed class ScreenCaptureExtension : IDisposable
     {
-        public event EventHandler ColorGenerated;
-
         // Pixels whose R, G AND B are all below this threshold are treated as
         // near-black (UI overlays, letterboxes) and excluded from the average.
         private const int DarkPixelLimit = 30;
 
-        // Sample every Nth pixel in each direction — balances accuracy vs speed.
+        // Sample every Nth pixel in each direction - balances accuracy vs speed.
         private const int PixelSampleStride = 8;
 
         // Number of horizontal colour bands sampled left→right across the frame.
@@ -30,11 +28,26 @@ namespace Chromatics.Extensions
         private const int RefreshIntervalMs = 200;
         private const string FfxivWindowClass = "FFXIVGAME";
 
-        private Thread _workerThread;
-        private volatile bool _isStarted;
-        private volatile bool _stopRequested;
-        private volatile ScreenColor _latestScreenColor;
+        private readonly Func<ScreenColor> _capture;
+        private readonly int _idleMs;
+        private readonly Lock _lock = new();
+        private bool _isRunning;
         private bool _disposed;
+        private long _lastAskedMs;
+        private ScreenColor _latest;
+
+        private readonly Action _release;
+
+        public ScreenCaptureExtension() : this(new ScreenReader()) { }
+
+        private ScreenCaptureExtension(ScreenReader reader) : this(reader.Capture, TimeSpan.FromSeconds(5)) => _release = reader.Dispose;
+
+        /// <summary>For tests, which must not read the screen.</summary>
+        public ScreenCaptureExtension(Func<ScreenColor> capture, TimeSpan idle)
+        {
+            _capture = capture;
+            _idleMs = (int)idle.TotalMilliseconds;
+        }
 
         // ── Win32 ──────────────────────────────────────────────────────────
 
@@ -60,123 +73,111 @@ namespace Chromatics.Extensions
 
         // ── Lifecycle ──────────────────────────────────────────────────────
 
-        public void Start()
+        /// <summary>
+        /// The latest sample, or null before the first one. Asking starts the
+        /// capture, and it ends by itself when nobody has asked for a while. So
+        /// several layers can share it, and none has to say that it is done.
+        /// </summary>
+        public ScreenColor GetScreenColours()
         {
-            if (_disposed) throw new ObjectDisposedException(nameof(ScreenCaptureExtension));
-            if (_isStarted) return;
-
-            _stopRequested = false;
-            _isStarted = true;
-
-            _workerThread = new Thread(CaptureLoop)
+            lock (_lock)
             {
-                IsBackground = true,
-                Name = "ScreenCaptureExtension",
-            };
-            _workerThread.Start();
-        }
+                if (_disposed) return null;
 
-        public void Stop()
-        {
-            if (!_isStarted) return;
-            _stopRequested = true;
-            _isStarted = false;
-        }
+                _lastAskedMs = Environment.TickCount64;
+                if (!_isRunning)
+                {
+                    _isRunning = true;
+                    new Thread(CaptureLoop) { IsBackground = true, Name = "ScreenCaptureExtension" }.Start();
+                }
 
-        public ScreenColor GetScreenColours() =>
-            _isStarted ? _latestScreenColor : null;
+                return _latest;
+            }
+        }
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
-            Stop();
-            ColorGenerated = null;
+            lock (_lock) _disposed = true;
         }
 
         // ── Capture loop ───────────────────────────────────────────────────
 
         private void CaptureLoop()
         {
-            while (!_stopRequested)
+            while (true)
             {
+                ScreenColor sample = null;
                 try
                 {
-                    AnalyzeOnce();
+                    sample = _capture();
                 }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"ScreenCaptureExtension analyze failed: {ex.Message}");
                 }
 
+                lock (_lock)
+                {
+                    if (sample != null) _latest = sample;
+                    if (_disposed || Environment.TickCount64 - _lastAskedMs > _idleMs)
+                    {
+                        _latest = null;
+                        _isRunning = false;
+                        _release?.Invoke();
+                        return;
+                    }
+                }
+
                 Thread.Sleep(RefreshIntervalMs);
             }
         }
 
-        private void AnalyzeOnce()
+        /// <summary>Only the capture thread uses it.</summary>
+        private sealed class ScreenReader : IDisposable
         {
-            var (bmp, isGameWindow) = CaptureTarget();
-            if (bmp == null) return;
+            // Kept between samples. At 4K a new one each time is 33 MB, five times a second.
+            private Bitmap _shot;
 
-            using (bmp)
+            public ScreenColor Capture()
             {
-                var (main, columns) = SampleBitmap(bmp, HorizontalSampleCount);
-                _latestScreenColor = new ScreenColor
-                {
-                    MainColor       = main,
-                    HorizontalSamples = columns,
-                    GameWindowActive  = isGameWindow,
-                };
+                var hwnd = FindWindow(FfxivWindowClass, null);
+                var origin = new POINT();
+                bool isGameWindow = hwnd != IntPtr.Zero && GetClientRect(hwnd, out var client) && ClientToScreen(hwnd, ref origin)
+                                    && Copy(origin, client.Right - client.Left, client.Bottom - client.Top);
+
+                // Falls back to the primary monitor.
+                if (!isGameWindow && !Copy(new POINT(), GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN))) return null;
+
+                var (main, columns) = SampleBitmap(_shot, HorizontalSampleCount);
+                return new ScreenColor { MainColor = main, HorizontalSamples = columns, GameWindowActive = isGameWindow };
             }
 
-            ColorGenerated?.Invoke(this, EventArgs.Empty);
-        }
-
-        // ── Window / screen capture ────────────────────────────────────────
-
-        private (Bitmap bmp, bool isGame) CaptureTarget()
-        {
-            var hwnd = FindWindow(FfxivWindowClass, null);
-            if (hwnd != IntPtr.Zero && GetClientRect(hwnd, out var cr))
+            private bool Copy(POINT origin, int width, int height)
             {
-                int w = cr.Right  - cr.Left;
-                int h = cr.Bottom - cr.Top;
-                if (w > 0 && h > 0)
+                if (width <= 0 || height <= 0) return false;
+                try
                 {
-                    var origin = new POINT { X = 0, Y = 0 };
-                    ClientToScreen(hwnd, ref origin);
-                    var bmp = new Bitmap(w, h);
-                    try
+                    if (_shot?.Width != width || _shot.Height != height)
                     {
-                        using var g = Graphics.FromImage(bmp);
-                        g.CopyFromScreen(origin.X, origin.Y, 0, 0, new Size(w, h));
-                        return (bmp, true);
+                        Dispose();
+                        _shot = new Bitmap(width, height);
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine($"ScreenCaptureExtension screenshot failed: {ex.Message}");
-                        bmp.Dispose();
-                    }
+
+                    using var g = Graphics.FromImage(_shot);
+                    g.CopyFromScreen(origin.X, origin.Y, 0, 0, _shot.Size);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"ScreenCaptureExtension screenshot failed: {ex.Message}");
+                    return false;
                 }
             }
 
-            // Fall back to primary monitor
-            int sw = GetSystemMetrics(SM_CXSCREEN);
-            int sh = GetSystemMetrics(SM_CYSCREEN);
-            if (sw <= 0 || sh <= 0) return (null, false);
-
-            var fallback = new Bitmap(sw, sh);
-            try
+            public void Dispose()
             {
-                using var g = Graphics.FromImage(fallback);
-                g.CopyFromScreen(0, 0, 0, 0, new Size(sw, sh));
-                return (fallback, false);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"ScreenCaptureExtension screenshot failed: {ex.Message}");
-                fallback.Dispose();
-                return (null, false);
+                _shot?.Dispose();
+                _shot = null;
             }
         }
 

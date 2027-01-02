@@ -1,10 +1,9 @@
 using Chromatics.Core;
+using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
 using RGB.NET.Core;
-using RGB.NET.Presets.Decorators;
-using RGB.NET.Presets.Textures;
-using RGB.NET.Presets.Textures.Gradients;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -33,9 +32,10 @@ namespace Chromatics.Layers
         private static GoldSaucerVegasProcessor _instance;
         public static GoldSaucerVegasProcessor Instance => _instance ??= new GoldSaucerVegasProcessor();
 
-        private readonly Dictionary<int, ListLedGroup> _overlays = new();
+        private readonly Dictionary<int, EffectLedGroup> _overlays = new();
         private readonly Dictionary<int, RainbowGradient> _gradients = new();
         private readonly Dictionary<int, string> _activeZones = new();
+        private readonly Dictionary<int, Guid> _devices = new();
         // effectLayerId -> baseLayerId so the surface.Updating hook can find
         // every base group it needs to keep detached, and TeardownOverlay can
         // re-attach the right base group on deactivation.
@@ -48,8 +48,8 @@ namespace Chromatics.Layers
         // (TerritoryType 144 -> "The Gold Saucer"). Add zone names here if
         // vegas should extend to housing minigames / event maps / etc.
         // Names must match Sharlayan's English Lumina lookup verbatim
-        // (GameHelper.GetZoneNameById defaults to "en" so client language
-        // doesn't matter here).
+        // (GameFrame.Zone is always English, so the client language doesn't
+        // matter here).
         private static readonly FrozenSet<string> _vegasZones = new[]
         {
             "The Gold Saucer",
@@ -57,9 +57,11 @@ namespace Chromatics.Layers
 
         private GoldSaucerVegasProcessor() { }
 
-        public override void Process(IMappingLayer layer)
+        public override void Process(IMappingLayer layer, GameFrame game)
         {
             if (_disposed) return;
+
+            var zone = game.Zone;
 
             var effectSettings = RGBController.GetEffectsSettings();
 
@@ -81,21 +83,6 @@ namespace Chromatics.Layers
             // Sharlayan / Lumina not attached yet. Without zone data we can't
             // tell whether we're in the Gold Saucer, so leave the base layer
             // alone rather than painting vegas blindly.
-            var handler = GameController.GetGameData();
-            if (handler?.Reader == null || !handler.Reader.CanGetActors())
-            {
-                TeardownOverlay(layer.layerID);
-                return;
-            }
-
-            var player = handler.Reader.GetCurrentPlayer();
-            if (player.Entity == null)
-            {
-                TeardownOverlay(layer.layerID);
-                return;
-            }
-
-            var zone = GameHelper.GetZoneNameById(player.Entity.MapTerritory);
             if (string.IsNullOrEmpty(zone) || !_vegasZones.Contains(zone))
             {
                 TeardownOverlay(layer.layerID);
@@ -108,7 +95,11 @@ namespace Chromatics.Layers
             var baseLayer = MappingLayers.GetLayers().Values
                 .FirstOrDefault(x => x.rootLayerType == Enums.LayerType.BaseLayer
                                     && x.deviceGuid == layer.deviceGuid);
-            if (baseLayer == null) return;
+            if (baseLayer == null)
+            {
+                TeardownOverlay(layer.layerID);
+                return;
+            }
 
             var ledArray = GetLedBaseArray(layer, baseLayer);
             if (ledArray.Length == 0)
@@ -118,7 +109,7 @@ namespace Chromatics.Layers
             }
 
             bool zoneChanged = !_activeZones.TryGetValue(layer.layerID, out var lastZone) || lastZone != zone;
-            bool needsRebuild = zoneChanged || !_overlays.ContainsKey(layer.layerID);
+            bool needsRebuild = zoneChanged || !_overlays.TryGetValue(layer.layerID, out var current) || !current.SequenceEqual(ledArray);
 
             if (needsRebuild)
             {
@@ -133,7 +124,8 @@ namespace Chromatics.Layers
             }
             EnsureUpdatingHook();
             SuppressBaseLayerGroupNow(baseLayer.layerID);
-            RGBController.SetBaseLayerEffect(true);
+            _devices[layer.layerID] = layer.deviceGuid;
+            RGBController.SetBaseLayerEffect(layer.deviceGuid, true);
 
             if (_overlays.TryGetValue(layer.layerID, out var overlay) && overlay.Surface == null)
             {
@@ -160,15 +152,11 @@ namespace Chromatics.Layers
                 _gradients.Remove(layer.layerID);
             }
 
-            var overlay = new ListLedGroup(surface, ledArray) { ZIndex = baseLayer.zindex };
+            var overlay = new EffectLedGroup(surface, ledArray) { ZIndex = baseLayer.zindex };
             overlay.Detach();
 
             var gradient = new RainbowGradient();
-            gradient.AddDecorator(new MoveGradientDecorator(surface)
-            {
-                IsEnabled = true,
-                Speed = 100,
-            });
+            gradient.AddDecorator(GradientMotion.PerSecond(surface, 100));
 
             // Conical sweep on grid devices (keyboards, LED matrices) so the
             // rainbow wheels around the keys; linear sweep on flat / zonal
@@ -178,8 +166,8 @@ namespace Chromatics.Layers
             bool isGrid = layer.deviceType == RGBDeviceType.Keyboard
                        || layer.deviceType == RGBDeviceType.LedMatrix;
             IBrush brush = isGrid
-                ? new TextureBrush(new ConicalGradientTexture(new Size(100, 100), gradient))
-                : new TextureBrush(new LinearGradientTexture(new Size(100, 100), gradient));
+                ? GradientBrush.Conical(gradient)
+                : GradientBrush.Linear(gradient);
 
             overlay.Brush = brush;
 
@@ -192,9 +180,7 @@ namespace Chromatics.Layers
         // re-attach (game-loop rate) can't slip through between hook fires.
         private void SuppressBaseLayerGroupNow(int baseLayerId)
         {
-            var live = RGBController.GetLiveLayerGroups();
-            if (!live.TryGetValue(baseLayerId, out var groups)) return;
-            foreach (var g in groups) g?.Detach();
+            RaidOverlays.SuspendBackground(baseLayerId);
         }
 
         private void EnsureUpdatingHook()
@@ -204,18 +190,11 @@ namespace Chromatics.Layers
             _hookedUpdating = true;
         }
 
-        private void OnSurfaceUpdating(UpdatingEventArgs args)
+        private void OnSurfaceUpdating(object sender, SurfaceUpdateEventArgs args)
         {
-            var live = RGBController.GetLiveLayerGroups();
             lock (_suppressLock)
             {
-                foreach (var baseId in _suppressedBaseIds.Values)
-                {
-                    if (live.TryGetValue(baseId, out var groups))
-                    {
-                        foreach (var g in groups) g?.Detach();
-                    }
-                }
+                foreach (var baseId in _suppressedBaseIds.Values) RaidOverlays.SuspendBackground(baseId);
             }
         }
 
@@ -251,31 +230,11 @@ namespace Chromatics.Layers
             }
             _activeZones.Remove(layerID);
 
-            // Re-attach the user's base ledgroup so the base processor's next
-            // tick has a live group to paint onto. The base processors
-            // (Static, JobClasses, ReactiveWeather, ...) only set the brush
-            // on the existing layergroup; they don't call Attach themselves.
-            // Without this, the base layer would render invisible after vegas
-            // deactivates because the group we detached on activation stays
-            // detached.
-            if (baseId.HasValue && surface != null)
-            {
-                var live = RGBController.GetLiveLayerGroups();
-                if (live.TryGetValue(baseId.Value, out var groups))
-                {
-                    foreach (var g in groups)
-                    {
-                        if (g != null && g.Surface == null) g.Attach(surface);
-                    }
-                }
-            }
+            if (baseId is { } background) RaidOverlays.ResumeBackground(background);
 
-            // Clear the global flag only when no vegas overlays remain.
-            // Otherwise the base processors would resume painting on OTHER
-            // devices' still-active vegas overlays.
-            if (_overlays.Count == 0)
+            if (_devices.Remove(layerID, out var deviceGuid))
             {
-                RGBController.SetBaseLayerEffect(false);
+                RGBController.SetBaseLayerEffect(deviceGuid, false);
             }
         }
 

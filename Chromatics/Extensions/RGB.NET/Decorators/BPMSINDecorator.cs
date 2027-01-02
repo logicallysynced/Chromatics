@@ -1,17 +1,17 @@
 ﻿using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BPMSINDecorator : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMSINDecorator : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly double waveFrequency;
         private readonly Color[] colors;
         private readonly Color baseColor;
@@ -27,7 +27,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private int bpm;
         private double fadeTime;
 
-        public BPMSINDecorator(ListLedGroup _ledGroup, int bpm, double waveFrequency, Color[] colors, double fadeTime, int groupSize, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
+        public BPMSINDecorator(EffectLedGroup _ledGroup, int bpm, double waveFrequency, Color[] colors, double fadeTime, int groupSize, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
             this.ledGroup = _ledGroup;
             this.bpm = bpm;
@@ -55,7 +55,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         public override void OnAttached(IDecoratable decoratable)
         {
-            base.OnAttached(decoratable);
             ledGroup.Detach();
 
             foreach (var led in leds)
@@ -66,6 +65,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 targetColors[led] = initialColor;
                 transitionStartTimes[led] = 0;
             }
+
+            // Frames start here, on another thread.
+            base.OnAttached(decoratable);
         }
 
         public override void OnDetached(IDecoratable decoratable)
@@ -112,7 +114,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     float sineProgress = (float)Math.Sin(transitionProgress * Math.PI * 0.5); // Use sine for smooth transitions
 
                     var color = fadeTime == 0 ? targetColors[led] : Lerp(currentColors[led], targetColors[led], sineProgress);
-                    led.Color = color;
+                    led.Paint(color);
 
                     // Update the current color if the transition is complete
                     if (transitionProgress >= 1.0)
@@ -123,7 +125,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -133,7 +135,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float g = start.G + (end.G - start.G) * amount;
             float b = start.B + (end.B - start.B) * amount;
 
-            return new Color((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
+            return Rgb.Of((byte)(r * 255), (byte)(g * 255), (byte)(b * 255));
         }
     }
 }

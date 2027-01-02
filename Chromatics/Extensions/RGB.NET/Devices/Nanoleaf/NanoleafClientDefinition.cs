@@ -2,8 +2,8 @@ using System.Net;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 {
-    // Per-controller configuration hydrated from settings before
-    // LoadDeviceProvider. Id is the canonical identity; Endpoint is the
+    // Per-controller configuration filled from the settings by
+    // ProviderSetup. Id is the canonical identity; Endpoint is the
     // last-known REST endpoint (host + control port, default 16021).
     // AuthToken authorises the REST calls.
     public class NanoleafClientDefinition

@@ -18,12 +18,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
     //
     //   2. (Future) mDNS / SSDP local-network probe. Adds an offline path
     //      for users without internet egress to the discovery host. Not
-    //      implemented in v4.1.31 — the cloud endpoint covers >99% of
+    //      implemented in v4.1.31 - the cloud endpoint covers >99% of
     //      home setups; mDNS becomes the fallback when we surface a real
     //      "no internet" complaint.
     //
     // Manual IP entry is always available in HueBridgeDialog as a third
-    // path. Discovery is best-effort — the dialog proceeds with manual
+    // path. Discovery is best-effort - the dialog proceeds with manual
     // entry whether or not auto-discovery returns hits.
     public static class HueBridgeDiscovery
     {
@@ -37,7 +37,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 string.IsNullOrEmpty(Id) ? InternalIp : $"{InternalIp}  ·  {Id}";
         }
 
-        // Single shared HttpClient — repeated dialog opens shouldn't blow
+        // Single shared HttpClient - repeated dialog opens shouldn't blow
         // through the socket pool. ~3s timeout: bridges respond in <500ms
         // when present, but on a slow / captive-portal connection we want
         // the dialog to fall back to manual entry quickly rather than

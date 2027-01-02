@@ -79,4 +79,15 @@ public class ColorHelperTests
         Assert.NotEqual(c1, result);
         Assert.NotEqual(c2, result);
     }
+
+    // The game can report more than the maximum for a moment.
+    [Theory]
+    [InlineData(-50, 0)]
+    [InlineData(150, 255)]
+    public void Interpolation_StopsAtTheEnds(int value, int blue)
+    {
+        var color = ColorHelper.GetInterpolatedColor(value, 0, 100, DrawingColor.Black, DrawingColor.Blue);
+
+        Assert.Equal((0, 0, blue), (color.R, color.G, (int)color.B));
+    }
 }

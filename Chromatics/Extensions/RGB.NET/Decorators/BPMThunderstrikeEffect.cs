@@ -1,8 +1,8 @@
 using Chromatics.Core;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -13,10 +13,10 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
     // exponentially. On strong beats (every `accentEvery` beats) the strike
     // is wider and brighter to give the cadence a heavier downbeat feel.
     // Underlying base color stays dark/red/orange so the flashes pop.
-    public class BPMThunderstrikeEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BPMThunderstrikeEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int bpm;
         private readonly int accentEvery;
         private readonly double decay; // seconds to drop from 1.0 to ~0
@@ -28,14 +28,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly Dictionary<Led, double> _strikeIntensity = new();
         private readonly Dictionary<Led, Color> _strikeColor = new();
 
-        public BPMThunderstrikeEffect(ListLedGroup _ledGroup, int bpm, int accentEvery, double decay, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BPMThunderstrikeEffect(EffectLedGroup _ledGroup, int bpm, int accentEvery, double decay, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.bpm = Math.Max(1, bpm);
             this.accentEvery = Math.Max(1, accentEvery);
             this.decay = Math.Max(0.05, decay);
-            this.colors = colors.Length > 0 ? colors : [new Color(255, 220, 180)];
-            this.baseColor = baseColor == default ? new Color(40, 0, 0) : baseColor;
+            this.colors = colors.Length > 0 ? colors : [Rgb.Of(255, 220, 180)];
+            this.baseColor = baseColor == default ? Rgb.Of(40, 0, 0) : baseColor;
             _beatInterval = 60.0 / this.bpm;
         }
 
@@ -78,18 +78,18 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                     if (i <= 0)
                     {
-                        led.Color = baseColor;
+                        led.Paint(baseColor);
                     }
                     else
                     {
                         var col = _strikeColor.GetValueOrDefault(led, colors[0]);
-                        led.Color = LerpColor(baseColor, col, (float)i);
+                        led.Paint(LerpColor(baseColor, col, (float)i));
                     }
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMThunderstrikeEffect: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -118,7 +118,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

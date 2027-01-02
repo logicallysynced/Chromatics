@@ -1,123 +1,148 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol;
-using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 {
-    public class NanoleafRGBDeviceProvider : AbstractRGBDeviceProvider
+    public class NanoleafRGBDeviceProvider() : OwnDeviceProvider<NanoleafDevice>("Nanoleaf")
     {
-        #region Singleton
+        /// <summary>Frames a second for every controller, from the hidden nanoleafUpdateRateHz setting.</summary>
+        public double UpdateRateHz { get; init; } = 20.0;
 
-        private static NanoleafRGBDeviceProvider _instance;
-        public static NanoleafRGBDeviceProvider Instance => _instance ?? new NanoleafRGBDeviceProvider();
+        /// <summary>The controllers the user paired.</summary>
+        public List<NanoleafClientDefinition> ClientDefinitions { get; } = [];
 
-        public NanoleafRGBDeviceProvider()
+        protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
+
+        /// <summary>How often to ask a controller whether it still takes frames.</summary>
+        protected virtual TimeSpan CheckEvery => TimeSpan.FromSeconds(30);
+
+        // Kept while the provider runs. Panels that come back after an outage can
+        // still show our colours, and those are not the ones to put back.
+        private readonly Dictionary<string, NanoleafState> _originals = [];
+
+        protected override void OnDisconnected() => _originals.Clear();
+
+        // One without a token has to be paired again first.
+        protected override bool IsAnyMissing => ClientDefinitions.Exists(d => d.Endpoint != null && !string.IsNullOrEmpty(d.AuthToken) && !IsKeyOpen(d.Id));
+
+        protected override async IAsyncEnumerable<NanoleafDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            if (_instance != null) Throw(new Exception($"There can be only one instance of type {nameof(NanoleafRGBDeviceProvider)}"));
-            _instance = this;
-        }
-
-        #endregion
-
-        // Update rate in Hz for every Nanoleaf device. Hydrated from the
-        // hidden nanoleafUpdateRateHz setting before LoadDeviceProvider.
-        public static double UpdateRateHz { get; set; } = 20.0;
-
-        // Adopted controllers the user paired. Populated from settings before
-        // LoadDeviceProvider; cleared on Dispose so a re-enable re-prompts.
-        public List<NanoleafClientDefinition> ClientDefinitions { get; } = new();
-
-        protected override void InitializeSDK()
-        {
-            // Open protocol, no SDK to initialise.
-        }
-
-        protected override IEnumerable<IRGBDevice> LoadDevices()
-        {
-            return LoadDevicesAsync().GetAwaiter().GetResult();
-        }
-
-        private async Task<IEnumerable<IRGBDevice>> LoadDevicesAsync()
-        {
-            var devices = new List<IRGBDevice>();
-            if (ClientDefinitions.Count == 0) return devices;
-
-            bool panelOrderDirty = false;
-
+            var hasNewPanels = false;
+            IReadOnlyList<IPEndPoint> found = null;
             foreach (var def in ClientDefinitions)
             {
-                if (def.Endpoint == null || string.IsNullOrEmpty(def.AuthToken))
+                cancellationToken.ThrowIfCancellationRequested();
+                if (IsKeyOpen(def.Id)) continue;
+
+                var known = def.PanelOrder;
+                var state = await ReadStateAsync(def, cancellationToken).ConfigureAwait(false);
+                if (state == null && IsPaired(def))
                 {
-                    Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label}: not reachable or unpaired - skipping. Re-pair from Settings.");
-                    continue;
+                    found ??= await FindControllersAsync(cancellationToken).ConfigureAwait(false);
+                    state = await FindAgainAsync(def, found, cancellationToken).ConfigureAwait(false);
                 }
 
-                try
-                {
-                    var rest = new NanoleafRestClient(def.Endpoint.Address.ToString(), def.Endpoint.Port, def.AuthToken);
-                    var state = await rest.GetStateAsync().ConfigureAwait(false);
-                    if (state == null)
-                    {
-                        Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label}: unreachable at {def.Endpoint}; will retry on next enable.");
-                        continue;
-                    }
-
-                    // Resolve the persisted slot table against the live
-                    // layout: stored panels keep their LedId slot (even as
-                    // tombstones while absent) so layer assignments survive
-                    // physical changes to the wall; new panels append.
-                    var livePanels = state.Panels.OrderBy(p => p.PanelId).ToList();
-                    var liveIds = new HashSet<int>(livePanels.Select(p => p.PanelId));
-                    bool hadStoredOrder = def.PanelOrder is { Count: > 0 };
-                    var (slots, addedIds, missingIds) = NanoleafPanelSlots.Resolve(def.PanelOrder, liveIds);
-
-                    if (hadStoredOrder && (addedIds.Count > 0 || missingIds.Count > 0))
-                    {
-                        Logger.WriteConsole(LoggerTypes.Devices,
-                            $"[Nanoleaf] {def.Label}: panel layout changed since last session ({addedIds.Count} added, {missingIds.Count} missing). " +
-                            "Existing panels keep their layer assignments; assign any new panels from the Mappings tab.");
-                    }
-
-                    if (!hadStoredOrder || addedIds.Count > 0)
-                    {
-                        def.PanelOrder = new List<int>(slots);
-                        panelOrderDirty = true;
-                    }
-
-                    def.PanelCount = liveIds.Count;
-                    if (!string.IsNullOrEmpty(state.Model)) def.Model = state.Model;
-                    if (!string.IsNullOrEmpty(state.FirmwareVersion)) def.Firmware = state.FirmwareVersion;
-
-                    var trigger = (NanoleafDeviceUpdateTrigger)GetUpdateTrigger();
-                    var queue = new NanoleafUpdateQueue(trigger, def, slots, liveIds);
-                    var info = new NanoleafDeviceInfo(def);
-                    var dev = new NanoleafDevice(info, queue, def, livePanels, slots);
-
-                    var deviceGuid = Chromatics.Helpers.DeviceHelper.GenerateDeviceGuid(info.DeviceName);
-                    bool disabled = Chromatics.Layers.MappingLayers.IsDeviceDisabled(deviceGuid);
-                    if (disabled) queue.SetPerDeviceDisabled(true);
-
-                    await dev.CaptureAndStartAsync(turnOnIfOff: !disabled).ConfigureAwait(false);
-
-                    devices.Add(dev);
-                }
-                catch (Exception ex)
-                {
-                    bool unreachable = Chromatics.Helpers.NetworkFailureHelper.IsUnreachable(ex);
-                    Logger.WriteConsole(unreachable ? LoggerTypes.Devices : LoggerTypes.Error,
-                        $"[Nanoleaf] failed to set up {def.Label}: {ex.Message}",
-                        forwardToSentry: !unreachable);
-                }
+                var device = await OpenAsync(def, state).ConfigureAwait(false);
+                hasNewPanels |= !ReferenceEquals(known, def.PanelOrder);
+                if (device != null) yield return device;
             }
 
-            if (panelOrderDirty) PersistPanelOrders();
+            if (hasNewPanels) PersistPanelOrders();
+        }
 
-            return devices;
+        private static bool IsPaired(NanoleafClientDefinition def) => def.Endpoint != null && !string.IsNullOrEmpty(def.AuthToken);
+
+        private static async Task<NanoleafState> ReadStateAsync(NanoleafClientDefinition def, CancellationToken cancellationToken) =>
+            IsPaired(def) ? await new NanoleafRestClient(def.Endpoint.Address.ToString(), def.Endpoint.Port, def.AuthToken).GetStateAsync(cancellationToken).ConfigureAwait(false) : null;
+
+        /// <summary>The addresses of the controllers that answer on the network.</summary>
+        protected virtual async Task<IReadOnlyList<IPEndPoint>> FindControllersAsync(CancellationToken cancellationToken) =>
+            [.. (await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500), cancellationToken).ConfigureAwait(false)).Select(c => c.Endpoint)];
+
+        // A router can give the controller another address. Only the one we are
+        // paired with takes our token.
+        private async Task<NanoleafState> FindAgainAsync(NanoleafClientDefinition def, IReadOnlyList<IPEndPoint> found, CancellationToken cancellationToken)
+        {
+            foreach (var endpoint in found)
+            {
+                if (endpoint.Equals(def.Endpoint) || ClientDefinitions.Exists(other => other != def && IsKeyOpen(other.Id) && endpoint.Equals(other.Endpoint))) continue;
+
+                var state = await new NanoleafRestClient(endpoint.Address.ToString(), endpoint.Port, def.AuthToken).GetStateAsync(cancellationToken).ConfigureAwait(false);
+                if (state == null) continue;
+
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label} moved to {endpoint.Address}.", forwardToSentry: false);
+                def.Endpoint = endpoint;
+                SaveEndpoint(def);
+                return state;
+            }
+            return null;
+        }
+
+        private static void SaveEndpoint(NanoleafClientDefinition def)
+        {
+            var settings = AppSettings.GetSettings();
+            if (settings.deviceNanoleafAdoptedDevices?.Find(a => a.Id == def.Id) is not { } saved) return;
+
+            (saved.LastIp, saved.Port) = (def.Endpoint.Address.ToString(), def.Endpoint.Port);
+            AppSettings.SaveSettings(settings);
+        }
+
+        private async Task<NanoleafDevice> OpenAsync(NanoleafClientDefinition def, NanoleafState state)
+        {
+            if (!IsPaired(def))
+            {
+                ReportMissing($"{def.Label} is not paired. Pair it again from Settings.");
+                return null;
+            }
+
+            try
+            {
+                if (state == null)
+                {
+                    ReportMissing($"{def.Label} does not answer. Chromatics keeps looking for it.");
+                    return null;
+                }
+
+                // Known panels keep their slot, even while they are off the
+                // wall, so their layers survive a change to it. New ones go last.
+                var livePanels = state.Panels.OrderBy(p => p.PanelId).ToList();
+                var liveIds = new HashSet<int>(livePanels.Select(p => p.PanelId));
+                bool hadStoredOrder = def.PanelOrder is { Count: > 0 };
+                var (slots, addedIds, missingIds) = NanoleafPanelSlots.Resolve(def.PanelOrder, liveIds);
+
+                if (hadStoredOrder && (addedIds.Count > 0 || missingIds.Count > 0))
+                    Core.Logger.WriteConsole(LoggerTypes.Devices,
+                        $"[Nanoleaf] {def.Label}: panel layout changed since last session ({addedIds.Count} added, {missingIds.Count} missing). " +
+                        "Existing panels keep their layer assignments; assign any new panels from the Mappings tab.", forwardToSentry: false);
+
+                if (!hadStoredOrder || addedIds.Count > 0) def.PanelOrder = [.. slots];
+                def.PanelCount = liveIds.Count;
+                if (!string.IsNullOrEmpty(state.Model)) def.Model = state.Model;
+                if (!string.IsNullOrEmpty(state.FirmwareVersion)) def.Firmware = state.FirmwareVersion;
+
+                var loop = GetUpdateLoop();
+                loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / Math.Clamp(UpdateRateHz, 1.0, 60.0));
+                loop.HeartbeatInterval = TimeSpan.FromSeconds(1);
+
+                if (!_originals.TryGetValue(def.Id, out var original)) _originals[def.Id] = original = state;
+                var queue = new NanoleafUpdateQueue(loop, def, original, slots, liveIds) { CheckEvery = CheckEvery };
+                var device = new NanoleafDevice(MakeId(def.Id), new NanoleafDeviceInfo(def), queue, livePanels, slots);
+                if (!PauseIfDisabled(device)) await device.WakeAsync().ConfigureAwait(false);
+                return device;
+            }
+            catch (Exception ex)
+            {
+                ReportFailure($"failed to set up {def.Label}", ex);
+                return null;
+            }
         }
 
         // Write resolved slot tables back to settings so the next launch
@@ -144,63 +169,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] could not persist panel layout: {ex.Message}", forwardToSentry: false);
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] could not persist panel layout: {ex.Message}", forwardToSentry: false);
             }
-        }
-
-        protected override IDeviceUpdateTrigger CreateUpdateTrigger(int id, double updateRateHardLimit)
-        {
-            double hz = Math.Clamp(UpdateRateHz, 1.0, 60.0);
-            return new NanoleafDeviceUpdateTrigger(1.0 / hz);
-        }
-
-        // Mirror of LIFX/Hue Dispose: gate every queue, restore each
-        // controller to its pre-Chromatics state inside a bounded budget,
-        // then clear the singleton so the next enable constructs fresh.
-        // Restores are sequential with pacing so a multi-controller
-        // household doesn't fire a burst of REST writes at once.
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                try
-                {
-                    var devices = Devices.OfType<NanoleafDevice>().ToList();
-                    foreach (var d in devices) d.BeginShutdown();
-
-                    if (devices.Count > 0)
-                    {
-                        // Per-controller budget covers retried REST writes
-                        // plus the verify GET and a possible repair PUT.
-                        int totalBudgetSec = Math.Min(30, 2 + devices.Count * 4);
-                        Task.Run(async () =>
-                        {
-                            await Task.Delay(150).ConfigureAwait(false);
-                            foreach (var d in devices)
-                            {
-                                try
-                                {
-                                    var restore = d.RestoreOriginalStateAsync();
-                                    var done = await Task.WhenAny(restore, Task.Delay(5000)).ConfigureAwait(false);
-                                    if (done != restore)
-                                        Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] restore timed out for {d.DeviceInfo.DeviceName}");
-                                }
-                                catch (Exception ex)
-                                {
-                                    Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] restore failed for {d.DeviceInfo.DeviceName}: {ex.Message}");
-                                }
-                                await Task.Delay(200).ConfigureAwait(false);
-                            }
-                        }).Wait(TimeSpan.FromSeconds(totalBudgetSec));
-                    }
-                }
-                catch { /* swallow during teardown */ }
-            }
-
-            base.Dispose(disposing);
-
-            if (ReferenceEquals(_instance, this))
-                _instance = null;
         }
     }
 }

@@ -3,14 +3,17 @@ using Chromatics.Core;
 using Chromatics.Enums;
 using System;
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
 
 namespace Chromatics.Helpers
 {
-    // IsBeta     — which feed URL to use for download (routing only).
-    // IsPreRelease — whether to display the update as a beta/pre-release in the UI.
+    // IsBeta     - which feed URL to use for download (routing only).
+    // IsPreRelease - whether to display the update as a beta/pre-release in the UI.
     //   With marker-file-based channel identity these are always equal, but the
     //   two concepts stay separate so future schemes (e.g. pre-release suffixed
     //   stable builds) remain expressible.
@@ -70,7 +73,7 @@ namespace Chromatics.Helpers
         // Stable releases (including any a beta install migrates to) never have it,
         // so after a beta→stable migration the title drops the [BETA] suffix cleanly.
         //
-        // Velopack's own channel metadata is ignored for identity purposes —
+        // Velopack's own channel metadata is ignored for identity purposes -
         // publish.py no longer sets --channel, and the feed JSON files are aliased
         // under every channel name so any client can fetch them regardless of what
         // Velopack thinks its installed channel is.
@@ -97,7 +100,9 @@ namespace Chromatics.Helpers
         //   - When both feeds return a result, the higher version wins; stable wins ties.
         // Skipped entirely when not running inside a Velopack-managed directory
         // (dev/IDE launches never see a spurious update prompt).
-        public static async Task<UpdateResult?> CheckAsync(bool includeBeta)
+        // Completed is false when a feed could not be reached, so a
+        // caller can tell "no update" from "could not check".
+        public static async Task<(UpdateResult? Update, bool Completed)> CheckAsync(bool includeBeta)
         {
 #if PORTABLE_BUILD
             // Portable builds carry the com.logicallysynced.Chromatics.Portable
@@ -109,15 +114,20 @@ namespace Chromatics.Helpers
             // (Windows would reject it with "The process has no package
             // identity"). Portable users update by downloading a fresh
             // Chromatics-win-Portable-X.Y.Z.zip from the website.
-            Logger.WriteVerbose("[Update] Portable build — in-app update check skipped.");
-            return null;
+            Logger.WriteVerbose("[Update] Portable build - in-app update check skipped.");
+            return (null, true);
 #else
             var probeMgr = new UpdateManager(new SimpleWebSource(StableFeedUrl));
             if (!probeMgr.IsInstalled)
-                return null;
+                return (null, true);
 
-            var stableResult = await CheckFeed(StableFeedUrl, isBeta: false);
-            var betaResult   = includeBeta ? await CheckFeed(BetaFeedUrl, isBeta: true) : null;
+            var (stableResult, reached) = await CheckFeed(StableFeedUrl, isBeta: false);
+            UpdateResult? betaResult = null;
+            if (includeBeta)
+            {
+                (betaResult, var betaReached) = await CheckFeed(BetaFeedUrl, isBeta: true);
+                reached &= betaReached;
+            }
 
             Logger.WriteVerbose(
                 $"[Update] stable={FormatResult(stableResult)} beta={FormatResult(betaResult)} includeBeta={includeBeta} markerBeta={IsBetaChannel()}");
@@ -126,36 +136,44 @@ namespace Chromatics.Helpers
             {
                 var sv = stableResult.Info.TargetFullRelease.Version;
                 var bv = betaResult.Info.TargetFullRelease.Version;
-                return sv >= bv ? stableResult : betaResult;
+                return (sv >= bv ? stableResult : betaResult, reached);
             }
 
-            return stableResult ?? betaResult;
+            return (stableResult ?? betaResult, reached);
 #endif
         }
 
         // Fetches one feed and returns null (silently) when the feed is unreachable
-        // or does not yet contain a release JSON — expected when the channel has
-        // never had a release published.
-        private static async Task<UpdateResult?> CheckFeed(string feedUrl, bool isBeta)
+        // or does not yet contain a release JSON - expected when the channel has
+        // never had a release published, and the server then answers 404.
+        private static async Task<(UpdateResult? Update, bool Reached)> CheckFeed(string feedUrl, bool isBeta)
         {
             try
             {
                 var mgr  = new UpdateManager(new SimpleWebSource(feedUrl));
                 var info = await mgr.CheckForUpdatesAsync();
-                return info != null ? new UpdateResult(info, IsBeta: isBeta, IsPreRelease: isBeta) : null;
+                return (info != null ? new UpdateResult(info, IsBeta: isBeta, IsPreRelease: isBeta) : null, true);
             }
-            catch
+            catch (Exception ex)
             {
-                return null;
+                return (null, IsEmptyFeed(ex));
             }
         }
 
-        public static async Task DownloadAndApplyAsync(UpdateResult result, Action<int>? progress = null)
+        public static bool IsEmptyFeed(Exception ex) =>
+            ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
+
+        /// <summary>
+        /// Downloads the update and starts the installer, which waits for
+        /// Chromatics to close. The caller closes it.
+        /// </summary>
+        public static async Task DownloadAndPrepareAsync(UpdateResult result, Action<int>? progress, CancellationToken cancel)
         {
             var feedUrl = result.IsBeta ? BetaFeedUrl : StableFeedUrl;
             var mgr = new UpdateManager(new SimpleWebSource(feedUrl));
-            await mgr.DownloadUpdatesAsync(result.Info, progress);
-            mgr.ApplyUpdatesAndRestart(result.Info);
+            await mgr.DownloadUpdatesAsync(result.Info, progress, cancel);
+            cancel.ThrowIfCancellationRequested();
+            mgr.WaitExitThenApplyUpdates(result.Info.TargetFullRelease, silent: false, restart: true);
         }
 
         private static string FormatResult(UpdateResult? r) =>

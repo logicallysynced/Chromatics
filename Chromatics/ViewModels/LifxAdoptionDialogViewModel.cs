@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using Chromatics.Localization;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -5,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,8 +25,13 @@ namespace Chromatics.ViewModels
         [ObservableProperty]
         private bool _isDiscovering;
 
-        public LifxAdoptionDialogViewModel()
+        private readonly Func<CancellationToken, Task<IReadOnlyList<LifxDiscovery.DiscoveredDevice>>> _search;
+
+        public LifxAdoptionDialogViewModel() : this(ct => LifxDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3), cancellationToken: ct)) { }
+
+        internal LifxAdoptionDialogViewModel(Func<CancellationToken, Task<IReadOnlyList<LifxDiscovery.DiscoveredDevice>>> search)
         {
+            _search = search;
             LocalizationService.Instance.PropertyChanged += OnLocaleChanged;
             UpdateStatus();
         }
@@ -55,7 +62,7 @@ namespace Chromatics.ViewModels
         // devices are unchecked; devices that were adopted but aren't on the
         // network show with a "(offline)" suffix and are pre-checked so the
         // user keeps them by default.
-        public async Task StartDiscoveryAsync(IReadOnlyDictionary<string, Chromatics.Extensions.RGB.NET.Devices.LIFX.LifxAdoptedDevice> alreadyAdopted, CancellationToken ct)
+        public async Task StartDiscoveryAsync(IReadOnlyDictionary<string, LifxAdoptedDevice> alreadyAdopted, CancellationToken ct)
         {
             IsDiscovering = true;
             UpdateStatus();
@@ -70,6 +77,7 @@ namespace Chromatics.ViewModels
                     Mac = mac,
                     Label = dev.Label,
                     IpDisplay = LocalizationService.Instance["(offline)"],
+                    LastIp = dev.LastIp,
                     ProductId = dev.ProductId,
                     ProductName = LifxProductCatalog.GetOrDefault(dev.ProductId).Name,
                     ZoneCount = dev.ZoneCount,
@@ -85,16 +93,8 @@ namespace Chromatics.ViewModels
 
             try
             {
-                var results = await LifxDiscovery.DiscoverAsync(
-                    TimeSpan.FromSeconds(3),
-                    onDeviceSeen: dev =>
-                    {
-                        // The discovery callback fires on a background thread.
-                        // Marshalling to the UI thread is the dispatcher's job —
-                        // we let the closing collection update do the final
-                        // reconciliation rather than racing here.
-                    },
-                    ct);
+                var results = await _search(ct);
+                if (ct.IsCancellationRequested) return;
 
                 // Reconcile: update existing items, add new ones.
                 foreach (var dev in results)
@@ -102,6 +102,7 @@ namespace Chromatics.ViewModels
                     if (byMac.TryGetValue(dev.Mac, out var existing))
                     {
                         existing.IpDisplay = dev.Endpoint?.Address.ToString() ?? "";
+                        existing.LastIp = dev.Endpoint?.Address.ToString() ?? existing.LastIp;
                         existing.IsOnline = true;
                         if (!string.IsNullOrEmpty(dev.Label) && dev.Label != $"LIFX ({dev.Mac})")
                             existing.Label = dev.Label;
@@ -119,6 +120,7 @@ namespace Chromatics.ViewModels
                             Mac = dev.Mac,
                             Label = string.IsNullOrEmpty(dev.Label) ? dev.Mac : dev.Label,
                             IpDisplay = dev.Endpoint?.Address.ToString() ?? "",
+                            LastIp = dev.Endpoint?.Address.ToString(),
                             ProductId = dev.ProductId,
                             ProductName = LifxProductCatalog.GetOrDefault(dev.ProductId).Name,
                             ZoneCount = dev.ZoneCount,
@@ -130,7 +132,7 @@ namespace Chromatics.ViewModels
                     }
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
                 StatusText = string.Format(LocalizationService.Instance["Discovery failed: {0}"], ex.Message);
@@ -141,6 +143,17 @@ namespace Chromatics.ViewModels
             IsDiscovering = false;
             UpdateStatus();
         }
+
+        /// <summary>The ticked devices. One that did not answer keeps its last known address.</summary>
+        public List<LifxAdoptedDevice> Chosen() =>
+            [.. Bulbs.Where(b => b.IsSelected).DistinctBy(b => b.Mac, StringComparer.OrdinalIgnoreCase).Select(b => new LifxAdoptedDevice
+            {
+                Mac = b.Mac,
+                Label = b.Label,
+                LastIp = b.LastIp,
+                ProductId = b.ProductId,
+                ZoneCount = b.ZoneCount,
+            })];
     }
 
     public partial class LifxBulbItem : ObservableObject
@@ -148,6 +161,7 @@ namespace Chromatics.ViewModels
         [ObservableProperty] private string _mac;
         [ObservableProperty] private string _label;
         [ObservableProperty] private string _ipDisplay;
+        public string LastIp { get; set; }
         [ObservableProperty] private uint _productId;
         [ObservableProperty] private string _productName;
         [ObservableProperty] private ushort _zoneCount;

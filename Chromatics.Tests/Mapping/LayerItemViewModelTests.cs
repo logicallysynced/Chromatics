@@ -51,6 +51,24 @@ public class LayerItemViewModelTests : IDisposable
         Assert.Equal(LayerModes.Fade, MappingLayers.GetLayer(layer.layerID).layerModes);
     }
 
+    // A ComboBox writes these while its list is replaced, such as on a language change.
+    [Fact]
+    public void AnEmptyPickerChangesNothing()
+    {
+        var layer = SeedLayer();
+        layer.layerTypeindex = 4;
+        using var vm = new LayerItemViewModel(layer, _ => { }, _ => { }, _ => { });
+
+        vm.LayerTypeIndex = -1;
+        vm.SelectedMode = null!;
+
+        Assert.Equal((4, LayerModes.Interpolate), (vm.LayerTypeIndex, vm.Mode));
+        Assert.Equal(4, MappingLayers.GetLayer(layer.layerID).layerTypeindex);
+
+        vm.LayerTypeIndex = 5;
+        Assert.Equal(5, MappingLayers.GetLayer(layer.layerID).layerTypeindex);
+    }
+
     [Fact]
     public void TypeOptions_BaseLayer_MatchesBaseLayerTypeEnum()
     {

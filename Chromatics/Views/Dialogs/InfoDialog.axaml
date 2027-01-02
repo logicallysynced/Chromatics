@@ -24,6 +24,8 @@
                 MinWidth="96"
                 HorizontalAlignment="Right"
                 Classes="accent"
+                IsDefault="True"
+                IsCancel="True"
                 Click="OnOk" />
     </Grid>
 </Window>

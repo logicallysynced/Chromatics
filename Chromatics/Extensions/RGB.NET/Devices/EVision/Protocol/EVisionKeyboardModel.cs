@@ -8,13 +8,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
     //
     // Each entry pairs a (VID, PID) at the wire and a friendly display
     // name. PIDs are unique within their VID so the enum-value carries
-    // both VID and PID (high 16 bits = VID, low 16 bits = PID) — see
+    // both VID and PID (high 16 bits = VID, low 16 bits = PID) - see
     // EVisionDiscovery for the unpack.
     //
     // The K530 Draconic Pro and K568 Dark Avenger are NOT present in
     // OpenRGB's detection table even though they're often listed as
     // EVision-family by community wikis. Without a confirmed PID, they
-    // can't safely be added here — the same VID is reused by Redragon
+    // can't safely be added here - the same VID is reused by Redragon
     // for non-EVision keyboards, and a misclassified PID would brick
     // the wrong board.
     // Underlying type is uint so values like 0x320F_5064 (840,167,524) can be
@@ -49,9 +49,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
 
     public static class EVisionKeyboardModelExtensions
     {
-        public static int Vid(this EVisionKeyboardModel model) => (int)((uint)model >> 16);
-        public static int Pid(this EVisionKeyboardModel model) => (int)((uint)model & 0xFFFF);
-
         public static string DisplayName(this EVisionKeyboardModel model, int vid, int pid)
         {
             return model switch

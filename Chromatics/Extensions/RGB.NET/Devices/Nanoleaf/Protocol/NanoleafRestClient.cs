@@ -103,6 +103,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
                 On = root["state"]?["on"]?["value"]?.Value<bool>() ?? false,
                 Brightness = root["state"]?["brightness"]?["value"]?.Value<int>() ?? 0,
                 SelectedEffect = root["effects"]?["select"]?.ToString() ?? "",
+                Hue = root["state"]?["hue"]?["value"]?.Value<int>() ?? 0,
+                Saturation = root["state"]?["sat"]?["value"]?.Value<int>() ?? 0,
+                ColorTemperature = root["state"]?["ct"]?["value"]?.Value<int>() ?? 0,
+                ColorMode = root["state"]?["colorMode"]?.ToString() ?? "",
                 GlobalOrientation = root["panelLayout"]?["globalOrientation"]?["value"]?.Value<int>() ?? 0,
             };
 
@@ -153,14 +157,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
             }, ct).ConfigureAwait(false);
         }
 
-        // True when the controller is currently in extControl mode. Used by
-        // the streaming watchdog: a reboot or a competing app kicks the
-        // controller out of streaming and this returns false, prompting a
-        // re-enter.
-        public async Task<bool> IsStreamingAsync(CancellationToken ct = default)
+        // False after a reboot or when another app took the panels. Null when the
+        // controller does not answer.
+        public async Task<bool?> IsStreamingAsync(CancellationToken ct = default)
         {
             var state = await GetSelectedEffectRawAsync(ct).ConfigureAwait(false);
-            return string.Equals(state, "*ExtControl*", StringComparison.OrdinalIgnoreCase);
+            return state == null ? null : string.Equals(state, "*ExtControl*", StringComparison.OrdinalIgnoreCase);
         }
 
         private async Task<string> GetSelectedEffectRawAsync(CancellationToken ct)
@@ -185,6 +187,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
         {
             var payload = new JObject { ["select"] = effectName }.ToString();
             return SendWithRetryBoolAsync(HttpMethod.Put, $"{Api}/effects", payload, ct);
+        }
+
+        public Task<bool> SetColorAsync(int hue, int saturation, CancellationToken ct = default)
+        {
+            var payload = new JObject { ["hue"] = new JObject { ["value"] = hue }, ["sat"] = new JObject { ["value"] = saturation } }.ToString();
+            return SendWithRetryBoolAsync(HttpMethod.Put, $"{Api}/state", payload, ct);
+        }
+
+        public Task<bool> SetColorTemperatureAsync(int kelvin, CancellationToken ct = default)
+        {
+            var payload = new JObject { ["ct"] = new JObject { ["value"] = kelvin } }.ToString();
+            return SendWithRetryBoolAsync(HttpMethod.Put, $"{Api}/state", payload, ct);
         }
 
         public Task<bool> SetOnAsync(bool on, CancellationToken ct = default)

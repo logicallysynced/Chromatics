@@ -32,7 +32,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         // sweeps so the provider can stomach DHCP renewals.
         public IPEndPoint Endpoint { get; set; }
 
-        // SSDP `model` field — "color", "stripe", "color1", "ceiling4", etc.
+        // SSDP `model` field - "color", "stripe", "color1", "ceiling4", etc.
         // Used for the Mapping-tab label and to gate Music Mode (some older
         // firmware models don't support it).
         public string Model { get; }

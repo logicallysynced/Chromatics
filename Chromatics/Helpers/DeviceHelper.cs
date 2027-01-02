@@ -1,4 +1,5 @@
 ﻿using Chromatics.Core;
+using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,8 +8,17 @@ using System.Threading.Tasks;
 
 namespace Chromatics.Helpers
 {
+    /// <summary>A device whose saved layers belong to a name other than the one users see.</summary>
+    public interface IIdentityNamed
+    {
+        string IdentityName { get; }
+    }
+
     public static class DeviceHelper
     {
+        /// <summary>The name a device's id is made from.</summary>
+        public static string IdentityName(IRGBDeviceInfo info) =>
+            info is IIdentityNamed named ? named.IdentityName : info.DeviceName;
 
         public static Guid GenerateDeviceGuid(string deviceName)
         {

@@ -5,14 +5,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
     // All entries here are 13 mice that speak the same 16-byte HID feature
     // report protocol (RedragonMouseProtocol). USB vendor id is 0x04D9 for
     // every one of them. The HID interface is interface 2 with usage page
-    // 0xFFA0 — RedragonDiscovery uses the VID match and verifies the
+    // 0xFFA0 - RedragonDiscovery uses the VID match and verifies the
     // interface descriptor before adopting.
     //
     // Source: OpenRGB Controllers/RedragonController + dokutan/mouse_m908.
-    // The first 9 (Confirmed) have merged OpenRGB drivers. The remaining
-    // 4 (Compatible) are confirmed protocol-compatible by dokutan but not
-    // upstreamed to OpenRGB — they should work identically but flag in the
-    // log so users know the test surface is smaller.
+    // The last four are not in OpenRGB, only in mouse_m908.
     //
     // Models with VID 0x25A7 (M913 Impact Elite, M686 Vampire) use a
     // different protocol family and are intentionally excluded from this
@@ -21,7 +18,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
     {
         Unknown = 0,
 
-        // OpenRGB-confirmed — merged drivers in Controllers/RedragonController.
+        // OpenRGB-confirmed - merged drivers in Controllers/RedragonController.
         M711_Cobra        = 0xFC30,
         M715_Dagger       = 0xFC39,
         M716_Inquisitor   = 0xFC3A,
@@ -32,7 +29,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
         M908_Impact       = 0xFC4D,
         M987_Reaping      = 0xFC69,
 
-        // Compatible — same protocol per dokutan/mouse_m908, not in OpenRGB.
+        // Compatible - same protocol per dokutan/mouse_m908, not in OpenRGB.
         M719_Invader      = 0xFC4F,
         M990_Legend       = 0xFC41,
         M709_Tiger        = 0xFC2A,
@@ -43,7 +40,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
     {
         // Human-readable label for log lines and the Mapping-tab device list.
         // Returns "Redragon Mouse (0xPID)" for any PID we don't have a friendly
-        // name for — covers future hardware that ships with the same OpenRGB
+        // name for - covers future hardware that ships with the same OpenRGB
         // protocol on a different PID before we get a chance to add it here.
         public static string DisplayName(this RedragonMouseModel model, int productId)
         {

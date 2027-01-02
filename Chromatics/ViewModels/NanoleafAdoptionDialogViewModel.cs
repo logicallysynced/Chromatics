@@ -26,6 +26,9 @@ namespace Chromatics.ViewModels
 
         [ObservableProperty] private string _statusText;
         [ObservableProperty] private bool _isBusy;
+        private readonly CancellationTokenSource _closed = new();
+        private int _searching;
+        private int _pairing;
         [ObservableProperty] private string _manualIp;
 
         public IRelayCommand AddByIpCommand { get; }
@@ -47,15 +50,15 @@ namespace Chromatics.ViewModels
         }
 
         // Seed already-paired controllers, then run a discovery sweep and
-        // merge in anything new that isn't already listed. IsBusy resets in
-        // finally - a fault anywhere in here must not leave the dialog
+        // merge in anything new that isn't already listed. The busy state resets
+        // in finally - a fault anywhere in here must not leave the dialog
         // spinning forever.
-        public async Task StartDiscoveryAsync(IEnumerable<NanoleafAdoptedDevice> alreadyPaired, CancellationToken ct)
+        public async Task StartDiscoveryAsync(IEnumerable<NanoleafAdoptedDevice> alreadyPaired)
         {
             try
             {
-                IsBusy = true;
-                UpdateStatus();
+                _searching++;
+                RefreshBusy();
 
                 Controllers.Clear();
                 foreach (var d in alreadyPaired ?? Enumerable.Empty<NanoleafAdoptedDevice>())
@@ -66,7 +69,7 @@ namespace Chromatics.ViewModels
 
                 try
                 {
-                    var found = await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(true);
+                    var found = await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3), _closed.Token).ConfigureAwait(true);
                     foreach (var c in found)
                     {
                         string ip = c.Endpoint?.Address.ToString();
@@ -83,9 +86,15 @@ namespace Chromatics.ViewModels
             }
             finally
             {
-                IsBusy = false;
-                UpdateStatus();
+                _searching--;
+                RefreshBusy();
             }
+        }
+
+        private void RefreshBusy()
+        {
+            IsBusy = _searching > 0 || _pairing > 0;
+            UpdateStatus();
         }
 
         private async Task AddByIpAsync()
@@ -94,7 +103,8 @@ namespace Chromatics.ViewModels
             if (string.IsNullOrEmpty(ip) || !IPAddress.TryParse(ip, out _)) return;
             if (Controllers.Any(x => x.Ip == ip)) return;
 
-            IsBusy = true;
+            _searching++;
+            RefreshBusy();
             try
             {
                 var probe = await NanoleafDiscovery.ProbeAsync(ip, 16021, TimeSpan.FromSeconds(2)).ConfigureAwait(true);
@@ -104,19 +114,21 @@ namespace Chromatics.ViewModels
             }
             finally
             {
-                IsBusy = false;
+                _searching--;
+                RefreshBusy();
             }
         }
 
         // Runs the pairing poll for one controller: repeatedly POST /new for
         // ~30 seconds until the controller (in pairing mode) returns a token.
-        // try/finally keeps IsBusy honest and the catch recovers the row -
+        // try/finally keeps the busy state honest and the catch recovers the row -
         // otherwise a fault mid-poll leaves the button disabled on the
         // "hold the power button" message with the spinner stuck.
         internal async Task PairAsync(NanoleafControllerItem item)
         {
             item.SetPairing(LocalizationService.Instance["Hold the power button on this controller until it flashes..."]);
-            IsBusy = true;
+            _pairing++;
+            RefreshBusy();
 
             try
             {
@@ -124,8 +136,8 @@ namespace Chromatics.ViewModels
                 var deadline = DateTime.UtcNow.AddSeconds(30);
                 while (DateTime.UtcNow < deadline && token == null)
                 {
-                    token = await NanoleafRestClient.PairAsync(item.Ip, item.Port).ConfigureAwait(true);
-                    if (token == null) await Task.Delay(1000).ConfigureAwait(true);
+                    token = await NanoleafRestClient.PairAsync(item.Ip, item.Port, _closed.Token).ConfigureAwait(true);
+                    if (token == null) await Task.Delay(1000, _closed.Token).ConfigureAwait(true);
                 }
 
                 if (token == null)
@@ -138,7 +150,7 @@ namespace Chromatics.ViewModels
                 try
                 {
                     var rest = new NanoleafRestClient(item.Ip, item.Port, token);
-                    var state = await rest.GetStateAsync().ConfigureAwait(true);
+                    var state = await rest.GetStateAsync(_closed.Token).ConfigureAwait(true);
                     item.SetPaired(token, state);
                 }
                 catch
@@ -146,14 +158,16 @@ namespace Chromatics.ViewModels
                     item.SetPaired(token, null);
                 }
             }
+            catch (OperationCanceledException) when (_closed.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"[Nanoleaf] pairing failed for {item.Ip}: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"[Nanoleaf] pairing failed: {ex.Message}", forwardToSentry: false);
                 item.SetPairFailed(LocalizationService.Instance["Pairing failed. Try again."]);
             }
             finally
             {
-                IsBusy = false;
+                _pairing--;
+                RefreshBusy();
             }
         }
 
@@ -189,17 +203,16 @@ namespace Chromatics.ViewModels
 
         private void UpdateStatus()
         {
-            StatusText = IsBusy
+            StatusText = _searching > 0
                 ? LocalizationService.Instance["Searching for Nanoleaf controllers on your network..."]
                 : Controllers.Count == 0
                     ? LocalizationService.Instance["No Nanoleaf controllers found. Check they are powered on and on the same network, or add one by IP below."]
                     : string.Format(LocalizationService.Instance["{0} controller(s) listed."], Controllers.Count);
         }
 
-        partial void OnIsBusyChanged(bool value) => UpdateStatus();
-
         public void Dispose()
         {
+            _closed.Cancel();
             LocalizationService.Instance.PropertyChanged -= OnLocaleChanged;
         }
     }

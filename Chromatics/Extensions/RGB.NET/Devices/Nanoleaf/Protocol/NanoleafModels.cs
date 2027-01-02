@@ -26,18 +26,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol
         public bool On { get; set; }
         public int Brightness { get; set; }        // 0-100
         public string SelectedEffect { get; set; } // active scene name, "" if none
+        public int Hue { get; set; }               // 0-360
+        public int Saturation { get; set; }        // 0-100
+        public int ColorTemperature { get; set; }  // kelvin
+        public string ColorMode { get; set; }      // "hs", "ct" or "effect"
         public int GlobalOrientation { get; set; }
         public List<NanoleafPanelPosition> Panels { get; set; } = new();
-    }
-
-    // Restorable snapshot captured before entering streaming mode. Scene
-    // name is the restore key; power + brightness cover the "solid colour,
-    // no scene" case.
-    public sealed class NanoleafOriginalState
-    {
-        public bool On { get; set; }
-        public int Brightness { get; set; }
-        public string SelectedEffect { get; set; }
     }
 
     // Result of the streaming-mode handshake: the UDP host + port the

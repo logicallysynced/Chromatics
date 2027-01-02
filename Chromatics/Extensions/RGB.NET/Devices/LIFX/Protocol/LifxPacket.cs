@@ -57,7 +57,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol
             // Frame address
             if (target == null || target.Length == 0)
             {
-                // broadcast — leave zero
+                // broadcast - leave zero
             }
             else
             {

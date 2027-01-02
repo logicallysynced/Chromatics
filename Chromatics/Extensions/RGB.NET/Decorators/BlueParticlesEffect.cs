@@ -1,15 +1,15 @@
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BlueParticlesEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BlueParticlesEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int particleCount;
         private readonly double speed;
         private readonly Color[] colors;
@@ -30,13 +30,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public Color Color { get; set; }
         }
 
-        public BlueParticlesEffect(ListLedGroup _ledGroup, int particleCount, double speed, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
+        public BlueParticlesEffect(EffectLedGroup _ledGroup, int particleCount, double speed, Color[] colors, RGBSurface surface, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.particleCount = Math.Max(1, particleCount);
             this.speed = Math.Max(0.1, speed);
-            this.colors = colors is { Length: > 0 } ? colors : [new Color(0, 120, 255), new Color(80, 200, 255)];
-            this.baseColor = baseColor == default ? new Color(0, 0, 40) : baseColor;
+            this.colors = colors is { Length: > 0 } ? colors : [Rgb.Of(0, 120, 255), Rgb.Of(80, 200, 255)];
+            this.baseColor = baseColor == default ? Rgb.Of(0, 0, 40) : baseColor;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
         }
@@ -75,7 +75,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
 
                     float best = 0;
                     Color bestColor = baseColor;
@@ -98,12 +98,12 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
-                    led.Color = best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor;
+                    led.Paint(best > 0.01f ? LerpColor(baseColor, bestColor, Math.Min(best, 1f)) : baseColor);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BlueParticlesEffect: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -122,7 +122,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         private static Color LerpColor(Color a, Color b, float t)
         {
-            return new Color(
+            return Rgb.Of(
                 (byte)((a.R + (b.R - a.R) * t) * 255),
                 (byte)((a.G + (b.G - a.G) * t) * 255),
                 (byte)((a.B + (b.B - a.B) * t) * 255));

@@ -170,7 +170,7 @@ public class MappingViewModelTests : IDisposable
         vm.AddDynamicLayer();
         Assert.Single(vm.Layers);
 
-        // Flip back — the original two layers are still there.
+        // Flip back - the original two layers are still there.
         vm.SelectedDevice = vm.Devices[0];
         Assert.Equal(2, vm.Layers.Count);
     }
@@ -178,10 +178,7 @@ public class MappingViewModelTests : IDisposable
     [Fact]
     public void ApplyKeyboardLayoutChange_HighlightLayer_QwertyToQwertz_SwapsYAndZLeds()
     {
-        // Highlight layers track letter labels - if the user clicks "Y" on
-        // QWERTY they want "Y" lit after switching to QWERTZ (which has Y at
-        // the physical Z position). Only DynamicLayerType.Highlight (position
-        // 1 in _dynamicLayerOrder) gets remapped on layout change.
+        // QWERTZ has its Y at the place of the US Z.
         const int HighlightPosition = 1;
 
         var deviceId = Guid.NewGuid();
@@ -204,12 +201,7 @@ public class MappingViewModelTests : IDisposable
     [Fact]
     public void ApplyKeyboardLayoutChange_HighlightLayer_QwertyToAzerty_FollowsMLabelToHomeRow()
     {
-        // Real French AZERTY puts M at the end of the home row, not the shift
-        // row. The swap table pairs Keyboard_M with Keyboard_SemicolonAndColon
-        // so a Highlight layer the user built by clicking "M" on QWERTY
-        // (Keyboard_M, physical shift-row col 7) follows the M label across to
-        // AZERTY's home-row position (Keyboard_SemicolonAndColon physical
-        // position).
+        // French AZERTY has M at the end of the home row.
         const int HighlightPosition = 1;
 
         var deviceId = Guid.NewGuid();
@@ -228,15 +220,9 @@ public class MappingViewModelTests : IDisposable
     }
 
     [Fact]
-    public void ApplyKeyboardLayoutChange_ReactiveWeatherLayer_QwertyToAzerty_TranslatesWhenAccepted()
+    public void ApplyKeyboardLayoutChange_ReactiveWeatherLayer_QwertyToAzerty_StaysOnTheMovementKeys()
     {
-        // Every dynamic-layer subtype - Highlight, ReactiveWeatherHighlight,
-        // Keybinds, the trackers, etc. - is in scope for the layout swap.
-        // The user picks at the Settings confirm prompt whether to translate
-        // or keep the physical positions; ApplyKeyboardLayoutChange with
-        // remapLayers: true is the accepted path. ReactiveWeatherHighlight
-        // here gets its WASD selection translated so the same printed
-        // letters stay lit on AZERTY.
+        // By place these are Z, Q, S and D on AZERTY, which are its movement keys.
         const int ReactiveWeatherHighlightPosition = 15;
 
         var deviceId = Guid.NewGuid();
@@ -254,10 +240,11 @@ public class MappingViewModelTests : IDisposable
         vm.ApplyKeyboardLayoutChange(KeyboardLocalization.qwerty, KeyboardLocalization.azerty);
 
         var after = MappingLayers.GetLayer(id);
-        Assert.Equal(LedId.Keyboard_Z, after.deviceLeds[0]);
-        Assert.Equal(LedId.Keyboard_Q, after.deviceLeds[1]);
+        Assert.Equal(LedId.Keyboard_W, after.deviceLeds[0]);
+        Assert.Equal(LedId.Keyboard_A, after.deviceLeds[1]);
         Assert.Equal(LedId.Keyboard_S, after.deviceLeds[2]);
         Assert.Equal(LedId.Keyboard_D, after.deviceLeds[3]);
+        Assert.Equal(0, MappingLayers.CountLayoutSwapAffectedLayers(KeyboardLocalization.qwerty, KeyboardLocalization.azerty));
     }
 
     [Fact]
@@ -289,6 +276,70 @@ public class MappingViewModelTests : IDisposable
         Assert.Equal(LedId.Keyboard_A, after.deviceLeds[1]);
         Assert.Equal(LedId.Keyboard_S, after.deviceLeds[2]);
         Assert.Equal(LedId.Keyboard_D, after.deviceLeds[3]);
+    }
+
+    private static MappingViewModel NewVmEditing(Guid deviceId, out int layerId)
+    {
+        var vm = new MappingViewModel();
+        vm.VirtualDevices.Add(VirtualDeviceViewModel.BuildForKeyboard(deviceId, "Test Device", KeyboardLocalization.qwerty));
+        vm.Devices.Add(new DeviceOptionItem(deviceId, "Test Device", RGBDeviceType.Keyboard));
+        vm.SelectedDevice = vm.Devices[0];
+        layerId = vm.AddDynamicLayer();
+        vm.Layers[0].EditCommand.Execute(null);
+        vm.PickKey(LedId.Keyboard_A);
+        vm.PickKey(LedId.Keyboard_B);
+        return vm;
+    }
+
+    private static LedId[] Saved(int layerId) => [.. MappingLayers.GetLayer(layerId).deviceLeds.OrderBy(l => l.Key).Select(l => l.Value)];
+
+    private static string[] Badges(MappingViewModel vm) =>
+        [.. vm.SelectedVirtualDevice.Keycaps.Where(k => k.IsEditing).OrderBy(k => k.EditIndex).Select(k => $"{k.EditIndex} {k.LedType}")];
+
+    // A device that is plugged in or out rebuilds the list while the user picks keys.
+    [Fact]
+    public void RefreshLayers_KeepsThePicksOfTheLayerBeingEdited()
+    {
+        using var vm = NewVmEditing(Guid.NewGuid(), out int id);
+
+        vm.RefreshLayers();
+
+        Assert.True(vm.Layers.Single(l => l.LayerId == id).IsEditing);
+        Assert.Equal(["1 Keyboard_A", "2 Keyboard_B"], Badges(vm));
+        vm.PickKey(LedId.Keyboard_C);
+        vm.Layers[0].EditCommand.Execute(null);
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B, LedId.Keyboard_C], Saved(id));
+    }
+
+    [Fact]
+    public void RemovingTheLayerBeingEdited_TakesItsNumbersOffTheKeys()
+    {
+        using var vm = NewVmEditing(Guid.NewGuid(), out int id);
+        int other = vm.AddDynamicLayer();
+
+        vm.RemoveLayer(id);
+        Assert.Empty(Badges(vm));
+
+        vm.Layers.Single(l => l.LayerId == other).EditCommand.Execute(null);
+        vm.PickKey(LedId.Keyboard_C);
+        Assert.Equal(["1 Keyboard_C"], Badges(vm));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LeavingTheDeviceOrTheApp_SavesThePicks(bool closesApp)
+    {
+        var vm = NewVmEditing(Guid.NewGuid(), out int id);
+        if (!closesApp)
+        {
+            vm.Devices.Add(new DeviceOptionItem(Guid.NewGuid(), "Other", RGBDeviceType.Keyboard));
+            vm.SelectedDevice = vm.Devices[1];
+        }
+        else vm.Dispose();
+
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B], Saved(id));
+        if (!closesApp) vm.Dispose();
     }
 
     [Fact]
@@ -339,7 +390,7 @@ public class MappingViewModelTests : IDisposable
         using var vm = new MappingViewModel();
         vm.Devices.Add(new DeviceOptionItem(deviceA, "Device A", RGBDeviceType.Keyboard));
         vm.Devices.Add(new DeviceOptionItem(deviceB, "Device B", RGBDeviceType.Keyboard));
-        vm.SelectedDevice = vm.Devices[1]; // select device B — empty
+        vm.SelectedDevice = vm.Devices[1]; // select device B - empty
 
         int copyId = vm.DuplicateLayer(layerOnA);
 
@@ -351,28 +402,6 @@ public class MappingViewModelTests : IDisposable
     }
 }
 
-// Redirects FileOperationsHelper.GetConfigDirectory() to a temp path for the
-// lifetime of the test collection. Without this, SaveMappings() calls inside
-// MappingViewModel tests write to the real %AppData%\Chromatics folder —
-// clobbering the developer's actual layer/palette files whenever `dotnet test`
-// runs (e.g. triggering default-layer re-seeding on the next app launch).
-public sealed class ConfigDirectoryRedirectFixture : IDisposable
-{
-    public string TempDir { get; }
-
-    public ConfigDirectoryRedirectFixture()
-    {
-        TempDir = Path.Combine(Path.GetTempPath(), "chromatics-tests-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(TempDir);
-        FileOperationsHelper.SetConfigDirectoryOverride(TempDir);
-    }
-
-    public void Dispose()
-    {
-        FileOperationsHelper.SetConfigDirectoryOverride(null);
-        try { if (Directory.Exists(TempDir)) Directory.Delete(TempDir, recursive: true); } catch { }
-    }
-}
-
+// MappingLayers is static, so the tests that use it run one at a time.
 [CollectionDefinition("MappingLayers")]
-public class MappingLayersCollection : ICollectionFixture<ConfigDirectoryRedirectFixture> { }
+public class MappingLayersCollection { }

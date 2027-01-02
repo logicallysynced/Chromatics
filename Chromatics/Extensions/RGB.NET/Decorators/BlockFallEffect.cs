@@ -1,19 +1,19 @@
 using Chromatics.Core;
 using Chromatics.Localization;
 using RGB.NET.Core;
+using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
 {
-    public class BlockFallEffect : AbstractUpdateAwareDecorator, ILedGroupDecorator
+    public class BlockFallEffect : SurfaceDecorator, IGroupDecorator
     {
-        private readonly ListLedGroup ledGroup;
-        private readonly Random random = new Random();
+        private readonly EffectLedGroup ledGroup;
+        private readonly Random random = EffectRandom.Create();
         private readonly int blockSize;
         private readonly int numberOfBlocks;
         private readonly double fallSpeed;
@@ -21,7 +21,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly Color baseColor;
         private readonly Direction fallDirection;
 
-        // Cached once in the constructor — GetActiveGrid is expensive to call per-tick.
+        // Cached once in the constructor. GetGrid is expensive to call per-tick.
         private readonly Dictionary<LedId, int[]> _grid;
         private readonly int _maxRow;
         private readonly int _maxCol;
@@ -49,14 +49,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             public double SpawnTime { get; set; }
         }
 
-        public BlockFallEffect(ListLedGroup _ledGroup, int numberOfBlocks, int blockSize, double fallSpeed, Color[] colors, RGBSurface surface, Direction fallDirection, Color baseColor = default(Color)) : base(surface, updateIfDisabled: false)
+        public BlockFallEffect(EffectLedGroup _ledGroup, int numberOfBlocks, int blockSize, double fallSpeed, Color[] colors, RGBSurface surface, Direction fallDirection, Color baseColor = default(Color)) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
             this.numberOfBlocks = numberOfBlocks;
             this.blockSize = blockSize;
             this.fallSpeed = fallSpeed;
             this.colors = colors;
-            this.baseColor = baseColor == default(Color) ? new Color(0, 0, 0) : baseColor;
+            this.baseColor = baseColor == default(Color) ? Rgb.Of(0, 0, 0) : baseColor;
             this.fallDirection = fallDirection;
 
             (_grid, _maxRow, _maxCol) = DeviceGridHelper.GetGrid(_ledGroup);
@@ -89,22 +89,23 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 CreateNewBlocks();
                 UpdateBlocks(deltaTime);
 
+                var blocks = activeBlocks.Values;
                 foreach (var led in ledGroup)
                 {
-                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Color = baseColor; continue; }
+                    if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
                     var ledRow = pos[0];
                     var ledCol = pos[1];
 
-                    var hit = activeBlocks.Values.FirstOrDefault(b =>
+                    var hit = blocks.FirstOrDefault(b =>
                         Math.Abs(b.Row - ledRow) < blockSize &&
                         Math.Abs(b.Col - ledCol) < blockSize);
 
-                    led.Color = hit != null ? hit.Color : baseColor;
+                    led.Paint(hit != null ? hit.Color : baseColor);
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -114,7 +115,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             if (needed <= 0) return;
 
             var availableLeds = ledGroup.Where(led => _grid.ContainsKey(led.Id)).ToList();
-            var selected = availableLeds.OrderBy(_ => Guid.NewGuid()).Take(needed);
+            var selected = availableLeds.OrderBy(_ => random.Next()).Take(needed);
 
             foreach (var led in selected)
             {
