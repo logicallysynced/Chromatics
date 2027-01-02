@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
+using Chromatics.Models;
 using RGB.NET.Core;
 using Windows.Devices.Lights;
 using Windows.System;
@@ -20,7 +21,7 @@ public class DynamicLightingProviderTests : ProviderTest
     private async Task<DynamicLightingRGBDeviceProvider> StartAsync(params FakeLamps[] devices)
     {
         _windows.Plug(devices);
-        var provider = new DynamicLightingRGBDeviceProvider(_windows, vendor => _owned.Contains(vendor) ? "Razer" : null);
+        var provider = new DynamicLightingRGBDeviceProvider(_windows, (vendor, _) => _owned.Contains(vendor) ? "Razer" : null);
         await StartAsync((IRGBDeviceProvider)provider);
         return provider;
     }
@@ -214,6 +215,25 @@ public class DynamicLightingProviderTests : ProviderTest
         Assert.Equal(id, Devices[0].Id);
         Paint(Rgb.Of(200, 0, 0));
         await Wait.UntilAsync(() => again.Shows(200, 0, 0));
+    }
+
+    // Darfon makes keyboards for Alienware and for others.
+    [Theory]
+    [InlineData(0x0D62, 0xCABC, true, "Alienware")]
+    [InlineData(0x0D62, 0x1234, true, null)]
+    [InlineData(0x0D62, 0xCABC, false, null)]
+    [InlineData(Razer, 0x1234, true, "Razer")]
+    [InlineData(Hp, 0x1234, true, null)]
+    public void OnlyDevicesAVendorProviderDrives_AreLeftToIt(int vendor, int product, bool isOn, string? owner)
+    {
+        var settings = new SettingsModel
+        {
+            deviceAlienwareEnabled = isOn,
+            deviceRazerEnabled = isOn,
+            deviceAlienwareAdoptedDevices = [new() { VendorId = 0x0D62, ProductId = 0xCABC }],
+        };
+
+        Assert.Equal(owner, DynamicLightingVendorOverlap.TryGetOwner(vendor, product, settings));
     }
 
     // Two providers that write to one device make it flicker.

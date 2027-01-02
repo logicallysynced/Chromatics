@@ -23,7 +23,9 @@ Drives bulbs through a Hue bridge using HueApi and CLIP v2. Each bulb is one LED
 - Judge each bridge by itself. Bulbs behind one that does not answer stay as they are, and lost ones stay lost until it does.
 - A reply can report success and still list errors. Check `HasErrors` after every write, and stop repeating after a few, because a bulb without power always has them. `CheckOpenDevicesAsync` repaints a bulb that has power and refused its last colour.
 - HueApi cannot cancel a request, so the `HttpClient` gives up after 5 seconds. Bulbs then send nothing until the next check, or one dead bridge would hold up every other light.
-- A bridge can move to another address. The provider looks for it at most every 10 minutes, because the search asks a Philips server with a request limit.
+- A bridge can move to another address. The provider looks for it at most every 10 minutes, because the search asks a Philips server with a request limit. Its id is saved, so the key goes to no other bridge.
+- Do not paint a bulb before its state was read. It waits in `_waiting` while the bridge does not answer.
+- The fade of a colour follows the time since the last one. See `HueBridge.FadeFor`.
 - A 403 answer means the user removed Chromatics in the Hue app. Say so once, and do not count it as a lost bridge.
 - Restore bulbs one at a time with a pause. The bridge drops parallel writes.
 - Send brightness as `Dimming`: the brightest channel times the brightness set in Chromatics. The colour sent to the bulb says nothing about how dark it is.

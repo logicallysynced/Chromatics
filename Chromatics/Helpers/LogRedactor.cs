@@ -16,7 +16,7 @@ namespace Chromatics.Helpers
 
         // Matched as text, not parsed, so a damaged settings file is covered too.
         private static readonly Regex _secretFields = new(
-            @"(""(?:deviceHueBridgeClientKey|AuthToken|hardwareId|Mac|Id|LightId|DevicePath)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
+            @"(""(?:deviceHueBridgeClientKey|deviceHueBridgeId|AuthToken|hardwareId|Mac|Id|LightId|DevicePath)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Builds up to 4.5.1 wrote the bridge key to the log.

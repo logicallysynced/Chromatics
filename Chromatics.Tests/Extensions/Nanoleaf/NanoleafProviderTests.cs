@@ -42,6 +42,24 @@ public sealed class NanoleafProviderTests : ProviderTest
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
 
+    // Each request is tried three times: one to switch on, one to start the stream.
+    [Fact]
+    public async Task AControllerThatRefusesTheStreamAtFirst_IsAskedAgainAtOnce()
+    {
+        using var panels = new NanoleafSimulator { FailNextWrites = 6 };
+        panels.SeedHexWall(1);
+        await StartAsync(new QuickProvider { ClientDefinitions = { Definition(panels) }, Check = TimeSpan.FromHours(1) });
+        Assert.False(panels.Streaming);
+
+        Paint(Rgb.Of(255, 0, 0));
+
+        await Wait.UntilAsync(() =>
+        {
+            NextFrame();
+            return Shown(panels) is [(100, 255, 0, 0)];
+        });
+    }
+
     // Tests must not find the panels of whoever runs them.
     private sealed class QuickProvider : NanoleafRGBDeviceProvider
     {
@@ -49,7 +67,9 @@ public sealed class NanoleafProviderTests : ProviderTest
 
         protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
 
-        protected override TimeSpan CheckEvery => TimeSpan.FromMilliseconds(300);
+        public TimeSpan Check { get; init; } = TimeSpan.FromMilliseconds(300);
+
+        protected override TimeSpan CheckEvery => Check;
 
         protected override Task<IReadOnlyList<IPEndPoint>> FindControllersAsync(CancellationToken cancellationToken) => Task.FromResult(OnTheNetwork);
     }

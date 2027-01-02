@@ -677,7 +677,12 @@ public sealed class EffectLayerTests : LayerBench
             Assert.Equal(All(Keys, "black"), Shown(board));
         }
 
-        Game.InInstance = false;
+        // A loading screen still has the old zone.
+        (Game.InInstance, Game.IsLoading) = (false, true);
+        Tick(2);
+        Assert.Equal(All(Keys, "black"), Shown(board));
+
+        Game.IsLoading = false;
         Tick(2);
         Assert.NotEqual(All(Keys, "black"), Shown(board));
         Assert.All(decorators, d => Assert.True(d.IsEnabled));

@@ -107,6 +107,7 @@ namespace Chromatics.ViewModels
 
             settings.deviceHueBridgeIP = choice.Ip;
             settings.deviceHueBridgeClientKey = choice.Key;
+            settings.deviceHueBridgeId = "";
             settings.deviceHueAdoptedDevices = choice.Lights;
             return ConnectInBackground(DeviceProviders.Hue);
         }

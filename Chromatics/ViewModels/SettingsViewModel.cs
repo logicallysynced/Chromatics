@@ -358,7 +358,9 @@ namespace Chromatics.ViewModels
         /// <returns>False if a file could not be deleted.</returns>
         public bool ResetChromatics()
         {
-            // A change that is still waiting to be saved would bring a file back.
+            // A change that is still waiting to be saved would bring a file back, and so
+            // would a device that leaves the list while the app closes.
+            FileOperationsHelper.StopSaving();
             DelayedSave.CancelAll();
 
             bool complete = true;

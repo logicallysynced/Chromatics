@@ -47,7 +47,7 @@ public class LightAdoptionTests
         Assert.Equal(("Desk strip", "192.0.2.7"), (kept.Label, kept.LastIp));
     }
 
-    // Closing the window or searching again cancels the search that is running.
+    // Closing the window cancels the search that is running.
     [Fact]
     public async Task Lifx_ACancelledSearchChangesNothing()
     {

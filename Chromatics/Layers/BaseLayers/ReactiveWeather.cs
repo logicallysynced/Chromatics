@@ -1,5 +1,7 @@
 #nullable enable
 
+using System.Collections.Concurrent;
+using System.Reflection;
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Interfaces;
@@ -113,6 +115,8 @@ namespace Chromatics.Layers
 
         /// <summary>The palette entry named after a weather, such as WeatherClearSkiesBase.</summary>
         internal static ColorMapping? PaletteEntry(string weather, string suffix, PaletteColorModel palette) =>
-            typeof(PaletteColorModel).GetField("Weather" + weather.Replace(" ", "") + suffix)?.GetValue(palette) as ColorMapping;
+            _paletteFields.GetOrAdd((weather, suffix), name => typeof(PaletteColorModel).GetField("Weather" + name.Weather.Replace(" ", "") + name.Suffix))?.GetValue(palette) as ColorMapping;
+
+        private static readonly ConcurrentDictionary<(string Weather, string Suffix), FieldInfo?> _paletteFields = new();
     }
 }

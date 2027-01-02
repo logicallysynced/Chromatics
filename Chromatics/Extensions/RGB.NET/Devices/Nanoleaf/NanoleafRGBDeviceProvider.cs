@@ -121,7 +121,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                 if (hadStoredOrder && (addedIds.Count > 0 || missingIds.Count > 0))
                     Core.Logger.WriteConsole(LoggerTypes.Devices,
                         $"[Nanoleaf] {def.Label}: panel layout changed since last session ({addedIds.Count} added, {missingIds.Count} missing). " +
-                        "Existing panels keep their layer assignments; assign any new panels from the Mappings tab.");
+                        "Existing panels keep their layer assignments; assign any new panels from the Mappings tab.", forwardToSentry: false);
 
                 if (!hadStoredOrder || addedIds.Count > 0) def.PanelOrder = [.. slots];
                 def.PanelCount = liveIds.Count;

@@ -461,9 +461,9 @@ namespace Chromatics.Core
 
         public static bool SaveColorPalette()
         {
-            FileOperationsHelper.SaveColorMappings(_colorPalette);
+            var saved = FileOperationsHelper.SaveColorMappings(_colorPalette);
             ApplyPalette();
-            return true;
+            return saved;
         }
 
         private static readonly Helpers.DelayedSave _delayedPaletteSave = new(() => FileOperationsHelper.SaveColorMappings(_colorPalette));
@@ -568,9 +568,6 @@ namespace Chromatics.Core
             }
             else if (effectsEnabled && existing == null)
             {
-                // Effects just turned ON for this device - build + register a
-                // fresh group. Inherits the global animation phase from the
-                // shared MoveGradientDecorator (if any).
                 buildIfEnabled?.Invoke();
             }
         }

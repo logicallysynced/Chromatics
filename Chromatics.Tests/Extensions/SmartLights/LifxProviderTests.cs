@@ -218,6 +218,21 @@ public sealed class LifxProviderTests : ProviderTest
         await Wait.UntilAsync(() => after.Zones[0] == Red);
     }
 
+    // The switch on the wall can stay off for days.
+    [Fact]
+    public async Task ABulbThatStaysAway_IsSearchedForLessAndLess()
+    {
+        using var bulb = new LifxSimulator();
+        var provider = await StartAsync(bulb);
+        bulb.IsUnplugged = true;
+        await Wait.UntilAsync(() => provider.Searches >= 3);
+        int checks = provider.Checks, searches = provider.Searches;
+
+        await Wait.UntilAsync(() => provider.Checks >= checks + 6);
+
+        Assert.InRange(provider.Searches - searches, 0, 2);
+    }
+
     private async Task<Provider> StartAsync(LifxSimulator light, uint product = 1, string label = "Bulb", ushort zones = 0, string mac = Mac)
     {
         var provider = new Provider { ClientDefinitions = { new LifxClientDefinition(mac, label, light.Endpoint, product, zones) } };
@@ -234,9 +249,18 @@ public sealed class LifxProviderTests : ProviderTest
         /// <summary>What the next search finds.</summary>
         public volatile IPEndPoint? NewAddress;
 
+        public volatile int Checks, Searches;
+
+        protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
+        {
+            await base.CheckOpenDevicesAsync(cancellationToken);
+            Checks++;
+        }
+
         // The real search would find the lights of whoever runs the tests.
         protected override Task RefreshEndpointsAsync(CancellationToken cancellationToken)
         {
+            Searches++;
             if (NewAddress != null) ClientDefinitions[0].Endpoint = NewAddress;
             return Task.CompletedTask;
         }

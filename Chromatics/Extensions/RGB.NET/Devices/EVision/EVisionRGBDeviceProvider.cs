@@ -17,7 +17,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision
         protected override async IAsyncEnumerable<EVisionDevice> OpenNewUsbDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
 #pragma warning restore CS1998
         {
-            var candidates = EVisionDiscovery.Discover(Bus, TryAgainLater);
+            var candidates = EVisionDiscovery.Discover(Bus, TryUnreadableAgain);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[EVision] No EVision-firmware keyboards detected on the USB bus. " +

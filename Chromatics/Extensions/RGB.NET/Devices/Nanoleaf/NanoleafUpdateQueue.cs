@@ -93,10 +93,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         protected override async Task SwitchOnAsync()
         {
             await _rest.SetOnAsync(true).ConfigureAwait(false);
-            await EnterStreamingAsync(default).ConfigureAwait(false);
+            if (!await EnterStreamingAsync(default).ConfigureAwait(false)) _lastWatchdogMs = 0;
         }
 
-        private async Task EnterStreamingAsync(CancellationToken ct)
+        private async Task<bool> EnterStreamingAsync(CancellationToken ct)
         {
             try
             {
@@ -104,7 +104,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                 if (info == null)
                 {
                     Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: could not enter streaming mode (controller unreachable or refused).", forwardToSentry: false);
-                    return;
+                    return false;
                 }
                 if (!IPAddress.TryParse(info.Host, out var addr))
                     addr = _def.Endpoint.Address;
@@ -117,10 +117,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
                 // Frames from before this went nowhere.
                 Repaint();
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: failed to enter streaming mode ({ex.Message}).", forwardToSentry: false);
+                return false;
             }
         }
 

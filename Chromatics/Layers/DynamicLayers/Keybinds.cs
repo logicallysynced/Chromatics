@@ -37,7 +37,11 @@ namespace Chromatics.Layers
 
         public override void Process(IMappingLayer layer, GameFrame game)
         {
-            if (layer.deviceType != RGBDeviceType.Keyboard) return;
+            if (layer.deviceType != RGBDeviceType.Keyboard)
+            {
+                layer.requestUpdate = false;
+                return;
+            }
 
             if (layer.requestUpdate || !layer.Enabled)
             {
@@ -180,8 +184,8 @@ namespace Chromatics.Layers
 
         private static void WarnIfModifiersCannotBeRead()
         {
-            if (_hookWarningShown) return;
-            if (!KeyController.IsHookBlind()) return;
+            // Asked every time, because this also clears modifiers that are no longer held.
+            if (!KeyController.IsHookBlind() || _hookWarningShown) return;
 
             // Windows says a modifier is held right now and the hook never told
             // us, so the comparison below can only fail. Checked this way rather

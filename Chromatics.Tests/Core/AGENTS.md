@@ -18,6 +18,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [Core](../../Chromatics/Co
 - `KeyControllerTests.cs`: stopping the keyboard hook is safe without setup and twice, and each side of a modifier counts on its own.
 - `LoggerTests.cs`: the log files are listed oldest first.
 - `ProviderSetupTests.cs`: saved settings reach each provider, and every setup creates a new one.
+- `RuntimePrerequisiteCheckTests.cs`: when the Visual C++ runtime counts as installed.
 - `ScreenCaptureProcessorLifetimeTests.cs`: the screen capture processor is rebuilt after disposal instead of reused.
 - `SwitchableDeviceTests.cs`: turning one device off restores it, and turning it on paints it in full.
 - `TelemetryFilterTests.cs`: what may go to Sentry with and without consent, and the personal details taken out of it.

@@ -29,7 +29,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             buffer[1] = 0x03;
             buffer[2] = 0x21;
             buffer[4] = controlType;
-            buffer[6] = 0xFF; // the sequence, 0x00FF as in alienfx-tools
+            // The sequence that is not saved. alien-tools used 0x00FF until June 2026.
+            buffer[5] = 0xFF;
+            buffer[6] = 0xFF;
         }
 
         public static void BuildReset_Remove(Span<byte> buffer) => BuildControl(buffer, ControlRemove);

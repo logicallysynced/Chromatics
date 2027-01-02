@@ -26,6 +26,12 @@ namespace Chromatics.Views
 
         private async void OnResetClick(object sender, RoutedEventArgs e)
         {
+            try { await ResetAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"The reset did not finish: {ex}"); }
+        }
+
+        private async Task ResetAsync()
+        {
             var loc = LocalizationService.Instance;
             var message = loc["Are you sure you wish to reset Chromatics? All settings, color palettes and layers will be reset."];
 

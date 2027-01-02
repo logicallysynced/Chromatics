@@ -330,6 +330,18 @@ public sealed class KeyLayerTests : LayerBench
     }
 
     [Fact]
+    public async Task WeatherHighlight_AddedWhileTheWeatherIsUnknown_IsNotDark()
+    {
+        var board = await PlugAsync(Keys);
+        Game.Weather = null;
+        Dynamic(board, DynamicLayerType.ReactiveWeatherHighlight);
+
+        Tick();
+
+        Assert.Equal(All(Keys, "WeatherUnknownHighlight"), Shown(board));
+    }
+
+    [Fact]
     public async Task WeatherHighlight_EditedWhileTheWeatherIsUnknown_ShowsTheWeatherOnceItIsBack()
     {
         var board = await PlugAsync(Keys);

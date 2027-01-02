@@ -10,7 +10,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue;
 public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQueue)
     : OwnDevice<HueDeviceInfo>(id, info, updateQueue)
 {
-    public Task CaptureOriginalStateAsync() => updateQueue.CaptureOriginalStateAsync();
+    public Task<bool> CaptureOriginalStateAsync() => updateQueue.CaptureOriginalStateAsync();
 
     public HueBridge Bridge => updateQueue.Bridge;
 

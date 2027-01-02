@@ -37,6 +37,9 @@ public sealed class FakeGame
     public string? Zone = "Middle La Noscea";
     public string? Weather = "Fair Skies";
     public bool InInstance, InCutscene, BellPopped;
+
+    /// <summary>The player is the one from before a loading screen.</summary>
+    public bool IsLoading;
     public uint Bgm;
     public List<ActionItem>? Actions = [];
     public Modifiers Pushed = Modifiers.None;
@@ -55,6 +58,7 @@ public sealed class FakeGame
     private sealed class Fake(FakeGame game) : GameFrame
     {
         public override ActorItem? Player => game.Player;
+        public override bool IsPlayerStale => game.IsLoading;
         public override PlayerInfo? PlayerInfo => game.Player != null ? game.Info : null;
         public override TargetInfo? Targets => game.Targets;
         public override JobResourcesContainer? Gauges => game.Gauges;

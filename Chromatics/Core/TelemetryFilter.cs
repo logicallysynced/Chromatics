@@ -23,11 +23,12 @@ namespace Chromatics.Core
         private static readonly Regex _mac = new(
             @"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:-]){5,7}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])", RegexOptions.Compiled);
 
+        // Assembly versions in an error message look like addresses.
         private static readonly Regex _ipv4 = new(
-            @"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.]*\d)", RegexOptions.Compiled);
+            @"(?<![\d.])(?<!Version=|\bversion |\bv)(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.]*\d)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex _ipv6 = new(
-            @"(?<![\w:])(?:fe80|f[cd][0-9a-f]{2}|2[0-9a-f]{3}):[0-9a-f:]*[0-9a-f](?:%\w+)?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+            @"(?<![\w:])(?:fe80|f[cd][0-9a-f]{2}|2[0-9a-f]{3}):(?=[0-9a-f]*:)[0-9a-f:]*[0-9a-f](?:%\w+)?", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         public static string Redact(string text) => Redact(text, _homePath);
 

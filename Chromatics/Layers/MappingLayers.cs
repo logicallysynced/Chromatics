@@ -605,6 +605,8 @@ namespace Chromatics.Layers
                 {
                     Logger.WriteConsole(Enums.LoggerTypes.System,
                         $"Layer {layer.layerID} uses layer type {layer.layerTypeindex}, which this version of Chromatics doesn't support. The layer was reset to None.");
+                    // A kind of layer that we do not know either would be in no list.
+                    if (!Enum.IsDefined(layer.rootLayerType)) layer.rootLayerType = LayerType.DynamicLayer;
                     layer.layerTypeindex = 0;
                     layer.requestUpdate = true;
                 }

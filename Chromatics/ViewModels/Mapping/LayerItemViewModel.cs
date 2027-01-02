@@ -104,7 +104,7 @@ namespace Chromatics.ViewModels.Mapping
             _onUndoKeys = onUndoKeys;
             _onLayerStateChanged = onLayerStateChanged;
 
-            AccentColor = (Color)EnumExtensions.GetAttribute<DefaultValueAttribute>(layer.rootLayerType).Value;
+            AccentColor = layer.rootLayerType.GetColor();
             AccentBrush = new SolidColorBrush(AvColor.FromArgb(AccentColor.A, AccentColor.R, AccentColor.G, AccentColor.B));
             TypeOptions = BuildTypeOptions(layer.rootLayerType);
             ModeOptions = BuildModeOptions();

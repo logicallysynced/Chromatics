@@ -39,6 +39,10 @@ public class TelemetryFilterTests
     [InlineData("Light D0-73-D5-01-02-03 is gone", "Light [mac] is gone")]
     [InlineData("Bulb 00:17:88:01:02:03:04:05-0b", "Bulb [mac]-0b")]
     [InlineData("Host fe80::1c2d:3e4f%12 refused", "Host [ip] refused")]
+    [InlineData("Host 2001:db8::1 refused", "Host [ip] refused")]
+    [InlineData("Could not load 'Lumina, Version=7.1.2.0, Culture=neutral'", "Could not load 'Lumina, Version=7.1.2.0, Culture=neutral'")]
+    [InlineData("Update to v4.5.57.0 or version 10.0.0.1", "Update to v4.5.57.0 or version 10.0.0.1")]
+    [InlineData("Frame 2024:10 was late", "Frame 2024:10 was late")]
     [InlineData("Windows 10.0.26300 at 12:34:56", "Windows 10.0.26300 at 12:34:56")]
     [InlineData("", "")]
     public void PersonalDetailsAreTakenOut(string text, string expected) =>

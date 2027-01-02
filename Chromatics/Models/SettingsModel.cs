@@ -125,6 +125,7 @@ namespace Chromatics.Models
         public bool dynamicLightingBypassConflictCheck { get; set; } = false;
         public string deviceHueBridgeIP { get; set; } = "127.0.0.1";
         public string deviceHueBridgeClientKey { get; set; } = "";
+        public string deviceHueBridgeId { get; set; } = "";
         public double deviceHueBridgeBrightness { get; set; } = -1;
         public bool deviceRazerCheckSDKOverride { get; set; } = false;
         public bool enableCrashReports { get; set; } = true;

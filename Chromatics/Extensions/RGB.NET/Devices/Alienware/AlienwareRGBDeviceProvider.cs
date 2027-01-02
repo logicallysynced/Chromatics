@@ -171,7 +171,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         {
             try
             {
-                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(Bus, hid, TryAgainLater));
+                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(Bus, hid, TryUnreadableAgain));
             }
             catch { return default; }
         }

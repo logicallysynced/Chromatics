@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.57
+## 4.5.58
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -126,6 +126,12 @@ All notable changes to Chromatics are documented here.
 - Fixed two keys on European (ISO) keyboards staying dark in moving effects.
 - Fixed some questions and messages opening behind another window.
 - Chromatics now includes the licences of the libraries it uses, in "THIRD-PARTY-NOTICES.md" in its folder.
+- Philips Hue lights now fade more smoothly when you have several of them.
+- Fixed Philips Hue lights keeping their Chromatics colour if the bridge was slow to answer while you closed the app.
+- Fixed Nanoleaf panels staying dark for 30 seconds when they didn't respond at first.
+- Fixed Dynamic Lighting skipping some keyboards from other brands when Alienware was turned on.
+- Fixed "Keybinds" layers acting as if Ctrl, Alt or Shift was still held after you used Ctrl+Alt+Del.
+- Fixed raid effects changing too early during loading screens.
 - The Console now tells you why Chromatics can't read the game, even when you start the game later.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.

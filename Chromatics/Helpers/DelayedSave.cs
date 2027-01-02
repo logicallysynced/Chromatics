@@ -18,6 +18,7 @@ namespace Chromatics.Helpers
         private readonly Action _save;
         private readonly TimeSpan _delay;
         private readonly Timer _timer;
+        private readonly Lock _saving = new();
         private int _pending;
 
         public DelayedSave(Action save, TimeSpan? delay = null)
@@ -34,21 +35,29 @@ namespace Chromatics.Helpers
             _timer.Change(_delay, Timeout.InfiniteTimeSpan);
         }
 
-        /// <summary>Saves now if a save is waiting.</summary>
+        /// <summary>Saves now if a save is waiting. Returns once a save that already runs is done.</summary>
         public void Flush()
         {
-            if (Interlocked.Exchange(ref _pending, 0) == 0) return;
-            try { _save(); }
-            catch (Exception ex)
+            lock (_saving)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"Could not save: {ex.Message}");
+                if (Interlocked.Exchange(ref _pending, 0) == 0) return;
+                try { _save(); }
+                catch (Exception ex)
+                {
+                    Logger.WriteConsole(LoggerTypes.Error, $"Could not save: {ex.Message}");
+                }
             }
+        }
+
+        private void Cancel()
+        {
+            lock (_saving) Interlocked.Exchange(ref _pending, 0);
         }
 
         public static void FlushAll() => ForEach(save => save.Flush());
 
         /// <summary>Forgets waiting saves, so that a reset does not write the old files again.</summary>
-        public static void CancelAll() => ForEach(save => Interlocked.Exchange(ref save._pending, 0));
+        public static void CancelAll() => ForEach(save => save.Cancel());
 
         private static void ForEach(Action<DelayedSave> action)
         {

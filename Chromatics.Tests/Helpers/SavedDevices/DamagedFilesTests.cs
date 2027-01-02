@@ -1,6 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Helpers.SavedDevices;
 using Chromatics.Layers;
 using Chromatics.Models;
 using Newtonsoft.Json.Linq;
@@ -196,6 +197,56 @@ public class DamagedFilesTests : IDisposable
 
         Assert.Contains("sourceDevice", File.ReadAllText(PathOf("export.chromatics4")));
         Assert.DoesNotContain("sourceDevice", File.ReadAllText(PathOf("layers.chromatics4")));
+    }
+
+    // An empty list would replace a good one, and the devices would lose their layers.
+    [Fact]
+    public void ADeviceListThatAnotherAppHasOpen_IsNotReadAsEmpty()
+    {
+        FileOperationsHelper.SaveDeviceRecords(new DeviceRecords { asked = true });
+        using (File.Open(PathOf("devices.chromatics4"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<IOException>(FileOperationsHelper.LoadDeviceRecords);
+
+        Assert.True(FileOperationsHelper.LoadDeviceRecords().asked);
+    }
+
+    [Fact]
+    public void ADamagedDeviceListIsKept()
+    {
+        File.WriteAllText(PathOf("devices.chromatics4"), "{ broken");
+
+        Assert.Empty(FileOperationsHelper.LoadDeviceRecords().devices);
+        Assert.Single(SetAside("devices"));
+    }
+
+    // From a newer version.
+    [Fact]
+    public void AnUnknownKindOfLayerBecomesAnEmptyDynamicLayer()
+    {
+        var id = Add(_left, LayerType.EffectLayer, 1, LedId.Keyboard_A);
+        MappingLayers.SaveMappings();
+        var file = JObject.Parse(File.ReadAllText(PathOf("layers.chromatics4")));
+        foreach (var type in file.Descendants().OfType<JProperty>().Where(p => p.Name == "rootLayerType")) type.Value = 9;
+        File.WriteAllText(PathOf("layers.chromatics4"), file.ToString());
+
+        Assert.True(MappingLayers.LoadMappings());
+
+        var layer = MappingLayers.GetLayer(id);
+        Assert.Equal((LayerType.DynamicLayer, 0), (layer.rootLayerType, layer.layerTypeindex));
+    }
+
+    [Fact]
+    public void APaletteThatCannotBeSaved_IsMigratedAgainNextTime()
+    {
+        FileOperationsHelper.SaveColorMappings(new PaletteColorModel());
+        var settings = new SettingsModel { ffxivExpansion = 6.0 };
+
+        using (File.Open(PathOf("palette.chromatics4"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Program.RunExpansionMigrationIfNeeded(settings);
+        Assert.Equal(6.0, settings.ffxivExpansion);
+
+        Program.RunExpansionMigrationIfNeeded(settings);
+        Assert.Equal(7.0, settings.ffxivExpansion);
     }
 
     [Fact]

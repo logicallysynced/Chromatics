@@ -36,6 +36,17 @@ public class KeyControllerTests
         Assert.False(KeyController.IsHeld(KeyController.Update(held, right, false), left, right));
     }
 
+    // The sign-in screen hides the release of Ctrl and Alt.
+    [Fact]
+    public void AModifierThatIsUpAgain_IsForgotten()
+    {
+        const int leftShift = 0xA0, leftControl = 0xA2, leftAlt = 0xA4;
+        var held = new[] { leftShift, leftControl, leftAlt }.Aggregate(0, (keys, key) => KeyController.Update(keys, key, true));
+
+        Assert.Equal(KeyController.Update(0, leftShift, true), KeyController.StillHeld(held, key => key == leftShift));
+        Assert.Equal(held, KeyController.StillHeld(held, _ => true));
+    }
+
     [Fact]
     public void OtherKeysAreNotKept() => Assert.Equal(0, KeyController.Update(0, 0x41, true));
 

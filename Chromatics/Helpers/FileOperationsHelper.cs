@@ -351,8 +351,15 @@ namespace Chromatics.Helpers
         // it did historically when the DictionaryConverter recursed on
         // Dictionary<LedId, …>), the real file stays intact and subsequent
         // loads don't hit "Unterminated string" on a half-written JSON blob.
+        private static volatile bool _isClosed;
+
+        /// <summary>After a reset nothing may be saved, or a file comes back before the app has closed.</summary>
+        public static void StopSaving() => _isClosed = true;
+
         private static void WriteJsonAtomic(string path, object payload)
         {
+            if (_isClosed) return;
+
             var tmp = path + ".tmp";
             lock (_layerSaveLock)
             {
@@ -466,8 +473,7 @@ namespace Chromatics.Helpers
                 return (true, null);
 
             return (false,
-                "The file does not appear to be a Chromatics layer file. " +
-                "It may be a palette, settings, or other Chromatics data file.");
+                "The file does not appear to be a Chromatics layer file. It may be a palette, settings, or other Chromatics data file.");
         }
 
         // Convenience overload that reads from disk before validating.
@@ -486,7 +492,8 @@ namespace Chromatics.Helpers
             }
             catch (Exception ex)
             {
-                return (false, $"Could not read file: {ex.Message}");
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Could not read {Path.GetFileName(filePath)}: {ex.Message}");
+                return (false, "The file could not be read. The Console has details.");
             }
 
             return ValidateLayerJson(json);
@@ -511,21 +518,18 @@ namespace Chromatics.Helpers
             // Positive identification of layer files so we can give a specific message.
             if (obj["schemaVersion"] != null && obj["layers"] != null)
                 return (false,
-                    "This looks like a layer mapping file, not a colour palette. " +
-                    "To import your layers, use the Import button on the Mapping tab instead.");
+                    "This is a layer file, not a color palette. Import it on the Mappings tab.");
 
             if (obj.Properties().Any() && obj.Properties().All(p => int.TryParse(p.Name, out _)))
                 return (false,
-                    "This looks like a legacy layer mapping file, not a colour palette. " +
-                    "To import your layers, use the Import button on the Mapping tab instead.");
+                    "This is a layer file, not a color palette. Import it on the Mappings tab.");
 
             // PaletteColorModel always serialises a top-level "version" field.
             if (obj["version"] != null)
                 return (true, null);
 
             return (false,
-                "The file does not appear to be a Chromatics colour palette. " +
-                "Please select a palette file (palette.chromatics4 or palette.chromatics3).");
+                "This is not a Chromatics color palette. Choose a palette file, such as palette.chromatics4.");
         }
 
         // Convenience overload that reads from disk before validating.
@@ -544,7 +548,8 @@ namespace Chromatics.Helpers
             }
             catch (Exception ex)
             {
-                return (false, $"Could not read file: {ex.Message}");
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Could not read {Path.GetFileName(filePath)}: {ex.Message}");
+                return (false, "The file could not be read. The Console has details.");
             }
 
             return ValidatePaletteJson(json);
@@ -806,22 +811,13 @@ namespace Chromatics.Helpers
             }
         }
 
-        /// <summary>Never null. A missing or damaged file gives an empty list, and names are matched again.</summary>
-        public static DeviceRecords LoadDeviceRecords()
-        {
-            var path = Path.Combine(GetConfigDirectory(), DevicesFile);
-            try
-            {
-                if (File.Exists(path)
-                    && JsonConvert.DeserializeObject<DeviceRecords>(File.ReadAllText(path)) is { devices: not null } records)
-                    return records;
-            }
-            catch (Exception ex)
-            {
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error loading devices: {ex.Message}");
-            }
-            return new DeviceRecords();
-        }
+        /// <summary>
+        /// Never null. A missing or damaged file gives an empty list, and names are
+        /// matched again. Throws if another app has the file open, because an empty
+        /// list would then replace a good one.
+        /// </summary>
+        public static DeviceRecords LoadDeviceRecords() =>
+            LoadOrSetAside<DeviceRecords>(DevicesFile) is { devices: not null } records ? records : new DeviceRecords();
 
         public static void SaveDeviceRecords(DeviceRecords records)
         {
@@ -835,7 +831,8 @@ namespace Chromatics.Helpers
             }
         }
 
-        public static void SaveColorMappings(PaletteColorModel palette)
+        /// <returns>False if the file could not be written. The reason is in the console.</returns>
+        public static bool SaveColorMappings(PaletteColorModel palette)
         {
             var enviroment = GetConfigDirectory();
             var path = Path.Combine(enviroment, PaletteFile);
@@ -843,10 +840,12 @@ namespace Chromatics.Helpers
             try
             {
                 WriteJsonAtomic(path, palette);
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Saving Color Palette: {ex.Message}");
+                return false;
             }
         }
 

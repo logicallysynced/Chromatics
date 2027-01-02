@@ -50,6 +50,10 @@ namespace Chromatics.Core
         // How often the loop gave up on the running game. A fault that stays would
         // otherwise scan the game's memory again every two seconds.
         private static int _giveUps;
+        private static long _lastTickFault;
+
+        // After this long without a fault, the next one is a new problem.
+        private static readonly TimeSpan _faultMemory = TimeSpan.FromMinutes(5);
         private static int _attachFailureLoggedFor = -1;
         private static bool gameSetup;
         private static bool _isInGame;
@@ -357,6 +361,7 @@ namespace Chromatics.Core
                     {
                         lock (_tickLock) GameProcessLayers();
                         _consecutiveTickFaults = 0;
+                        if (_giveUps != 0 && Environment.TickCount64 - _lastTickFault > _faultMemory.TotalMilliseconds) _giveUps = 0;
                     }
                     else
                     {
@@ -389,6 +394,7 @@ namespace Chromatics.Core
                 catch (Exception ex)
                 {
                     _consecutiveTickFaults++;
+                    _lastTickFault = Environment.TickCount64;
                     bool givingUp = _consecutiveTickFaults >= 10;
                     Logger.WriteConsole(LoggerTypes.Error,
                         $"GameLoop tick failed ({_consecutiveTickFaults} consecutive): {ex}",

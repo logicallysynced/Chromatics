@@ -76,6 +76,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <TextBlock Text="{loc:Tr Key='Global Brightness'}" Width="160" VerticalAlignment="Center" />
                         <Slider Minimum="0" Maximum="100"
+                                AutomationProperties.Name="{loc:Tr Key='Global Brightness'}"
                                 Value="{Binding GlobalBrightness, Mode=TwoWay}"
                                 Width="240" />
                         <TextBlock Text="{Binding GlobalBrightnessLabel}"

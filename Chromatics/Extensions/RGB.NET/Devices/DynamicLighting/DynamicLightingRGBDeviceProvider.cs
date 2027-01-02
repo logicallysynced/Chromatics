@@ -14,16 +14,16 @@ using System.Threading.Tasks;
 namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 {
     /// <param name="windows">Where the devices come from. This PC if left out.</param>
-    /// <param name="findOwner">The name of the Chromatics provider that already paints devices of a USB vendor, or null.</param>
-    public class DynamicLightingRGBDeviceProvider(WindowsLamps? windows = null, Func<int, string?>? findOwner = null)
+    /// <param name="findOwner">The name of the Chromatics provider that already paints the device with this USB vendor and product id, or null.</param>
+    public class DynamicLightingRGBDeviceProvider(WindowsLamps? windows = null, Func<int, int, string?>? findOwner = null)
         : OwnDeviceProvider<DynamicLightingDevice>("DynamicLighting", CreateOptions(windows ??= new WindowsLamps()))
     {
         private readonly WindowsLamps _windows = windows!;
-        private readonly Func<int, string?> _findOwner = findOwner ?? FindOwner;
+        private readonly Func<int, int, string?> _findOwner = findOwner ?? FindOwner;
         private readonly LostControlNotice _notice = new(TimeProvider.System);
 
         // So that searches do not have to open a device to know whose it is.
-        private readonly Dictionary<string, int> _vendorIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (int Vendor, int Product)> _usbIds = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _withoutLamps = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
         private IReadOnlyList<(string Id, string Name)> _present = [];
@@ -45,7 +45,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             _present = await _windows.ListAsync(cancellationToken).ConfigureAwait(false);
 
             // Two providers that write to one device make it flicker.
-            return [.. _present.Where(d => !_vendorIds.TryGetValue(d.Id, out var vendor) || _findOwner(vendor) == null).Select(d => d.Id)];
+            return [.. _present.Where(d => !_usbIds.TryGetValue(d.Id, out var usb) || _findOwner(usb.Vendor, usb.Product) == null).Select(d => d.Id)];
         }
 
         protected override async IAsyncEnumerable<DynamicLightingDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -55,7 +55,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                 cancellationToken.ThrowIfCancellationRequested();
                 if (OpenDevices.Any(d => string.Equals(d.DevicePath, id, StringComparison.OrdinalIgnoreCase))) continue;
                 if (_withoutLamps.Contains(id)) continue;
-                if (_vendorIds.TryGetValue(id, out var vendor) && IsOwned(id, name, vendor)) continue;
+                if (_usbIds.TryGetValue(id, out var usb) && IsOwned(id, name, usb.Vendor, usb.Product)) continue;
 
                 if (await OpenAsync(id, name).ConfigureAwait(false) is { } device) yield return device;
             }
@@ -73,13 +73,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     TryAgainLater();
                     return null;
                 }
-                _vendorIds[path] = lamps.VendorId;
+                _usbIds[path] = (lamps.VendorId, lamps.ProductId);
                 if (lamps.Count <= 0)
                 {
                     _withoutLamps.Add(path);
                     return null;
                 }
-                if (IsOwned(path, name, lamps.VendorId)) return null;
+                if (IsOwned(path, name, lamps.VendorId, lamps.ProductId)) return null;
 
                 // Every Dynamic Lighting device on sale takes 30 frames a second.
                 // The heartbeat notices when Windows hands the lights back to us.
@@ -103,9 +103,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             }
         }
 
-        private bool IsOwned(string path, string name, int vendorId)
+        private bool IsOwned(string path, string name, int vendorId, int productId)
         {
-            if (_findOwner(vendorId) is not { } owner)
+            if (_findOwner(vendorId, productId) is not { } owner)
             {
                 _skipped.Remove(path);
                 return false;
@@ -121,10 +121,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         private static RGBDeviceProviderOptions CreateOptions(WindowsLamps windows) =>
             new() { Watch = { Debounce = windows.SettleTime, FallbackPollInterval = windows.RetryInterval } };
 
-        private static string? FindOwner(int vendorId)
+        private static string? FindOwner(int vendorId, int productId)
         {
             var settings = AppSettings.GetSettings();
-            return settings.dynamicLightingBypassConflictCheck ? null : DynamicLightingVendorOverlap.TryGetEnabledVendorOwner((uint)vendorId, settings);
+            return settings.dynamicLightingBypassConflictCheck ? null : DynamicLightingVendorOverlap.TryGetOwner(vendorId, productId, settings);
         }
     }
 }

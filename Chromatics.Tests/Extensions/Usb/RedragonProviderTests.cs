@@ -158,6 +158,22 @@ public class RedragonProviderTests : ProviderTest
         await Wait.UntilAsync(() => Devices.Count == 1);
     }
 
+    [Fact]
+    public async Task InterfaceThatNeverSaysWhatItIsFor_IsNotAskedForever()
+    {
+        _mouse.IsUnreadable = true;
+        await StartAsync(_mouse);
+
+        await Wait.UntilAsync(() => _mouse.Reads >= 11);
+        await Task.Delay(_usb.RetryInterval * 3, Cancel);
+        Assert.Equal(11, _mouse.Reads);
+
+        // A change on the bus is worth another look.
+        _mouse.IsUnreadable = false;
+        _usb.Plug();
+        await Wait.UntilAsync(() => Devices.Count == 1);
+    }
+
     // Commands for a mouse can break other hardware with the same vendor id.
     [Fact]
     public async Task OnlyTheLightingInterfaceOfKnownMice_IsOpened()

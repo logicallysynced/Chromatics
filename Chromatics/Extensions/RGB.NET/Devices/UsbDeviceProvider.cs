@@ -24,6 +24,15 @@ public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null
     /// </summary>
     protected bool IsFirstSearch { get; private set; } = true;
 
+    // An interface that does not say what it is for can stay that way for good.
+    // After this many searches only a change on the USB bus starts another one.
+    private const int MaxUnreadableSearches = 10;
+    private int _unreadableSearches;
+    private bool _isUnreadable;
+
+    /// <summary>Searches again for an interface that does not say what it is for, but not forever.</summary>
+    protected void TryUnreadableAgain() => _isUnreadable = true;
+
     protected bool IsOpen(string devicePath) => OpenDevices.Any(d => string.Equals(d.DevicePath, devicePath, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The port is not part of the id, so a device can move to another one.</summary>
@@ -32,6 +41,7 @@ public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null
     protected override void OnConnecting()
     {
         IsFirstSearch = true;
+        Volatile.Write(ref _unreadableSearches, 0);
         Bus.Changed += OnDeviceListChanged;
     }
 
@@ -41,8 +51,10 @@ public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null
 
     protected sealed override async IAsyncEnumerable<TDevice> OpenNewDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        _isUnreadable = false;
         await foreach (var device in OpenNewUsbDevicesAsync(cancellationToken).ConfigureAwait(false)) yield return device;
         IsFirstSearch = false;
+        if (_isUnreadable && Interlocked.Increment(ref _unreadableSearches) <= MaxUnreadableSearches) TryAgainLater();
     }
 
     protected sealed override ValueTask<IReadOnlyCollection<string>?> ListPresentAsync(CancellationToken cancellationToken)
@@ -58,7 +70,11 @@ public abstract class UsbDeviceProvider<TDevice>(string name, UsbBus? bus = null
         return new(paths);
     }
 
-    private void OnDeviceListChanged(object? sender, DeviceListChangedEventArgs e) => DevicesMayHaveChanged();
+    private void OnDeviceListChanged(object? sender, DeviceListChangedEventArgs e)
+    {
+        Volatile.Write(ref _unreadableSearches, 0);
+        DevicesMayHaveChanged();
+    }
 
     private static RGBDeviceProviderOptions CreateOptions(UsbBus bus) => new() { Watch = { Debounce = bus.SettleTime, FallbackPollInterval = bus.RetryInterval } };
 }

@@ -94,7 +94,7 @@ namespace Chromatics.Helpers
         {
             var settings = new List<string>();
             var folder = FileOperationsHelper.GetConfigDirectory();
-            foreach (var path in ConfigFiles(folder, "settings").Concat(ConfigFiles(folder, "devices")))
+            foreach (var path in ConfigFiles(folder, "settings*").Concat(ConfigFiles(folder, "devices*")))
             {
                 try { settings.Add(ReadShared(path)); } catch { }
             }

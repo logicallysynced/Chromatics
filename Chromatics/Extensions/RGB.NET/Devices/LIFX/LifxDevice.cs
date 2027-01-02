@@ -8,6 +8,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
     public class LifxDevice(DeviceId id, LifxDeviceInfo info, LifxUpdateQueue updateQueue, LifxClientDefinition def)
         : OwnDevice<LifxDeviceInfo>(id, info, updateQueue)
     {
+        public string Mac => def.Mac;
+
         public Task<bool> CaptureOriginalStateAsync(CancellationToken cancellationToken) => updateQueue.CaptureOriginalStateAsync(cancellationToken);
 
         public Task<bool> IsReachableAsync(CancellationToken cancellationToken) => updateQueue.IsReachableAsync(cancellationToken);

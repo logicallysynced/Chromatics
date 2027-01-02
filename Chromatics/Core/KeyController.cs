@@ -84,6 +84,8 @@ namespace Chromatics.Core
         // One bit for each side, so that letting go of one Shift leaves the other held.
         private static volatile int _held;
         private static long _mismatchSince;
+        private static long _staleSince;
+        private static readonly Lock _heldLock = new();
 
         /// <summary>Installs the keyboard hook. Can be called on any thread.</summary>
         /// <remarks>
@@ -95,7 +97,7 @@ namespace Chromatics.Core
         {
             lock (_gate)
             {
-                if (_thread != null) return;
+                if (_thread is { IsAlive: true }) return;
 
                 using var ready = new ManualResetEventSlim();
                 _thread = new Thread(() => Run(ready))
@@ -115,7 +117,8 @@ namespace Chromatics.Core
             {
                 if (_thread == null) return;
 
-                PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                // Windows gives the id of a thread that ended to another one.
+                if (_thread.IsAlive) PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
                 _thread.Join(TimeSpan.FromSeconds(2));
                 _thread = null;
             }
@@ -158,6 +161,32 @@ namespace Chromatics.Core
         internal static int Update(int held, int virtualKey, bool down) =>
             down ? held | Bit(virtualKey) : held & ~Bit(virtualKey);
 
+        /// <summary>The held modifiers, without those that are up again.</summary>
+        internal static int StillHeld(int held, Func<int, bool> isDown)
+        {
+            for (var key = VK_LSHIFT; key <= VK_RMENU; key++)
+                if ((held & Bit(key)) != 0 && !isDown(key)) held = Update(held, key, false);
+            return held;
+        }
+
+        // The sign-in screen and the prompt for administrator rights keep the key
+        // release to themselves, and the modifier would stay held for good.
+        private static void ForgetReleasedKeys()
+        {
+            var held = _held;
+            if (StillHeld(held, IsPhysicallyDown) == held)
+            {
+                _staleSince = 0;
+                return;
+            }
+
+            if (_staleSince == 0) _staleSince = Stopwatch.GetTimestamp();
+            if (Stopwatch.GetElapsedTime(_staleSince) < _blindAfter) return;
+
+            lock (_heldLock) _held = StillHeld(_held, IsPhysicallyDown);
+            _staleSince = 0;
+        }
+
         /// <summary>
         /// True when Windows has reported a held modifier for a while and the hook
         /// never saw it. Windows drops a slow hook without a word, and hides keys
@@ -167,6 +196,7 @@ namespace Chromatics.Core
         {
             if (_hookId == IntPtr.Zero) return false;   // reported when it was installed
 
+            ForgetReleasedKeys();
             bool mismatch = (IsPhysicallyDown(VK_CONTROL) && !IsCtrlPressed())
                 || (IsPhysicallyDown(VK_SHIFT) && !IsShiftPressed())
                 || (IsPhysicallyDown(VK_MENU) && !IsAltPressed());
@@ -187,8 +217,8 @@ namespace Chromatics.Core
         {
             if (nCode >= 0)
             {
-                if (wParam is WM_KEYDOWN or WM_SYSKEYDOWN) _held = Update(_held, Marshal.ReadInt32(lParam), true);
-                else if (wParam is WM_KEYUP or WM_SYSKEYUP) _held = Update(_held, Marshal.ReadInt32(lParam), false);
+                var key = Marshal.ReadInt32(lParam);
+                if (Bit(key) != 0) lock (_heldLock) _held = Update(_held, key, wParam is WM_KEYDOWN or WM_SYSKEYDOWN);
             }
             return CallNextHookEx(_hookId, nCode, wParam, lParam);
         }

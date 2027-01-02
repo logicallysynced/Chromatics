@@ -23,4 +23,4 @@ Finds AlienFX hardware and builds the HID reports for its three dialects. Parent
 - V5 light ids are 1-based on the wire because the firmware skips id 0.
 - Commit V4 frames with `ControlFinishPlay`. The save, default and startup controls change what the hardware stores.
 - V4 brightness is inverted: 0 is full, 100 is off.
-- Take report formats from a working reference. The current ones follow T-Troll's alienfx-tools (MIT).
+- Take report formats from a working reference. The current ones follow T-Troll's [alien-tools](https://github.com/T-Troll/alien-tools) (MIT), which was called alienfx-tools. Check its newest version, because the bytes change.

@@ -121,6 +121,7 @@
                 <!-- Color picker with placeholder overlay when nothing selected -->
                 <Panel Grid.Row="4">
                     <ColorView Color="{Binding EditorColor, Mode=TwoWay}"
+                               AutomationProperties.Name="{Binding SelectedItemDisplayName}"
                                IsEnabled="{Binding EditorEnabled}"
                                IsAlphaEnabled="False"
                                IsAlphaVisible="False" />

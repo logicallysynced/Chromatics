@@ -7,7 +7,7 @@ Effects that cover a device, or override the user's layers, when something happe
 
 ## Files
 
-- `CastingSuccess.cs`: ripple when your cast finishes. A cast last seen at 85% or more counts as finished.
+- `CastingSuccess.cs`: ripple when your cast finishes. A cast last seen at 85% or more, or with at most 0.4 seconds left, counts as finished.
 - `CutsceneAnimation.cs`: moving gradient in cutscenes outside instances, suppressed by raid effects and the victory fanfare.
 - `DamageFlash.cs`: flash on HP loss. Ignores hits under 1.5% of max HP, and a change of job or maximum.
 - `DeviceEffectProcessor.cs`: base class of the effects with a group of their own. Handles the switches, the group and the cleanup.

@@ -25,6 +25,9 @@ namespace Chromatics.Core
         /// <summary>Null while the game has no player, as on the title screen or during a zone change.</summary>
         public virtual ActorItem? Player => null;
 
+        /// <summary>The game has no player now and this is the last one it had. The zone is then the old one.</summary>
+        public virtual bool IsPlayerStale => false;
+
         public virtual PlayerInfo? PlayerInfo => null;
         public virtual TargetInfo? Targets => null;
         public virtual JobResourcesContainer? Gauges => null;
@@ -60,6 +63,11 @@ namespace Chromatics.Core
         private static readonly ConcurrentDictionary<uint, string> _zoneNames = new();
         private static Dictionary<int, int>? _expTable;
 
+        // Sharlayan hands out the last player again for ten reads, which is two seconds
+        // now that the layers share one read. One tick of that is a hiccup.
+        private static ActorItem? _lastEntity;
+        private static int _repeats;
+
         private readonly Reader _reader;
         private readonly Lazy<CurrentPlayerResult?> _player;
         private readonly Lazy<GameStateResult?> _state;
@@ -70,7 +78,13 @@ namespace Chromatics.Core
         public LiveFrame(Reader reader)
         {
             _reader = reader;
-            _player = new(() => reader.CanGetActors() ? reader.GetCurrentPlayer() : null);
+            _player = new(() =>
+            {
+                var result = reader.CanGetActors() ? reader.GetCurrentPlayer() : null;
+                _repeats = result?.Entity is { } entity && ReferenceEquals(entity, _lastEntity) ? _repeats + 1 : 0;
+                _lastEntity = result?.Entity;
+                return result;
+            });
             _state = new(() =>
             {
                 // Sharlayan works out whether someone is logged in while it reads the player.
@@ -87,6 +101,8 @@ namespace Chromatics.Core
         // Sharlayan hands out a player full of zeros for a moment while a zone loads.
         public override ActorItem? Player =>
             _player.Value?.Entity is { } player && !(player.ID == 0 && player.Job == Actor.Job.Unknown && player.HPMax == 0) ? player : null;
+
+        public override bool IsPlayerStale => Player != null && _repeats > 1;
 
         public override PlayerInfo? PlayerInfo => _player.Value?.PlayerInfo;
         public override TargetInfo? Targets => _targets.Value;

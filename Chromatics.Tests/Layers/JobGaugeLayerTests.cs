@@ -166,7 +166,7 @@ public sealed class JobGaugeLayerTests : LayerBench
 
     [Theory]
     [MemberData(nameof(Names))]
-    public async Task AnEmptyGaugeWithBleed_PaintsNothing(string name)
+    public async Task AnEmptyGaugeWithBleed_PaintsNothingUnlessItOnlyHasOneColour(string name)
     {
         var board = await PlugAsync(Keys);
         var gauge = Start(name, 0);
@@ -174,7 +174,9 @@ public sealed class JobGaugeLayerTests : LayerBench
 
         Tick(2);
 
-        Assert.Equal(All(Keys, Below), Shown(board));
+        // These show which card or stance it is, so "none" has a colour too.
+        bool isOneColour = name is "A AST card in play" or "B AST next card" or "A GNB royal guard";
+        Assert.Equal(All(Keys, isOneColour ? gauge.Empty : Below), Shown(board));
     }
 
     private static IEnumerable<int> Values(int max) =>

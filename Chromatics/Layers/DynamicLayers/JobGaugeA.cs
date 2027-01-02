@@ -79,7 +79,7 @@ namespace Chromatics.Layers
                     return Gauge(gauges.RedMage.WhiteMana, 100, palette.JobRDMWhiteMana, palette.JobRDMNegative);
 
                 case Actor.Job.GNB:
-                    return Switch(HasStatus(player, "Royal Guard"), palette.JobGNBRoyalGuard, palette.JobGNBNegative);
+                    return Switch(true, HasStatus(player, "Royal Guard") ? palette.JobGNBRoyalGuard : palette.JobGNBNegative, palette.JobGNBNegative);
 
                 case Actor.Job.DNC:
                     return Gauge(gauges.Dancer.FourFoldFeathers, 4, palette.JobDNCFeathers, palette.JobDNCNegative);
@@ -130,7 +130,7 @@ namespace Chromatics.Layers
                 AstrologianCard.Lady => palette.JobASTLady,
                 _ => palette.JobASTNegative,
             };
-            return Switch(card != AstrologianCard.None, color, palette.JobASTNegative);
+            return Switch(true, color, palette.JobASTNegative);
         }
     }
 }

@@ -347,7 +347,7 @@ public sealed class DeviceHost
         catch (Exception ex)
         {
             Logger.WriteConsole(LoggerTypes.Error, $"Could not set up {device.DeviceInfo.DeviceName}: {ex.Message}",
-                sentryMessage: $"Could not set up a {Kind(device)}: {ex.Message}");
+                sentryMessage: $"Could not set up a {Kind(device)}: {ex.GetType().Name}");
         }
 
         if (!IsDisabled(device)) return true;
@@ -362,7 +362,7 @@ public sealed class DeviceHost
         catch (Exception ex)
         {
             Logger.WriteConsole(LoggerTypes.Error, $"Could not read whether {device.DeviceInfo.DeviceName} is turned off: {ex.Message}",
-                sentryMessage: $"Could not read whether a {Kind(device)} is turned off: {ex.Message}");
+                sentryMessage: $"Could not read whether a {Kind(device)} is turned off: {ex.GetType().Name}");
             return false;
         }
     }
@@ -392,7 +392,7 @@ public sealed class DeviceHost
             catch (Exception ex)
             {
                 Logger.WriteConsole(LoggerTypes.Error, $"Could not handle a change to {device.DeviceInfo.DeviceName}: {ex.Message}",
-                    sentryMessage: $"Could not handle a change to a {Kind(device)}: {ex.Message}");
+                    sentryMessage: $"Could not handle a change to a {Kind(device)}: {ex.GetType().Name}");
             }
         }
     }

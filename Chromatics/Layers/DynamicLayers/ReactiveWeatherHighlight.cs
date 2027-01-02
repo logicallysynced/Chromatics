@@ -12,7 +12,8 @@ namespace Chromatics.Layers
     {
         protected override Color? ColorFor(IMappingLayer layer, GameFrame game, PaletteColorModel palette)
         {
-            if (game.Zone is "???" || game.Weather is not { Length: > 0 } weather || weather == "CutScene") return null;
+            if (game.Zone is "???" || game.Weather is not { Length: > 0 } weather || weather == "CutScene")
+                return layer.requestUpdate ? ColorOf(palette.WeatherUnknownHighlight) : null; // a new layer has no colour to keep
 
             switch (game.Zone, weather)
             {

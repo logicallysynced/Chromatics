@@ -33,6 +33,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         /// <summary>How long a light that shows one colour waits until it is sent again.</summary>
         protected virtual TimeSpan Heartbeat => TimeSpan.FromSeconds(10);
 
+        // A search of the whole network for lights that stay away. It gets rarer,
+        // because one that is off at the wall can stay off for days.
+        private const int RarestSearch = 10;
+        private HashSet<string> _away = [];
+        private int _searchesToSkip;
+        private int _skipNext;
+
         protected override void OnConnecting()
         {
             _udp = new UdpClient(0) { EnableBroadcast = true };
@@ -43,22 +50,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         {
             _udp?.Dispose();
             _udp = null;
+            _away = [];
+            _searchesToSkip = _skipNext = 0;
         }
 
         protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
         {
-            // Looking for a missing light refreshes the addresses of all.
-            if (OpenDevices.Count == 0 || IsAnyMissing) return;
+            var away = ClientDefinitions.Select(d => d.Mac).Where(mac => !IsKeyOpen(mac)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var answers = await Task.WhenAll(OpenDevices.Select(async d => (d.Mac, IsHere: await d.IsReachableAsync(cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
+            away.UnionWith(answers.Where(a => !a.IsHere).Select(a => a.Mac));
 
-            var answers = await Task.WhenAll(OpenDevices.Select(d => d.IsReachableAsync(cancellationToken))).ConfigureAwait(false);
-            if (answers.Contains(false)) await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
+            var isNew = !away.IsSubsetOf(_away);
+            _away = away;
+            if (isNew) _searchesToSkip = _skipNext = 0;
+            if (away.Count == 0 || _searchesToSkip-- > 0) return;
+
+            _searchesToSkip = _skipNext;
+            _skipNext = Math.Min(_skipNext * 2 + 1, RarestSearch - 1);
+            await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
         }
 
         protected override async IAsyncEnumerable<LifxDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             if (ClientDefinitions.Count == 0) yield break;
 
-            await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
             await Task.WhenAll(ClientDefinitions.Where(d => d.Endpoint != null && !IsKeyOpen(d.Mac) && LifxProductCatalog.CanHaveZones(d.ProductId))
                 .Select(d => ReadZoneCountAsync(d, cancellationToken))).ConfigureAwait(false);
 

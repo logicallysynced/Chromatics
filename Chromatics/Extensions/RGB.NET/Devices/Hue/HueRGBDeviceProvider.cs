@@ -1,6 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Helpers;
+using Chromatics.Models;
 using HueApi;
 using HueApi.Models;
 using HueApi.Models.Exceptions;
@@ -22,6 +23,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
         private readonly Dictionary<HueClientDefinition, HueBridge> _bridges = [];
 
+        // Bulbs that wait to be opened, because their bridge stopped answering in between.
+        private readonly List<(HueBridge Bridge, Light Light, string ModelId)> _waiting = [];
+
         // Philips refuses an address that asks too often.
         private static readonly TimeSpan _searchPause = TimeSpan.FromMinutes(10);
         private DateTime _nextBridgeSearch;
@@ -39,25 +43,26 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         protected virtual TimeSpan RequestTimeout => TimeSpan.FromSeconds(5);
 
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
-        protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !_bridges.ContainsKey(d));
+        protected override bool IsAnyMissing => _waiting.Count > 0 || ClientDefinitions.Exists(d => !_bridges.ContainsKey(d));
 
         protected override void OnDisconnected()
         {
             _bridges.Clear();
+            _waiting.Clear();
             _withoutPower = [];
             _nextBridgeSearch = default;
         }
 
-        /// <summary>Opens the connection to a bridge. Tests put a simulated bridge here.</summary>
-        protected virtual LocalHueApi CreateBridge(string ip, string key) => new(ip, key, new HttpClient(new HttpClientHandler
+        /// <summary>Connects to a bridge. Tests put a simulated bridge here.</summary>
+        protected virtual HttpClient CreateClient(string ip) => new(new HttpClientHandler
         {
             // A bridge signs its own certificate.
             ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
-        }) { Timeout = RequestTimeout });
+        }) { Timeout = RequestTimeout };
 
-        /// <summary>The addresses of the bridges on the network, as Philips knows them.</summary>
-        protected virtual async Task<IReadOnlyList<string>> FindBridgesAsync(CancellationToken cancellationToken) =>
-            [.. (await HueBridgeDiscovery.DiscoverAsync(cancellationToken).ConfigureAwait(false)).Select(b => b.InternalIp)];
+        /// <summary>The bridges on the network, as Philips knows them.</summary>
+        protected virtual Task<IReadOnlyList<HueBridgeDiscovery.DiscoveredBridge>> FindBridgesAsync(CancellationToken cancellationToken) =>
+            HueBridgeDiscovery.DiscoverAsync(cancellationToken);
 
         protected override async IAsyncEnumerable<HueDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
@@ -68,11 +73,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
                 _bridges[definition] = bridge;
 
-                foreach (var light in lights)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (await OpenAsync(bridge, light, modelIds).ConfigureAwait(false) is { } device) yield return device;
-                }
+                _waiting.AddRange(lights.Select(light => (bridge, light, light.Owner != null ? modelIds.GetValueOrDefault(light.Owner.Rid, "") : "")));
+            }
+
+            foreach (var bulb in _waiting.ToList())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (bulb.Bridge.IsSilent || await OpenAsync(bulb.Bridge, bulb.Light, bulb.ModelId).ConfigureAwait(false) is not { } device) continue;
+
+                _waiting.Remove(bulb);
+                yield return device;
             }
         }
 
@@ -125,10 +135,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                     if (string.IsNullOrEmpty(settings.deviceHueBridgeClientKey)) return null;
                 }
 
-                var bridge = CreateBridge(definition.Ip, settings.deviceHueBridgeClientKey);
+                var bridge = new LocalHueApi(definition.Ip, settings.deviceHueBridgeClientKey, CreateClient(definition.Ip));
                 var modelIds = await ReadModelIdsAsync(bridge, cancellationToken).ConfigureAwait(false);
                 var lights = (await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data;
                 Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.", forwardToSentry: false);
+
+                await SaveBridgeIdAsync(bridge, settings, cancellationToken).ConfigureAwait(false);
 
                 // An empty list is from before lights could be picked, and means all of them.
                 var adopted = (settings.deviceHueAdoptedDevices ?? []).Select(a => a.LightId).ToHashSet();
@@ -149,6 +161,26 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
+        // So that the key goes to no other bridge when this one has to be found again.
+        private static async Task SaveBridgeIdAsync(LocalHueApi bridge, SettingsModel settings, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var id = (await AskAsync(bridge.Bridge.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data.FirstOrDefault()?.BridgeId;
+                if (string.IsNullOrEmpty(id) || id == settings.deviceHueBridgeId) return;
+
+                settings.deviceHueBridgeId = id;
+                AppSettings.SaveSettings(settings);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                System.Diagnostics.Debug.WriteLine($"[Hue] no bridge id: {ex.Message}");
+            }
+        }
+
+        private static bool IsAnotherBridge(HueBridgeDiscovery.DiscoveredBridge found, string ourId) =>
+            !string.IsNullOrEmpty(found.Id) && !string.IsNullOrEmpty(ourId) && !string.Equals(found.Id, ourId, StringComparison.OrdinalIgnoreCase);
+
         // A router can give the bridge another address. Saves the new one, if a
         // bridge there knows our key.
         private async Task<LocalHueApi> FindAgainAsync(HueClientDefinition definition, CancellationToken cancellationToken)
@@ -157,22 +189,31 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             if (DateTime.UtcNow < _nextBridgeSearch || string.IsNullOrEmpty(settings.deviceHueBridgeClientKey)) return null;
             _nextBridgeSearch = DateTime.UtcNow + _searchPause;
 
-            foreach (var ip in await FindBridgesAsync(cancellationToken).ConfigureAwait(false))
+            foreach (var found in await FindBridgesAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (ip == definition.Ip) continue;
+                var ip = found.InternalIp;
+                if (ip == definition.Ip || IsAnotherBridge(found, settings.deviceHueBridgeId)) continue;
+
+                var client = CreateClient(ip);
+                var isOurs = false;
                 try
                 {
-                    var bridge = CreateBridge(ip, settings.deviceHueBridgeClientKey);
+                    var bridge = new LocalHueApi(ip, settings.deviceHueBridgeClientKey, client);
                     if ((await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data is not { Count: > 0 }) continue;
 
                     Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] The bridge moved from {definition.Ip} to {ip}.", forwardToSentry: false);
                     settings.deviceHueBridgeIP = definition.Ip = ip;
                     AppSettings.SaveSettings(settings);
+                    isOurs = true;
                     return bridge;
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
                     System.Diagnostics.Debug.WriteLine($"[Hue] not our bridge: {ex.Message}");
+                }
+                finally
+                {
+                    if (!isOurs) client.Dispose();
                 }
             }
             return null;
@@ -201,20 +242,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
-        private async Task<HueDevice> OpenAsync(HueBridge bridge, Light light, Dictionary<Guid, string> modelIds)
+        private async Task<HueDevice> OpenAsync(HueBridge bridge, Light light, string modelId)
         {
             try
             {
-                var modelId = light.Owner != null ? modelIds.GetValueOrDefault(light.Owner.Rid, "") : "";
-
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromMilliseconds(100);
                 loop.RetryDelay = TimeSpan.FromMilliseconds(500);
 
                 var device = new HueDevice(MakeId(light.Id.ToString()), new HueDeviceInfo(light, modelId), new HueUpdateQueue(loop, light, modelId, bridge));
                 PauseIfDisabled(device);
-                await device.CaptureOriginalStateAsync().ConfigureAwait(false);
-                return device;
+                return await device.CaptureOriginalStateAsync().ConfigureAwait(false) ? device : null;
             }
             catch (Exception ex)
             {

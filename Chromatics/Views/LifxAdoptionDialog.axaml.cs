@@ -1,5 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Chromatics.Core;
+using Chromatics.Enums;
+using System.Threading.Tasks;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using Chromatics.Models;
 using Chromatics.ViewModels;
@@ -26,7 +29,7 @@ namespace Chromatics.Views
             _vm = new LifxAdoptionDialogViewModel();
             DataContext = _vm;
 
-            Opened += async (_, _) => await _vm.StartDiscoveryAsync(alreadyAdopted, _closed.Token);
+            Opened += (_, _) => Search(() => _vm.StartDiscoveryAsync(alreadyAdopted, _closed.Token));
 
             Closed += (_, _) =>
             {
@@ -36,8 +39,14 @@ namespace Chromatics.Views
         }
 
         // Only the ticked ones, because every device passed in comes back ticked.
-        private async void OnDiscoverAgain(object sender, RoutedEventArgs e) =>
-            await _vm.StartDiscoveryAsync(_vm.Chosen().ToDictionary(d => d.Mac, StringComparer.OrdinalIgnoreCase), _closed.Token);
+        private void OnDiscoverAgain(object sender, RoutedEventArgs e) =>
+            Search(() => _vm.StartDiscoveryAsync(_vm.Chosen().ToDictionary(d => d.Mac, StringComparer.OrdinalIgnoreCase), _closed.Token));
+
+        private static async void Search(Func<Task> start)
+        {
+            try { await start(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"The search for lights failed: {ex.Message}", forwardToSentry: false); }
+        }
 
         private void OnCancel(object sender, RoutedEventArgs e)
         {

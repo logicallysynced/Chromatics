@@ -79,8 +79,14 @@ public class LocaleCompletenessTests
                 asked.Add(System.Net.WebUtility.HtmlDecode(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim('"'));
 
         foreach (var file in Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories).Where(IsSource))
-            foreach (Match m in Regex.Matches(File.ReadAllText(file), """\bInstance\["((?:[^"\\]|\\.)*)"\]"""))
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), """\b(?:Instance|loc)\["((?:[^"\\]|\\.)*)"\]"""))
                 asked.Add(Regex.Unescape(m.Groups[1].Value));
+
+        // The import windows show these as they are returned.
+        var files = File.ReadAllText(Path.Combine(app, "Helpers", "FileOperationsHelper.cs"));
+        var reasons = Regex.Matches(files, """return \(false,\s*"([^"]+)"\)""").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(Regex.Count(files, @"return \(false,\s*[^n\s]"), reasons.Count);
+        asked.UnionWith(reasons);
 
         Assert.True(asked.Count > 200, $"Only {asked.Count} texts were found, so the search is broken.");
         Assert.Empty(asked.Except(english));

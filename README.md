@@ -79,7 +79,7 @@ The vendor SDK DLLs for Logitech, Corsair, Razer and others are not in this repo
 Chromatics uses [Sentry](https://sentry.io/) for two independent reporting paths: **background telemetry** (performance metrics, non-fatal errors) and **crash reports** (unhandled exceptions that terminate the app). The two are controlled separately. Opting out of telemetry does **not** disable the crash dialog, but crash reports never leave your machine unless you click **Send** in that dialog.
 
 **Background telemetry (toggleable):**
-* Error-tier log lines only - other log types are kept local
+* Error messages, each with up to 100 earlier Console lines as context
 * Startup time
 * Anonymous session counts used to compute crash-free release-health statistics
 * Process metrics: working-set / private memory, managed heap size, CPU percent, GC counts, thread count, sent every five minutes

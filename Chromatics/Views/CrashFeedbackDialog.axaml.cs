@@ -39,7 +39,7 @@ namespace Chromatics.Views
             _report = report;
             ErrorSummary.Text = $"{ex.GetType().Name}: {ex.Message}";
             ReferenceIdText.Text = report?.EventId.ToString() ?? LocalizationService.Instance["Not available"];
-            CopyReferenceButton.IsEnabled = report != null;
+            CopyReferenceButton.IsEnabled = SendButton.IsEnabled = report != null;
         }
 
         /// <summary>

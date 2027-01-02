@@ -1,5 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Chromatics.Core;
+using Chromatics.Enums;
+using System;
+using System.Threading.Tasks;
 using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf;
 using Chromatics.ViewModels;
 using System.Collections.Generic;
@@ -21,12 +25,19 @@ namespace Chromatics.Views
             _vm = new NanoleafAdoptionDialogViewModel();
             DataContext = _vm;
 
-            Opened += async (_, _) => await _vm.StartDiscoveryAsync(alreadyPaired);
+            Opened += (_, _) => Search(() => _vm.StartDiscoveryAsync(alreadyPaired));
 
             Closed += (_, _) => _vm.Dispose();
         }
 
-        private async void OnDiscoverAgain(object sender, RoutedEventArgs e) => await _vm.StartDiscoveryAsync(_vm.GetAdopted());
+        private void OnDiscoverAgain(object sender, RoutedEventArgs e) =>
+            Search(() => _vm.StartDiscoveryAsync(_vm.GetAdopted()));
+
+        private static async void Search(Func<Task> start)
+        {
+            try { await start(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"The search for lights failed: {ex.Message}", forwardToSentry: false); }
+        }
 
         private void OnCancel(object sender, RoutedEventArgs e)
         {

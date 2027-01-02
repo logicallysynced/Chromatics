@@ -1,7 +1,6 @@
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.Hue;
-using HueApi;
 using RGB.NET.Core;
 
 namespace Chromatics.Tests.Extensions.SmartLights;
@@ -16,7 +15,7 @@ public sealed class HueProviderTests : ProviderTest
     public override void Dispose()
     {
         base.Dispose();
-        AppSettings.GetSettings().deviceHueBridgeClientKey = "";
+        AppSettings.GetSettings().deviceHueBridgeClientKey = AppSettings.GetSettings().deviceHueBridgeId = "";
         _bridge.Dispose();
     }
 
@@ -299,6 +298,55 @@ public sealed class HueProviderTests : ProviderTest
         Assert.InRange((DateTime.UtcNow - start).TotalSeconds, 0, 4);
     }
 
+    // Its bulbs could not be put back later.
+    [Fact]
+    public async Task ABulbThatCannotBeReadYet_IsNotPaintedUntilItCan()
+    {
+        _bridge.IsHangingOnBulbs = true;
+        var provider = await StartAsync();
+        Assert.Empty(Devices);
+
+        _bridge.IsHangingOnBulbs = false;
+        await Wait.UntilAsync(() => Devices.Count == 1);
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal((40.0, 0.5), (_bridge.Brightness, _bridge.X));
+    }
+
+    [Fact]
+    public async Task ABridgeThatWasSlowOnce_StillPutsItsBulbsBack()
+    {
+        var provider = await StartAsync();
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+        ((HueDevice)Devices.Single()).Bridge.IsSilent = true;
+
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal((40.0, 0.5), (_bridge.Brightness, _bridge.X));
+    }
+
+    [Theory]
+    [InlineData(100, 150)]
+    [InlineData(300, 450)]
+    [InlineData(900, 600)]
+    [InlineData(5000, 150)]
+    public void AFade_LastsUntilTheNextColour(int sinceLastMs, int fadeMs) =>
+        Assert.Equal(fadeMs, HueBridge.FadeFor(TimeSpan.FromMilliseconds(sinceLastMs)).TotalMilliseconds);
+
+    [Fact]
+    public async Task AnotherBridgeOnTheNetwork_IsNotGivenOurKey()
+    {
+        AppSettings.GetSettings().deviceHueBridgeId = "ours";
+
+        await StartAsync(address: "127.0.0.9");
+
+        Assert.Empty(Devices);
+        Assert.Empty(_bridge.Requests);
+    }
+
     [Fact]
     public async Task ABridgeThatNoLongerKnowsUs_SaysWhatToDo()
     {
@@ -350,10 +398,11 @@ public sealed class HueProviderTests : ProviderTest
         protected override TimeSpan RequestTimeout => TimeSpan.FromSeconds(1);
 
         // The real search asks Philips.
-        protected override Task<IReadOnlyList<string>> FindBridgesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([HueSimulator.Address]);
+        protected override Task<IReadOnlyList<HueBridgeDiscovery.DiscoveredBridge>> FindBridgesAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<HueBridgeDiscovery.DiscoveredBridge>>([new() { Id = "other", InternalIp = HueSimulator.Address }]);
 
-        protected override LocalHueApi CreateBridge(string ip, string key) =>
-            new(ip, key, new HttpClient(ip == HueSimulator.Address ? bridge : new HueSimulator { IsAway = true }, disposeHandler: false) { Timeout = RequestTimeout });
+        protected override HttpClient CreateClient(string ip) =>
+            new(ip == HueSimulator.Address ? bridge : new HueSimulator { IsAway = true }, disposeHandler: false) { Timeout = RequestTimeout };
 
         protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
         {

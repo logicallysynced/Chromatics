@@ -43,4 +43,13 @@ public sealed class HueBridge(LocalHueApi api)
             return TimeSpan.FromTicks(turn - now);
         }
     }
+
+    /// <summary>How long a bulb takes to change colour, from the time since its last change.</summary>
+    /// <remarks>
+    /// A fade has to last until the next colour, or an animation moves in steps.
+    /// Bulbs share the requests of the bridge, so with more of them each one
+    /// waits longer. A single change stays quick.
+    /// </remarks>
+    internal static TimeSpan FadeFor(TimeSpan sinceLastChange) => TimeSpan.FromMilliseconds(
+        sinceLastChange >= TimeSpan.FromSeconds(1) ? 150 : Math.Clamp(sinceLastChange.TotalMilliseconds * 1.5, 150, 600));
 }

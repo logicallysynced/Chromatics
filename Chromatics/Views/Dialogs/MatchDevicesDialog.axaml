@@ -32,6 +32,7 @@
                                 <TextBlock Text="{Binding LayerCount}" Opacity="0.7" />
                             </StackPanel>
                             <ComboBox Grid.Column="1"
+                                      AutomationProperties.Name="{Binding Label}"
                                       ItemsSource="{Binding Options}"
                                       SelectedItem="{Binding Selected, Mode=TwoWay}"
                                       DisplayMemberBinding="{Binding Label}"

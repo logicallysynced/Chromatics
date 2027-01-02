@@ -40,21 +40,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         private static readonly System.Threading.Lock _errorLogLock = new();
         private static readonly TimeSpan ErrorLogInterval = TimeSpan.FromSeconds(15);
 
-        // Bridge-side interpolation window between successive color updates.
-        // Without this, every Update() snaps the bulb to the new color
-        // instantly and rapid colour changes (Vegas effect, cutscene
-        // animation, weather transitions) read as strobe-like pops on
-        // bulbs that lack hardware fade. Hue Play has a built-in fade in
-        // firmware so it looks fine without; software lights (LST, LCA,
-        // E27 colour) need the bridge to do the interpolation for them.
-        //
-        // 150ms is 1.5x the per-bulb update interval (100ms - see
-        // the provider) so successive frames overlap and the
-        // bridge retargets mid-fade, producing a continuous gradient
-        // rather than a fade-then-hold staircase. Going higher feels
-        // laggy on dynamic effects; going lower stops smoothing rapid
-        // changes since the fade completes between frames.
-        private const int FadeDurationMs = 150;
+        // Without a fade the bridge switches at once, and quick colour changes
+        // flicker on bulbs that do not fade by themselves.
+        private static readonly TimeSpan _restoreFade = TimeSpan.FromMilliseconds(150);
+        private long _lastChange = long.MinValue / 2;
 
         private bool HasColor => _light.Color != null;
 
@@ -95,8 +84,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // (bridge busy during the provider's burst of per-bulb calls) used
         // to leave _capturedLight null, which made the shutdown restore a
         // silent no-op for that bulb. Failures after the retries are logged
-        // but non-fatal.
-        public async Task CaptureOriginalStateAsync(CancellationToken ct = default)
+        // but non-fatal. False if the bridge stopped answering: the bulb could not
+        // be put back later, so it must not be painted yet.
+        public async Task<bool> CaptureOriginalStateAsync(CancellationToken ct = default)
         {
             for (int attempt = 0; attempt < 3 && !_bridge.IsSilent; attempt++)
             {
@@ -106,7 +96,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                     if (resp?.Data is { Count: > 0 })
                     {
                         _capturedLight = resp.Data[0];
-                        return;
+                        return true;
                     }
                 }
                 catch (Exception ex)
@@ -114,11 +104,20 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                     if (attempt == 2)
                     {
                         Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to capture original state ({ex.Message}).", forwardToSentry: false);
-                        return;
+                        return !_bridge.IsSilent;
                     }
                 }
                 await Task.Delay(300 * (attempt + 1), ct).ConfigureAwait(false);
             }
+            return !_bridge.IsSilent;
+        }
+
+        // One slow answer is enough to call the bridge silent. Closing is the
+        // last chance to put the bulbs back, so the first one asks again.
+        public override void BeginShutdown()
+        {
+            base.BeginShutdown();
+            _bridge.IsSilent = false;
         }
 
         // The colour goes first and the power in a request of its own. Some
@@ -133,13 +132,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                         Color = _capturedLight.Color,
                         Dimming = _capturedLight.Dimming,
                         ColorTemperature = _capturedLight.ColorTemperature,
-                        Dynamics = new Dynamics { Duration = FadeDurationMs },
+                        Dynamics = Fade(_restoreFade),
                     }).ConfigureAwait(false)) return false;
 
                 if (_capturedLight.On == null) return true;
 
                 await Task.Delay(100).ConfigureAwait(false);
-                var power = new UpdateLight { On = _capturedLight.On, Dynamics = new Dynamics { Duration = FadeDurationMs } };
+                var power = new UpdateLight { On = _capturedLight.On, Dynamics = Fade(_restoreFade) };
                 if (!await PutBackAsync(power).ConfigureAwait(false)) return false;
 
                 // A busy bridge can accept a request and not act on it.
@@ -221,6 +220,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
+        private static Dynamics Fade(TimeSpan duration) => new() { Duration = (int)duration.TotalMilliseconds };
+
         private UpdateLight CreateUpdate(Color color)
         {
             // -1 means no cap. Read every time, because the user can change it while we run.
@@ -229,7 +230,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             // The bridge only takes the hue from a colour, so how bright it is has
             // to reach it as a number. The brightness sliders are already in it.
             double brightness = (cap == -1 ? 100 : Math.Clamp(cap, 0, 100)) * Math.Clamp(Math.Max(color.R, Math.Max(color.G, color.B)), 0, 1);
-            var fade = new Dynamics { Duration = FadeDurationMs };
+            var now = Environment.TickCount64;
+            var fade = Fade(HueBridge.FadeFor(TimeSpan.FromMilliseconds(Math.Min(now - _lastChange, 10_000))));
+            _lastChange = now;
 
             // The bridge refuses a light that is on with no brightness.
             if (brightness <= 0)

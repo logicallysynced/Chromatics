@@ -19,6 +19,9 @@ internal sealed class HueSimulator(int bulbs = 1) : HttpMessageHandler
     /// <summary>Takes requests and never answers them, like a bridge without power.</summary>
     public volatile bool IsHanging;
 
+    /// <summary>Like <see cref="IsHanging"/>, but only when it is asked about one bulb.</summary>
+    public volatile bool IsHangingOnBulbs;
+
     /// <summary>The user removed Chromatics in the Hue app.</summary>
     public volatile bool IsPairingGone;
 
@@ -62,7 +65,7 @@ internal sealed class HueSimulator(int bulbs = 1) : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         Requests.Enqueue(DateTime.UtcNow);
-        if (IsHanging) await Task.Delay(Timeout.Infinite, cancellationToken);
+        if (IsHanging || (IsHangingOnBulbs && request.Method == HttpMethod.Get && _bulbs.Any(b => request.RequestUri!.AbsolutePath.EndsWith(b.Id)))) await Task.Delay(Timeout.Infinite, cancellationToken);
         if (IsAway) throw new HttpRequestException("No route to the bridge.");
         if (IsPairingGone) return Answer(HttpStatusCode.Forbidden, "");
 

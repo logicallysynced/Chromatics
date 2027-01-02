@@ -24,6 +24,7 @@ internal sealed class FakeUsbBus(FakeUsbBus.Ports ports) : UsbBus(ports)
     public override bool TryReadCapabilities(HidDevice device, out HidCapabilities.HIDP_CAPS capabilities)
     {
         capabilities = ((FakeUsbDevice)device).Capabilities;
+        ((FakeUsbDevice)device).Reads++;
         return !((FakeUsbDevice)device).IsUnreadable;
     }
 
@@ -70,6 +71,9 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
     /// <summary>Windows does not say what the interface is for.</summary>
     public volatile bool IsUnreadable;
+
+    /// <summary>How often it was asked what it is for.</summary>
+    public volatile int Reads;
 
     /// <summary>Thrown by the next writes, one each. Null lets a write through.</summary>
     public Queue<Exception?> WriteErrors { get; } = new();

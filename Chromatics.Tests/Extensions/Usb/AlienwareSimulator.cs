@@ -3,7 +3,7 @@ using Chromatics.Helpers;
 
 namespace Chromatics.Tests.Extensions.Usb;
 
-/// <summary>Takes the packets that alienfx-tools sends, from AlienFX_SDK.cpp and alienfx-controls.h.</summary>
+/// <summary>Takes the packets that alienfx-tools sends, from AlienRGB_SDK.cpp and alienrgb-controls.h.</summary>
 internal abstract class AlienwareSimulator(string path, int vendorId, int productId, string product, int lights)
     : FakeUsbDevice(path, vendorId, productId, "Alienware", product)
 {
@@ -61,7 +61,7 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
     protected override byte[]? Receive(byte[] report)
     {
         Assert.Equal((34, 0x00, 0x03), (report.Length, report[0], report[1]));
-        if (report[2] == 0x21) Assert.Equal((0x00, 0xFF), (report[5], report[6]));
+        if (report[2] == 0x21) Assert.Equal((0xFF, 0xFF), (report[5], report[6]));
         switch (report[2], report[4])
         {
             case (0x21, 4): _sequence = null; break;

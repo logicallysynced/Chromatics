@@ -192,7 +192,7 @@ namespace Chromatics
         private void ShowMainWindow()
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
-                && desktop.MainWindow is Window window)
+                && desktop.MainWindow is MainWindow { IsBackendStopped: false } window)
             {
                 window.Show();
                 if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;

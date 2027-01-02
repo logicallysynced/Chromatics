@@ -283,7 +283,8 @@ namespace Chromatics
             // fault lands in the guard, and the expansion marker only
             // advances on success so a blocked machine retries after the
             // user allows the library.
-            bool migrated = AssemblyLoadGuard.TryRun("Palette migration", () =>
+            var saved = true;
+            bool ran = AssemblyLoadGuard.TryRun("Palette migration", () =>
             {
                 // Nobody has loaded the palette yet. Without a saved one the
                 // defaults already have the new colours.
@@ -293,10 +294,10 @@ namespace Chromatics
                 var defaults = new PaletteColorModel();
                 (active.MenuBase, active.MenuHighlight1, active.MenuHighlight2, active.MenuHighlight3) =
                     (defaults.MenuBase, defaults.MenuHighlight1, defaults.MenuHighlight2, defaults.MenuHighlight3);
-                RGBController.SaveColorPalette();
+                saved = RGBController.SaveColorPalette();
             });
 
-            if (migrated)
+            if (ran && saved)
                 appSettings.ffxivExpansion = 7.0;
         }
 

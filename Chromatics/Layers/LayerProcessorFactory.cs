@@ -93,7 +93,10 @@ namespace Chromatics.Layers
         /// </summary>
         public void ForgetDeletedLayers(IEnumerable<IMappingLayer> layers)
         {
-            var current = layers.ToDictionary(layer => layer.layerID);
+            // A damaged file can hold an id twice.
+            var current = new Dictionary<int, IMappingLayer>();
+            foreach (var layer in layers) current.TryAdd(layer.layerID, layer);
+
             foreach (var (id, last) in _lastLayers)
             {
                 if (current.TryGetValue(id, out var now) && ReferenceEquals(now, last)) continue;

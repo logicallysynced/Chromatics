@@ -933,8 +933,7 @@ namespace Chromatics.ViewModels.Mapping
                 var selLayer = MappingLayers.GetLayer(_selectedLayerIdForDisplay);
                 if (selLayer?.deviceLeds != null)
                 {
-                    var selColor = (System.Drawing.Color)EnumExtensions
-                        .GetAttribute<System.ComponentModel.DefaultValueAttribute>(selLayer.rootLayerType).Value;
+                    var selColor = selLayer.rootLayerType.GetColor();
                     foreach (var ledId in selLayer.deviceLeds.Values)
                     {
                         if (keycapByLed.TryGetValue(ledId, out var keycap))
@@ -952,8 +951,7 @@ namespace Chromatics.ViewModels.Mapping
                 if (!layer.Enabled || layer.rootLayerType == LayerType.EffectLayer) continue;
                 if (layer.deviceLeds == null) continue;
 
-                var highlight = (System.Drawing.Color)EnumExtensions
-                    .GetAttribute<System.ComponentModel.DefaultValueAttribute>(layer.rootLayerType).Value;
+                var highlight = layer.rootLayerType.GetColor();
 
                 foreach (var ledId in layer.deviceLeds.Values)
                 {

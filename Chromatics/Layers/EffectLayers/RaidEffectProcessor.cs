@@ -38,6 +38,9 @@ namespace Chromatics.Layers
         /// <summary>Picks the scene for every device. Call once per tick, before the layers.</summary>
         public void Update(GameFrame game)
         {
+            // The zone is the one before the loading screen, but the music is already the next.
+            if (game.IsPlayerStale) return;
+
             _scene = default;
             if (game.Player == null) return;
 

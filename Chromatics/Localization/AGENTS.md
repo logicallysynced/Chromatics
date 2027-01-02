@@ -25,7 +25,6 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 ## Text that stays English
 
 - Status effect names in the palette, because there are over a thousand and the game has its own translations
-- The log collection dialogs and the crash window
 - The tray menu in `App.axaml`, because native menus do not accept the binding
 
 ## Rules

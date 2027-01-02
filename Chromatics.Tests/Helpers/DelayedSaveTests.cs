@@ -6,6 +6,8 @@ public class DelayedSaveTests
 {
     private int _saves;
 
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
     private DelayedSave Create(TimeSpan delay) => new(() => Interlocked.Increment(ref _saves), delay);
 
     [Fact]
@@ -32,6 +34,30 @@ public class DelayedSaveTests
         save.Request();
         save.Flush();
         save.Flush();
+        Assert.Equal(1, _saves);
+    }
+
+    // A reset deletes the files next. A save that still runs would bring one back.
+    [Fact]
+    public async Task Cancelling_WaitsForASaveThatIsRunning()
+    {
+        using var isSaving = new ManualResetEventSlim();
+        using var mayFinish = new ManualResetEventSlim();
+        using var save = new DelayedSave(() =>
+        {
+            isSaving.Set();
+            mayFinish.Wait(TimeSpan.FromSeconds(30));
+            Interlocked.Increment(ref _saves);
+        }, TimeSpan.FromMilliseconds(1));
+        save.Request();
+        isSaving.Wait(Cancel);
+
+        var cancel = Task.Run(DelayedSave.CancelAll, Cancel);
+        await Task.Delay(100, Cancel);
+        Assert.False(cancel.IsCompleted);
+        mayFinish.Set();
+        await cancel;
+
         Assert.Equal(1, _saves);
     }
 

@@ -12,9 +12,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
     /// </summary>
     internal static class DynamicLightingVendorOverlap
     {
-        private sealed record Owner(string Name, Func<SettingsModel, bool> IsEnabled);
+        private sealed record Owner(string Name, Func<SettingsModel, bool> IsEnabled, Func<SettingsModel, int, int, bool> Drives = null);
 
-        private static readonly Owner _alienware = new("Alienware", s => s.deviceAlienwareEnabled);
+        // Darfon and Chicony also make keyboards for other brands.
+        private static readonly Owner _alienware = new("Alienware", s => s.deviceAlienwareEnabled,
+            (s, vendor, product) => s.deviceAlienwareAdoptedDevices?.Exists(d => d.VendorId == vendor && d.ProductId == product) == true);
 
         // Corsair and Cooler Master are on for everyone, also without their app.
         // Listed here, they would take working devices away from Dynamic Lighting.
@@ -50,9 +52,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         /// <summary>Null if the vendor is not known.</summary>
         public static string TryGetVendorDisplayName(uint vendorId) => _vendorNames.GetValueOrDefault(vendorId);
 
-        /// <summary>The provider that controls devices of this vendor, or null if there is none or it is off.</summary>
-        public static string TryGetEnabledVendorOwner(uint vendorId, SettingsModel settings) =>
-            settings != null && _owners.TryGetValue(vendorId, out var owner) && owner.IsEnabled(settings) ? owner.Name : null;
+        /// <summary>The provider that controls this device, or null if there is none or it is off.</summary>
+        public static string TryGetOwner(int vendorId, int productId, SettingsModel settings) =>
+            settings != null && _owners.TryGetValue((uint)vendorId, out var owner) && owner.IsEnabled(settings)
+            && owner.Drives?.Invoke(settings, vendorId, productId) != false ? owner.Name : null;
 
         public static IReadOnlyList<string> GetEnabledOverlappingVendorNames(SettingsModel settings) =>
             settings == null ? [] : [.. _owners.Values.Where(owner => owner.IsEnabled(settings)).Select(owner => owner.Name).Distinct()];

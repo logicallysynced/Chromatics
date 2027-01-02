@@ -235,6 +235,9 @@ namespace Chromatics.Views
 
         private Task _backendStart;
         private bool _backendStopped;
+
+        /// <summary>The app is closing. The window must not come back.</summary>
+        public bool IsBackendStopped => _backendStopped;
         private bool _askingAboutDevices;
         private bool _hasOpened;
         private bool _updateChecked;

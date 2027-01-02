@@ -312,6 +312,7 @@ namespace Chromatics.Views.Dialogs
             {
                 if (!string.IsNullOrEmpty(_hueBridgeIp)) s.deviceHueBridgeIP = _hueBridgeIp;
                 if (!string.IsNullOrEmpty(_hueBridgeKey)) s.deviceHueBridgeClientKey = _hueBridgeKey;
+                s.deviceHueBridgeId = "";
                 s.deviceHueAdoptedDevices = _huePending!;
             }
 
