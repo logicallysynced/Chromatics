@@ -75,6 +75,7 @@
             <Button Name="LaterButton"
                     Content="{loc:Tr Key='Remind Me Later'}"
                     MinWidth="130"
+                    IsCancel="True"
                     Click="OnLater" />
             <Button Name="InstallButton"
                     Content="{loc:Tr Key='Install Update'}"

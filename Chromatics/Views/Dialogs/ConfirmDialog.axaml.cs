@@ -12,7 +12,7 @@ namespace Chromatics.Views.Dialogs
             InitializeComponent();
         }
 
-        public ConfirmDialog(string title, string message, string ok = "OK", string cancel = "Cancel") : this()
+        public ConfirmDialog(string title, string message, string ok, string cancel) : this()
         {
             Title = title;
             TitleText.Text = title;

@@ -46,6 +46,7 @@
                         Classes="helpBtn"
                         Content="?"
                         ToolTip.Tip="{loc:Tr Key='Opens Chromatics 4 documentation in your browser'}"
+                        AutomationProperties.Name="{loc:Tr Key='Opens Chromatics 4 documentation in your browser'}"
                         Click="OnHelpClick" />
             </Grid>
         </Border>

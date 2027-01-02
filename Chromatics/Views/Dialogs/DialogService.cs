@@ -7,22 +7,25 @@ namespace Chromatics.Views.Dialogs
 {
     public static class DialogService
     {
-        public static Task<bool> ConfirmAsync(string title, string message, string ok = "OK", string cancel = "Cancel")
+        /// <param name="owner">The window it belongs to. Defaults to the main window.</param>
+        public static Task<bool> ConfirmAsync(string title, string message, string ok, string cancel, Window owner = null)
         {
             return Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 var dlg = new ConfirmDialog(title, message, ok, cancel);
-                await ShowWithOptionalOwnerAsync(dlg, GetMainWindow());
+                await ShowWithOptionalOwnerAsync(dlg, owner ?? GetMainWindow());
                 return dlg.Result;
             });
         }
 
-        public static Task ShowAsync(string title, string message)
+        public static Task ShowAsync(string title, string message) => ShowAsync(title, message, null);
+
+        public static Task ShowAsync(string title, string message, Window owner)
         {
             return Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 var dlg = new InfoDialog(title, message);
-                await ShowWithOptionalOwnerAsync(dlg, GetMainWindow());
+                await ShowWithOptionalOwnerAsync(dlg, owner ?? GetMainWindow());
             });
         }
 
@@ -46,7 +49,7 @@ namespace Chromatics.Views.Dialogs
             return tcs.Task;
         }
 
-        private static Window GetMainWindow()
+        public static Window GetMainWindow()
         {
             return Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop
                 ? desktop.MainWindow

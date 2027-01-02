@@ -1,5 +1,6 @@
 using RGB.NET.Core;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
@@ -112,6 +113,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 
             string key = model.Trim().ToLowerInvariant();
             if (_byModel.TryGetValue(key, out var info)) return info;
+
+            // Versions before 4.5.55 saved the name instead of the model, and put
+            // "Yeelight" before one they did not know each time it was saved.
+            while (key.StartsWith("yeelight ")) key = key[9..];
+            if (_byModel.TryGetValue(key, out info)) return info;
+            if (_byModel.Values.FirstOrDefault(p => p.DisplayName.ToLowerInvariant() == key) is { } named) return named;
+            if (key == "bulb") return GetOrDefault(null);
+            model = model.Trim()[^key.Length..];
             return new ProductInfo(model, $"Yeelight {model}", RGBDeviceType.LedController);
         }
     }

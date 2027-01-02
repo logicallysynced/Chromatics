@@ -23,6 +23,8 @@
                 <ComboBox Grid.Column="2"
                           ItemsSource="{Binding Categories}"
                           SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                          DisplayMemberBinding="{Binding DisplayName}"
+                          AutomationProperties.Name="{loc:Tr Key='Filter:'}"
                           MinWidth="220" />
             </Grid>
 
@@ -132,6 +134,7 @@
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                TextAlignment="Center"
+                               TextWrapping="Wrap"
                                Opacity="0.6"
                                IsVisible="{Binding !EditorEnabled}" />
                 </Panel>

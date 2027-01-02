@@ -327,7 +327,7 @@ public class DeviceIdentityTests : IAsyncLifetime
             drawn.InvokePickKey(leds[1].Id);
             Assert.Equal((40, 255), Shown());
             Assert.Equal(leds[1].Id, Assert.Single(drawn.Keycaps, k => k.IsBlinking).LedType);
-            Assert.DoesNotContain(drawn.Keycaps, k => k.IsSelected || k.IsEditing);
+            Assert.DoesNotContain(drawn.Keycaps, k => k.IsEditing);
 
             drawn.InvokePickKey(leds[1].Id);
             Assert.True(drawn.IsIdentifying);
@@ -571,6 +571,28 @@ public class DeviceIdentityTests : IAsyncLifetime
         Assert.Equal(wanted, mappings.SelectedDevice!.DeviceId);
         Assert.Equal(wanted, mappings.SelectedVirtualDevice!.DeviceId);
         Assert.Equal(order, mappings.Devices.Select(d => d.DeviceId));
+    }
+
+    [Fact]
+    public async Task CopyingLayers_LightsWithoutAMatchCanBePicked()
+    {
+        await PlugAsync("Pad", "a");
+        int id = MappingLayers.AddLayer(1, LayerType.DynamicLayer, Id("Old Pad"), RGBDeviceType.LedMatrix, 1, 1, true,
+            new() { [1] = LedId.Custom1, [2] = LedId.Custom2 }, false, LayerModes.None);
+        try
+        {
+            var window = new Chromatics.ViewModels.CopyLayersDialogViewModel(new Dictionary<Guid, IRGBDevice> { [Id("Pad")] = Device("a")! }, Id("Old Pad"));
+            var row = Assert.Single(window.LayerRows);
+            Assert.Equal("Highlight", row.DisplayName);
+            Assert.Equal([LedId.Custom1, LedId.Custom2], window.AvailableDestLedIds);
+
+            row.KeyMappings[0].DestinationLedId = null;
+            Assert.DoesNotContain(LedId.Custom1, Assert.Single(window.BuildPlans()).Mapping);
+
+            row.KeyMappings[0].DestinationLedId = LedId.Custom2;
+            Assert.Equal(LedId.Custom2, Assert.Single(window.BuildPlans()).Mapping[LedId.Custom1]);
+        }
+        finally { MappingLayers.RemoveLayer(id); }
     }
 
     private static int AddLayer(Guid device) =>

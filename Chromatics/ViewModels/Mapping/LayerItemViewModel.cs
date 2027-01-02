@@ -68,12 +68,11 @@ namespace Chromatics.ViewModels.Mapping
         public Color AccentColor { get; }
         public IBrush AccentBrush { get; }
         public IReadOnlyList<LayerTypeOption> TypeOptions { get; private set; }
-        public IReadOnlyList<LayerModes> ModeOptions { get; }
+        public IReadOnlyList<LayerModeOption> ModeOptions { get; private set; }
 
         [ObservableProperty] private bool _isEnabled;
         [ObservableProperty] private int _zIndex;
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(HelpText))] private int _layerTypeIndex;
-        [ObservableProperty] private LayerModes _mode;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(SelectedMode))] private LayerModes _mode;
         [ObservableProperty] private bool _allowBleed;
 
         // Visual state only — owned by MappingViewModel, which toggles it so
@@ -108,7 +107,7 @@ namespace Chromatics.ViewModels.Mapping
             AccentColor = (Color)EnumExtensions.GetAttribute<DefaultValueAttribute>(layer.rootLayerType).Value;
             AccentBrush = new SolidColorBrush(AvColor.FromArgb(AccentColor.A, AccentColor.R, AccentColor.G, AccentColor.B));
             TypeOptions = BuildTypeOptions(layer.rootLayerType);
-            ModeOptions = new[] { LayerModes.None, LayerModes.Interpolate, LayerModes.Fade };
+            ModeOptions = BuildModeOptions();
 
             _suspendCommit = true;
             _isEnabled = layer.Enabled;
@@ -127,12 +126,40 @@ namespace Chromatics.ViewModels.Mapping
             {
                 TypeOptions = BuildTypeOptions(_layer.rootLayerType);
                 OnPropertyChanged(nameof(TypeOptions));
+                OnPropertyChanged(nameof(LayerTypeIndex));
+                ModeOptions = BuildModeOptions();
+                OnPropertyChanged(nameof(ModeOptions));
+                OnPropertyChanged(nameof(SelectedMode));
                 OnPropertyChanged(nameof(BadgeText));
                 OnPropertyChanged(nameof(HelpText));
             }
         }
 
         public Layer Model => _layer;
+
+        private int _layerTypeIndex;
+        public int LayerTypeIndex
+        {
+            get => _layerTypeIndex;
+            set
+            {
+                // A ComboBox writes -1 when its list is replaced.
+                if (value < 0 || !SetProperty(ref _layerTypeIndex, value)) return;
+                OnPropertyChanged(nameof(HelpText));
+                Commit(l => l.layerTypeindex = value);
+            }
+        }
+
+        public LayerModeOption SelectedMode
+        {
+            get => ModeOptions.FirstOrDefault(o => o.Value == Mode);
+            set { if (value != null) Mode = value.Value; }
+        }
+
+        private static IReadOnlyList<LayerModeOption> BuildModeOptions() =>
+            [.. Enum.GetValues<LayerModes>().Select(m => new LayerModeOption(m, LocService.Instance[m.GetDisplayName()]))];
+
+        public sealed record LayerModeOption(LayerModes Value, string Name);
 
         partial void OnIsEnabledChanged(bool value)
         {
@@ -164,7 +191,6 @@ namespace Chromatics.ViewModels.Mapping
             // view so the card updates after a reorder.
             OnPropertyChanged(nameof(BadgeText));
         }
-        partial void OnLayerTypeIndexChanged(int value) => Commit(l => l.layerTypeindex = value);
         partial void OnModeChanged(LayerModes value) => Commit(l => l.layerModes = value);
         partial void OnAllowBleedChanged(bool value) => Commit(l => l.allowBleed = value);
 
@@ -335,6 +361,10 @@ namespace Chromatics.ViewModels.Mapping
         // a private copy drifts the first time a layer type is added.
         internal static IReadOnlyList<DynamicLayerType> DynamicLayerOrder => _dynamicLayerOrder;
 
+        /// <summary>The translated name of the type a saved layer has.</summary>
+        internal static string TypeName(Layer layer) =>
+            BuildTypeOptions(layer.rootLayerType).ElementAtOrDefault(layer.layerTypeindex)?.Name ?? LocService.Instance["None"];
+
         private static IReadOnlyList<LayerTypeOption> BuildTypeOptions(LayerType layerType) => layerType switch
         {
             LayerType.BaseLayer    => BuildOptionsFor<BaseLayerType>(),
@@ -353,7 +383,6 @@ namespace Chromatics.ViewModels.Mapping
                     return new LayerTypeOption(
                         LocService.Instance[rawName],
                         Convert.ToInt32(v),
-                        display?.LayerTypeCompatibility ?? new[] { LayerModes.None },
                         string.IsNullOrEmpty(rawDesc) ? rawDesc : LocService.Instance[rawDesc]);
                 })
                 .ToList();

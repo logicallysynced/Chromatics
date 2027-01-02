@@ -1,10 +1,12 @@
 using Chromatics.Core;
 using Chromatics.Enums;
+using Chromatics.Extensions;
+using Chromatics.Localization;
 using Chromatics.Models;
 using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Collections.ObjectModel;
-using System.ComponentModel.DataAnnotations;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -14,7 +16,7 @@ using MediaColor = Avalonia.Media.Color;
 
 namespace Chromatics.ViewModels
 {
-    public sealed class PaletteViewModel : ViewModelBase
+    public sealed class PaletteViewModel : ViewModelBase, IDisposable
     {
         private readonly ObservableCollection<PaletteMappingItem> _allItems = new();
         private bool _syncingColor;
@@ -120,7 +122,20 @@ namespace Chromatics.ViewModels
             BuildItems();
             _selectedCategory = Categories.First(c => c.Value == PaletteTypes.All);
             ApplyFilter();
+
+            LocalizationService.Instance.PropertyChanged += OnLocaleChanged;
         }
+
+        private void OnLocaleChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(LocalizationService.Version)) return;
+            foreach (var category in Categories) category.RefreshName();
+            foreach (var item in _allItems) item.RefreshNames();
+            OnPropertyChanged(nameof(SelectedItemDisplayName));
+            if (_searchText.Length > 0) ApplyFilter();
+        }
+
+        public void Dispose() => LocalizationService.Instance.PropertyChanged -= OnLocaleChanged;
 
         // Categories with no corresponding ColorMapping entries, or whose
         // functionality has not yet been reimplemented on 4.x. Hidden from
@@ -149,10 +164,7 @@ namespace Chromatics.ViewModels
             {
                 var t = (PaletteTypes)i;
                 if (_hiddenCategories.Contains(t)) continue;
-                var displayAttr = typeof(PaletteTypes)
-                    .GetMember(t.ToString())[0]
-                    .GetCustomAttribute<DisplayAttribute>();
-                Categories.Add(new CategoryOption(t, displayAttr?.Name ?? t.ToString()));
+                Categories.Add(new CategoryOption(t));
             }
         }
 
@@ -179,7 +191,7 @@ namespace Chromatics.ViewModels
             foreach (var item in _allItems)
             {
                 if (isAll ? _hiddenCategories.Contains(item.Category) : item.Category != _selectedCategory.Value) continue;
-                if (words.All(word => Contains(item.DisplayName, word))) Items.Add(item);
+                if (words.All(word => Contains(item.DisplayName, word)) || words.All(word => Contains(item.EnglishName, word))) Items.Add(item);
             }
 
             SelectedItem = Items.Contains(selected) ? selected : null;
@@ -222,11 +234,11 @@ namespace Chromatics.ViewModels
             EditorColor = avColor;
         }
 
-        public sealed class CategoryOption
+        public sealed class CategoryOption(PaletteTypes value) : ViewModelBase
         {
-            public PaletteTypes Value { get; }
-            public string DisplayName { get; }
-            public CategoryOption(PaletteTypes value, string displayName) { Value = value; DisplayName = displayName; }
+            public PaletteTypes Value { get; } = value;
+            public string DisplayName => LocalizationService.Instance[Value.GetDisplayName()];
+            public void RefreshName() => OnPropertyChanged(nameof(DisplayName));
             public override string ToString() => DisplayName;
         }
     }

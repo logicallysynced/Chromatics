@@ -13,7 +13,7 @@ Parent: [app guide](../AGENTS.md). Child guides: [dialogs](Dialogs/AGENTS.md), [
 - `CrashApp.axaml`: minimal Avalonia app that only hosts the crash window when the main app failed to start.
 - `CrashFeedbackDialog.axaml`: crash report window with no view model. Starts `CrashApp` if needed, else falls back to a Win32 message box.
 - `EffectsView.axaml`: Effects tab, a grid of toggle tiles.
-- `HueAdoptionDialog.axaml`: picks which lights on a paired Hue bridge to control.
+- `HueAdoptionDialog.axaml`: picks which lights on a paired Hue bridge to control. `WantsOtherBridge` asks the caller to pair again.
 - `HueBridgeDialog.axaml`: finds and pairs a Hue bridge. It returns the IP and key and loads no provider.
 - `LifxAdoptionDialog.axaml`: picks LIFX devices. Searching again keeps ticks and drops unticked offline devices.
 - `MainWindow.axaml`: tab host. Opening it, or starting in the tray, starts providers and the game loop once. Closing hides to tray or kills the process.
@@ -29,6 +29,7 @@ Parent: [app guide](../AGENTS.md). Child guides: [dialogs](Dialogs/AGENTS.md), [
 - Use the generated property (`Foo`), not its field (`_foo`).
 - Do not write your own `InitializeComponent()`. It hides the generated one and named controls stay null.
 - Provider toggles must not block the UI thread while a device connects. Report a failure in the console and switch the toggle back.
+- Give buttons that only show an icon, and pickers without a label, an `AutomationProperties.Name`.
 - Catch exceptions inside `async void` handlers. One that escapes can crash the app.
 - An adoption window disposes its view model and cancels its search in `Closed`. Callers read `Saved`, then `SelectedDevices`.
 - After writing to the clipboard, call `ClipboardHelper.FlushOleClipboard()`. Chromatics kills its process on exit and the text would be lost.

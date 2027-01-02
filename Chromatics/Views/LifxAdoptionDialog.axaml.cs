@@ -13,7 +13,7 @@ namespace Chromatics.Views
     public partial class LifxAdoptionDialog : Window
     {
         private readonly LifxAdoptionDialogViewModel _vm;
-        private CancellationTokenSource _cts;
+        private readonly CancellationTokenSource _closed = new();
 
         public List<LifxAdoptedDevice> SelectedDevices { get; private set; } = new();
         public bool Saved { get; private set; }
@@ -26,47 +26,18 @@ namespace Chromatics.Views
             _vm = new LifxAdoptionDialogViewModel();
             DataContext = _vm;
 
-            Opened += async (_, __) =>
-            {
-                _cts = new CancellationTokenSource();
-                await _vm.StartDiscoveryAsync(alreadyAdopted, _cts.Token);
-            };
+            Opened += async (_, _) => await _vm.StartDiscoveryAsync(alreadyAdopted, _closed.Token);
 
-            Closed += (_, __) =>
+            Closed += (_, _) =>
             {
-                _cts?.Cancel();
-                _cts?.Dispose();
+                _closed.Cancel();
                 _vm.Dispose();
             };
         }
 
-        private async void OnDiscoverAgain(object sender, RoutedEventArgs e)
-        {
-            _cts?.Cancel();
-            _cts = new CancellationTokenSource();
-            // Preserve only the user's CHECKED bulbs across the re-run.
-            // StartDiscoveryAsync seeds everything in `alreadyAdopted` as
-            // IsSelected=true, so passing the full list (including bulbs
-            // the user just unchecked) would resurrect their checks. Bulbs
-            // not in the dict get re-added by discovery as fresh entries
-            // with IsSelected=false, exactly matching their state before
-            // the re-run.
-            // GroupBy tolerates duplicate row macs (CHROMATICS-1C class).
-            var preserved = _vm.Bulbs
-                .Where(b => b.IsSelected)
-                .GroupBy(b => b.Mac, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.Last())
-                .ToDictionary(
-                    b => b.Mac,
-                    b => new LifxAdoptedDevice
-                    {
-                        Mac = b.Mac, Label = b.Label,
-                        LastIp = b.IsOnline ? b.IpDisplay : null,
-                        ProductId = b.ProductId, ZoneCount = b.ZoneCount,
-                    },
-                    StringComparer.OrdinalIgnoreCase);
-            await _vm.StartDiscoveryAsync(preserved, _cts.Token);
-        }
+        // Only the ticked ones, because every device passed in comes back ticked.
+        private async void OnDiscoverAgain(object sender, RoutedEventArgs e) =>
+            await _vm.StartDiscoveryAsync(_vm.Chosen().ToDictionary(d => d.Mac, StringComparer.OrdinalIgnoreCase), _closed.Token);
 
         private void OnCancel(object sender, RoutedEventArgs e)
         {
@@ -76,17 +47,7 @@ namespace Chromatics.Views
 
         private void OnSave(object sender, RoutedEventArgs e)
         {
-            SelectedDevices = _vm.Bulbs
-                .Where(b => b.IsSelected)
-                .Select(b => new LifxAdoptedDevice
-                {
-                    Mac = b.Mac,
-                    Label = b.Label,
-                    LastIp = b.IsOnline ? b.IpDisplay : null,
-                    ProductId = b.ProductId,
-                    ZoneCount = b.ZoneCount,
-                })
-                .ToList();
+            SelectedDevices = _vm.Chosen();
             Saved = true;
             Close();
         }

@@ -17,12 +17,13 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `EffectToggleItem.cs`: effect tile. Saves through a callback and translates its label and tooltip keys on each read.
 - `EffectsViewModel.cs`: builds the Effects tab tiles. The startup and title toggles also start or stop their animation.
 - `HueAdoptionDialogViewModel.cs`: lists a bridge's lights, ticking the ones already adopted.
+- `HueSetup.cs`: shows the Hue pairing and light windows for Settings and the first start. It pairs only when the saved key fails or the user wants another bridge.
 - `LifxAdoptionDialogViewModel.cs`: merges discovered LIFX devices with adopted ones that are offline.
 - `MainWindowViewModel.cs`: owns the tab view models. It listens for device changes only after RGB setup.
 - `MatchDevicesDialogViewModel.cs`: saved layers without a device, and the device picked for each.
 - `NanoleafAdoptionDialogViewModel.cs`: discovery, button-press pairing and removal, with its controller row type.
-- `PaletteMappingItem.cs`: one palette row. Setting its colour writes into the active palette.
-- `PaletteViewModel.cs`: category filter, name search, colour editor, import, export and restore default. Some unused entries are hidden.
+- `PaletteMappingItem.cs`: one palette row. Setting its colour writes into the active palette. `EnglishName` never changes, `DisplayName` is translated.
+- `PaletteViewModel.cs`: category filter, search in English and translated names, colour editor, import, export and restore default. Some unused entries are hidden.
 - `SettingsViewModel.cs`: settings that save as soon as they change, and reset.
 - `ViewModelBase.cs`: shared base class over `ObservableObject`.
 - `YeelightAdoptionDialogViewModel.cs`: merges discovered Yeelight devices with adopted ones that are offline.
@@ -33,5 +34,6 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - A provider tile's label also identifies it. Dynamic Lighting overlap detection matches on it, so renaming a label can break that check.
 - Subscribe to `DeviceConnectionChanged` in `InitializeAfterRgb`. A device seen before layers load gets defaults over its saved ones.
 - Change bound collections on the UI thread. `Logger` and `RGBController` raise events from other threads.
-- Adoption view models unsubscribe from `LocalizationService` in `Dispose`.
+- View models that follow the language unsubscribe from `LocalizationService` in `Dispose`.
+- The LIFX and Yeelight adoption view models take their search as a constructor argument, so tests need no network. After an `await` they return if the search was cancelled.
 - A `RelayCommand` given an `async` lambda runs it as `async void`. Catch inside the lambda.

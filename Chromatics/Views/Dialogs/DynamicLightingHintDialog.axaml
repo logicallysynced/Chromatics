@@ -52,6 +52,7 @@
                     MinWidth="180" />
             <Button Name="GotItButton"
                     Content="{loc:Tr Key='Got it'}"
+                    IsDefault="True"
                     Click="OnGotIt"
                     Classes="accent"
                     MinWidth="120" />

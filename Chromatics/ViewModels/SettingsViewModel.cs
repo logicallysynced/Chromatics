@@ -12,13 +12,14 @@ using Microsoft.VisualBasic.FileIO;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace Chromatics.ViewModels
 {
-    public sealed class SettingsViewModel : ViewModelBase
+    public sealed class SettingsViewModel : ViewModelBase, IDisposable
     {
         public ObservableCollection<DeviceToggleItem> DeviceToggles { get; } = new();
         public ObservableCollection<ThemeOption> ThemeOptions { get; } = new();
@@ -43,7 +44,7 @@ namespace Chromatics.ViewModels
             _globalBrightness = s.globalbrightness;
 
             foreach (var t in Enum.GetValues(typeof(Theme)).Cast<Theme>())
-                ThemeOptions.Add(new ThemeOption(t, t.ToString()));
+                ThemeOptions.Add(new ThemeOption(t));
             _selectedTheme = ThemeOptions.First(o => o.Value == s.systemTheme);
 
             foreach (var l in Enum.GetValues(typeof(Language)).Cast<Language>())
@@ -58,7 +59,17 @@ namespace Chromatics.ViewModels
 
             foreach (var toggle in new DeviceToggleList().Build())
                 DeviceToggles.Add(toggle);
+
+            LocalizationService.Instance.PropertyChanged += OnLocaleChanged;
         }
+
+        private void OnLocaleChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(LocalizationService.Version)) return;
+            foreach (var theme in ThemeOptions) theme.RefreshName();
+        }
+
+        public void Dispose() => LocalizationService.Instance.PropertyChanged -= OnLocaleChanged;
 
         private bool _winStart;
         public bool WinStart
@@ -308,7 +319,8 @@ namespace Chromatics.ViewModels
                         return;
                     }
 
-                    _ = PromptForLayoutRemapAsync(oldLayout, value.Value, affected);
+                    PromptForLayoutRemapAsync(oldLayout, value.Value, affected).OnLateFailure(
+                        ex => Logger.WriteConsole(LoggerTypes.Error, $"Could not ask about your layers: {ex.Message}"));
                 }
             }
         }
@@ -377,11 +389,11 @@ namespace Chromatics.ViewModels
             return complete;
         }
 
-        public sealed class ThemeOption
+        public sealed class ThemeOption(Theme value) : ViewModelBase
         {
-            public Theme Value { get; }
-            public string DisplayName { get; }
-            public ThemeOption(Theme value, string displayName) { Value = value; DisplayName = displayName; }
+            public Theme Value { get; } = value;
+            public string DisplayName => LocalizationService.Instance[Value.ToString()];
+            public void RefreshName() => OnPropertyChanged(nameof(DisplayName));
             public override string ToString() => DisplayName;
         }
 

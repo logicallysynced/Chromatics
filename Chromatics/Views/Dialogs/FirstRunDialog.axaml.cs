@@ -20,6 +20,9 @@ namespace Chromatics.Views.Dialogs
     {
         private bool _suppressLanguageWrite;
 
+        /// <summary>Continue saved the choices. False when the window was closed another way.</summary>
+        public bool IsFinished { get; private set; }
+
         // Re-entrancy guards for the network-discovery tiles. Setting
         // IsChecked=false from inside an IsCheckedChanged handler re-fires
         // the same handler — without these flags the tile would loop
@@ -147,27 +150,12 @@ namespace Chromatics.Views.Dialogs
             var s = AppSettings.GetSettings();
             try
             {
-                var bridgeDlg = new HueBridgeDialog(s.deviceHueBridgeIP);
-                await bridgeDlg.ShowDialog(this);
-                if (!bridgeDlg.BridgeConfigured) { UncheckHue(); return; }
+                var choice = await ViewModels.HueSetup.ChooseLightsAsync(s, window => window.ShowDialog(this));
+                if (choice == null) { UncheckHue(); return; }
 
-                _hueBridgeIp = bridgeDlg.BridgeIp;
-                _hueBridgeKey = string.IsNullOrEmpty(bridgeDlg.BridgeKey) ? s.deviceHueBridgeClientKey : bridgeDlg.BridgeKey;
-
-                // GroupBy tolerates a light persisted twice (CHROMATICS-1C class).
-                var alreadyAdopted = (s.deviceHueAdoptedDevices ?? new List<HueAdoptedDevice>())
-                    .GroupBy(d => d.LightId)
-                    .ToDictionary(g => g.Key, g => g.Last());
-
-                var adoptDlg = new HueAdoptionDialog(_hueBridgeIp ?? "", _hueBridgeKey ?? "", alreadyAdopted);
-                await adoptDlg.ShowDialog(this);
-
-                if (!adoptDlg.Saved || adoptDlg.SelectedDevices == null || adoptDlg.SelectedDevices.Count == 0)
-                {
-                    UncheckHue();
-                    return;
-                }
-                _huePending = adoptDlg.SelectedDevices;
+                _hueBridgeIp = choice.Ip;
+                _hueBridgeKey = choice.Key;
+                _huePending = choice.Lights;
             }
             catch
             {
@@ -270,17 +258,31 @@ namespace Chromatics.Views.Dialogs
 
         private async void OnContinue(object? sender, RoutedEventArgs e)
         {
+            BtnContinue.IsEnabled = false;
+            try
+            {
+                await SaveChoicesAsync();
+                IsFinished = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not save your choices: {ex.Message}");
+                UpdateContinueState();
+            }
+        }
+
+        private async System.Threading.Tasks.Task SaveChoicesAsync()
+        {
             // A blocked library is explained in the console. Saving it as enabled
             // would repeat that on every launch.
             if (TileLogitech.IsChecked == true)
             {
+                // A device that loads is matched with the saved layers.
+                await System.Threading.Tasks.Task.Run(Layers.MappingLayers.LoadMappings);
                 var load = await DeviceProviders.Load(DeviceProviders.Logitech);
 
-                if (load.State == ProviderLoadState.Blocked)
-                {
-                    TileLogitech.IsChecked = false;
-                    UpdateContinueState();
-                }
+                if (load.State == ProviderLoadState.Blocked) TileLogitech.IsChecked = false;
             }
 
             var s = AppSettings.GetSettings();
@@ -343,7 +345,7 @@ namespace Chromatics.Views.Dialogs
                 // path shows on first enable.
                 try
                 {
-                    await new ViewModels.DeviceToggleList().ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
+                    await new ViewModels.DeviceToggleList((title, body) => DialogService.ShowAsync(title, body, this)).ShowOverlapWarningAsync("Windows Dynamic Lighting (Beta)");
                 }
                 catch { /* advisory popup; never block first-run completion */ }
 
@@ -380,14 +382,11 @@ namespace Chromatics.Views.Dialogs
                 }
                 catch { /* dialog failure shouldn't block continue */ }
             }
-
-            Close();
         }
 
         private void OnExit(object? sender, RoutedEventArgs e)
         {
-            // Exit without writing firstrun=false so the wizard re-appears next launch.
-            Environment.Exit(0);
+            Close();
         }
     }
 }

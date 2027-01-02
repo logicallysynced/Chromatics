@@ -278,6 +278,70 @@ public class MappingViewModelTests : IDisposable
         Assert.Equal(LedId.Keyboard_D, after.deviceLeds[3]);
     }
 
+    private static MappingViewModel NewVmEditing(Guid deviceId, out int layerId)
+    {
+        var vm = new MappingViewModel();
+        vm.VirtualDevices.Add(VirtualDeviceViewModel.BuildForKeyboard(deviceId, "Test Device", KeyboardLocalization.qwerty));
+        vm.Devices.Add(new DeviceOptionItem(deviceId, "Test Device", RGBDeviceType.Keyboard));
+        vm.SelectedDevice = vm.Devices[0];
+        layerId = vm.AddDynamicLayer();
+        vm.Layers[0].EditCommand.Execute(null);
+        vm.PickKey(LedId.Keyboard_A);
+        vm.PickKey(LedId.Keyboard_B);
+        return vm;
+    }
+
+    private static LedId[] Saved(int layerId) => [.. MappingLayers.GetLayer(layerId).deviceLeds.OrderBy(l => l.Key).Select(l => l.Value)];
+
+    private static string[] Badges(MappingViewModel vm) =>
+        [.. vm.SelectedVirtualDevice.Keycaps.Where(k => k.IsEditing).OrderBy(k => k.EditIndex).Select(k => $"{k.EditIndex} {k.LedType}")];
+
+    // A device that is plugged in or out rebuilds the list while the user picks keys.
+    [Fact]
+    public void RefreshLayers_KeepsThePicksOfTheLayerBeingEdited()
+    {
+        using var vm = NewVmEditing(Guid.NewGuid(), out int id);
+
+        vm.RefreshLayers();
+
+        Assert.True(vm.Layers.Single(l => l.LayerId == id).IsEditing);
+        Assert.Equal(["1 Keyboard_A", "2 Keyboard_B"], Badges(vm));
+        vm.PickKey(LedId.Keyboard_C);
+        vm.Layers[0].EditCommand.Execute(null);
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B, LedId.Keyboard_C], Saved(id));
+    }
+
+    [Fact]
+    public void RemovingTheLayerBeingEdited_TakesItsNumbersOffTheKeys()
+    {
+        using var vm = NewVmEditing(Guid.NewGuid(), out int id);
+        int other = vm.AddDynamicLayer();
+
+        vm.RemoveLayer(id);
+        Assert.Empty(Badges(vm));
+
+        vm.Layers.Single(l => l.LayerId == other).EditCommand.Execute(null);
+        vm.PickKey(LedId.Keyboard_C);
+        Assert.Equal(["1 Keyboard_C"], Badges(vm));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LeavingTheDeviceOrTheApp_SavesThePicks(bool closesApp)
+    {
+        var vm = NewVmEditing(Guid.NewGuid(), out int id);
+        if (!closesApp)
+        {
+            vm.Devices.Add(new DeviceOptionItem(Guid.NewGuid(), "Other", RGBDeviceType.Keyboard));
+            vm.SelectedDevice = vm.Devices[1];
+        }
+        else vm.Dispose();
+
+        Assert.Equal([LedId.Keyboard_A, LedId.Keyboard_B], Saved(id));
+        if (!closesApp) vm.Dispose();
+    }
+
     [Fact]
     public void RemoveLayer_BaseLayerType_IsNoOp()
     {

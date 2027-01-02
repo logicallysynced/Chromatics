@@ -35,6 +35,7 @@ namespace Chromatics.Views
                 try
                 {
                     var bridges = await HueBridgeDiscovery.DiscoverAsync(_discoveryCts.Token);
+                    if (!IsVisible) return;
                     DiscoveryProgress.IsVisible = false;
 
                     if (bridges.Count == 0)

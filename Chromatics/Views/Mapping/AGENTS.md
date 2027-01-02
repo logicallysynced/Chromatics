@@ -20,5 +20,5 @@ Parent: [views guide](../AGENTS.md). State lives in the [Mapping view models](..
 - Keep the `ComboBoxItem` tooltip style scoped to `ComboBox.typeCombo`. On other combo boxes its compiled binding throws `InvalidCastException`.
 - The card drag starts from a tunnelling `PointerPressed` handler on the list, on controls with the `dragHandle` class.
 - `ComputeDropIndex` returns an insert-before index. Subtract one before `ObservableCollection.Move` when dragging down.
-- A keycap press under 3 pixels of travel is a click. Clicks pick keys and drags save positions.
+- A keycap press under 3 pixels of travel is a click. Clicks pick keys and drags save positions. Enter and Space pick the focused key.
 - Save mappings off the UI thread after a drag. The first save stutters otherwise.

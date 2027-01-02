@@ -153,6 +153,7 @@ namespace Chromatics.ViewModels.Mapping
             var keys = iso
                 ? KeyLocalization.GetIsoKeys(layout, hashIsBackslash ? LedId.Keyboard_Backslash : LedId.Keyboard_NonUsTilde)
                 : KeyLocalization.GetLocalizedKeys(layout);
+            if (availableLeds != null) keys = [.. keys, .. KeyLocalization.RareKeys.Where(k => availableLeds.Contains(k.LedType))];
             return Build(deviceId, deviceName, RGBDeviceType.Keyboard, keys, availableLeds: null);
         }
 

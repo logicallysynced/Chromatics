@@ -30,10 +30,6 @@
         <Style Selector="Button.keycap:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource ChromaticsAccent}" />
         </Style>
-        <Style Selector="Button.keycap.selected">
-            <Setter Property="BorderBrush"      Value="{DynamicResource ChromaticsAccent}" />
-            <Setter Property="BorderThickness"  Value="2" />
-        </Style>
         <Style Selector="Button.keycap.blinking">
             <Setter Property="BorderBrush"      Value="{DynamicResource ChromaticsAccent}" />
             <Setter Property="BorderThickness"  Value="4" />
@@ -102,7 +98,7 @@
                             <Grid Width="{Binding Width}" Height="{Binding Height}"
                                   ClipToBounds="True">
                                 <Button Classes="keycap"
-                                        Classes.selected="{Binding IsSelected}"
+                                        AutomationProperties.Name="{Binding Label}"
                                         Classes.blinking="{Binding IsBlinking}"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch">
@@ -167,14 +163,16 @@
             <Button Classes="lockToggle"
                     IsVisible="{Binding SupportsDragReposition}"
                     Click="OnResetLayoutClick"
-                    ToolTip.Tip="{loc:Tr Key='Reset all keys to default positions'}">
+                    ToolTip.Tip="{loc:Tr Key='Reset all keys to default positions'}"
+                    AutomationProperties.Name="{loc:Tr Key='Reset all keys to default positions'}">
                 <TextBlock Text="&#x21BA;"
                            FontFamily="Segoe UI Emoji, Segoe UI Symbol" />
             </Button>
             <ToggleButton Classes="lockToggle"
                           IsVisible="{Binding SupportsDragReposition}"
                           IsChecked="{Binding IsDraggable, Mode=TwoWay}"
-                          ToolTip.Tip="{loc:Tr Key='Lock / unlock keys for drag repositioning'}">
+                          ToolTip.Tip="{loc:Tr Key='Lock / unlock keys for drag repositioning'}"
+                          AutomationProperties.Name="{loc:Tr Key='Lock / unlock keys for drag repositioning'}">
                 <Grid>
                     <TextBlock Text="&#x1F512;" IsVisible="{Binding !IsDraggable}" />
                     <TextBlock Text="&#x1F513;" IsVisible="{Binding IsDraggable}" />
@@ -184,7 +182,8 @@
                           IsChecked="{Binding IsIdentifying, Mode=TwoWay}"
                           IsEnabled="{Binding CanIdentify}"
                           ToolTip.ShowOnDisabled="True"
-                          ToolTip.Tip="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}">
+                          ToolTip.Tip="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}"
+                          AutomationProperties.Name="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}">
                 <Grid Width="36" Height="36">
                     <Path Data="M 5,12 A 7,7 0 1 1 19,12 A 7,7 0 1 1 5,12 Z M 12,2 V 8 M 12,16 V 22 M 2,12 H 8 M 16,12 H 22 M 11.5,12 H 12.5"
                           Stretch="Uniform"
@@ -200,7 +199,8 @@
             </ToggleButton>
             <Button Classes="lockToggle"
                     Click="OnCopyLayersClick"
-                    ToolTip.Tip="{loc:Tr Key='Copy all layers from this device onto another device'}">
+                    ToolTip.Tip="{loc:Tr Key='Copy all layers from this device onto another device'}"
+                    AutomationProperties.Name="{loc:Tr Key='Copy all layers from this device onto another device'}">
                 <!-- Two overlapping rounded rectangles: classic
                      "copy" affordance. Inner rect offset down-right
                      so both edges read at toolbar size. -->
@@ -218,7 +218,8 @@
             </Button>
             <ToggleButton Name="BrightnessToggle"
                           Classes="lockToggle"
-                          ToolTip.Tip="{loc:Tr Key='Adjust per-device brightness'}">
+                          ToolTip.Tip="{loc:Tr Key='Adjust per-device brightness'}"
+                          AutomationProperties.Name="{loc:Tr Key='Adjust per-device brightness'}">
                 <Grid Width="36" Height="36">
                     <!-- Hollow sun: chunky ring + 8 short stubby rays with
                          rounded caps. Ray inner ends sit just outside the

@@ -1,6 +1,7 @@
 using Avalonia.Media;
+using Chromatics.Extensions;
+using Chromatics.Localization;
 using Chromatics.Models;
-using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using static Chromatics.Enums.Palette;
 using DrawingColor = System.Drawing.Color;
@@ -16,9 +17,10 @@ namespace Chromatics.ViewModels
         private IBrush _brush;
 
         public string Id => _field.Name;
-        public string DisplayName { get; }
+        public string EnglishName { get; }
+        public string DisplayName => LocalizationService.Instance[EnglishName];
         public PaletteTypes Category { get; }
-        public string CategoryName { get; }
+        public string CategoryName => LocalizationService.Instance[Category.GetDisplayName()];
 
         public MediaColor Color
         {
@@ -41,20 +43,20 @@ namespace Chromatics.ViewModels
             private set => SetProperty(ref _brush, value);
         }
 
+        public void RefreshNames()
+        {
+            OnPropertyChanged(nameof(DisplayName));
+            OnPropertyChanged(nameof(CategoryName));
+        }
+
         public PaletteMappingItem(PaletteColorModel palette, FieldInfo field)
         {
             _palette = palette;
             _field = field;
 
             var mapping = (ColorMapping)field.GetValue(palette);
-            var name = mapping.Name;
-            var displayAttr = typeof(PaletteTypes)
-                .GetMember(mapping.Type.ToString())[0]
-                .GetCustomAttribute<DisplayAttribute>();
-
-            DisplayName = name;
+            EnglishName = mapping.Name;
             Category = mapping.Type;
-            CategoryName = displayAttr?.Name ?? mapping.Type.ToString();
 
             // Force alpha to 255 for display — the original WinForms cell style did
             // the same. Stored alpha still round-trips through ColorMapping.Color.

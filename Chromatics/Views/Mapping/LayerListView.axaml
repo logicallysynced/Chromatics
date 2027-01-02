@@ -212,6 +212,7 @@
                                           VerticalAlignment="Center"
                                           HorizontalAlignment="Stretch"
                                           MinWidth="160"
+                                          AutomationProperties.Name="{loc:Tr Key='Layer type'}"
                                           Margin="0,0,8,0"
                                           ToolTip.Tip="{Binding HelpText}" />
 
@@ -222,25 +223,29 @@
                                         Classes.editing="{Binding IsEditing}"
                                         Command="{Binding EditCommand}"
                                         IsVisible="{Binding IsEditButtonVisible}"
-                                        ToolTip.Tip="{loc:Tr Key='Edit keys / save selection'}" />
+                                        ToolTip.Tip="{loc:Tr Key='Edit keys / save selection'}"
+                                        AutomationProperties.Name="{loc:Tr Key='Edit keys / save selection'}" />
                                 <Button Grid.Column="5"
                                         Classes="iconBtn"
                                         Content="&#x29C9;"
                                         Command="{Binding CopyCommand}"
                                         IsVisible="{Binding !IsLocked}"
-                                        ToolTip.Tip="{loc:Tr Key='Duplicate layer'}" />
+                                        ToolTip.Tip="{loc:Tr Key='Duplicate layer'}"
+                                        AutomationProperties.Name="{loc:Tr Key='Duplicate layer'}" />
                                 <Button Grid.Column="6"
                                         Classes="iconBtn"
                                         Content="&#x2715;"
                                         Click="OnDeleteButtonClick"
                                         IsVisible="{Binding !IsLocked}"
                                         ToolTip.Tip="{loc:Tr Key='Delete layer'}"
+                                        AutomationProperties.Name="{loc:Tr Key='Delete layer'}"
                                         Margin="0,0,4,0" />
 
                                 <!-- Last, so it lines up with the rows that have no buttons. -->
                                 <CheckBox Grid.Column="7"
                                           IsChecked="{Binding IsEnabled, Mode=TwoWay}"
                                           ToolTip.Tip="{loc:Tr Key='Enable / disable this layer'}"
+                                          AutomationProperties.Name="{loc:Tr Key='Enable / disable this layer'}"
                                           VerticalAlignment="Center"
                                           Margin="0,0,4,0" />
                             </Grid>
@@ -266,7 +271,9 @@
                                                  Margin="0,0,6,0" />
                                       <ComboBox Grid.Column="1"
                                                 ItemsSource="{Binding ModeOptions}"
-                                                SelectedItem="{Binding Mode, Mode=TwoWay}"
+                                                SelectedItem="{Binding SelectedMode, Mode=TwoWay}"
+                                                DisplayMemberBinding="{Binding Name}"
+                                                AutomationProperties.Name="{loc:Tr Key='Mode:'}"
                                                 VerticalAlignment="Center"
                                                 HorizontalAlignment="Stretch" />
                                       <TextBlock Grid.Column="2"
@@ -276,7 +283,8 @@
                                       <CheckBox Grid.Column="3"
                                                 IsChecked="{Binding AllowBleed, Mode=TwoWay}"
                                                 VerticalAlignment="Center"
-                                                ToolTip.Tip="{loc:Tr Key='Allow colour to bleed to adjacent LEDs'}" />
+                                                ToolTip.Tip="{loc:Tr Key='Allow colour to bleed to adjacent LEDs'}"
+                                                AutomationProperties.Name="{loc:Tr Key='Allow colour to bleed to adjacent LEDs'}" />
                                   </Grid>
                                   <!-- Key-selection action buttons -->
                                   <StackPanel Orientation="Horizontal" Spacing="6">

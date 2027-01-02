@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -24,8 +25,13 @@ namespace Chromatics.ViewModels
         [ObservableProperty]
         private bool _isDiscovering;
 
-        public YeelightAdoptionDialogViewModel()
+        private readonly Func<CancellationToken, Task<IReadOnlyList<YeelightDiscovery.DiscoveredBulb>>> _search;
+
+        public YeelightAdoptionDialogViewModel() : this(ct => YeelightDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3), ct)) { }
+
+        internal YeelightAdoptionDialogViewModel(Func<CancellationToken, Task<IReadOnlyList<YeelightDiscovery.DiscoveredBulb>>> search)
         {
+            _search = search;
             LocalizationService.Instance.PropertyChanged += OnLocaleChanged;
             UpdateStatus();
         }
@@ -66,8 +72,9 @@ namespace Chromatics.ViewModels
                     Id = id,
                     Label = dev.Label,
                     IpDisplay = LocalizationService.Instance["(offline)"],
+                    LastIp = dev.LastIp,
                     LastPort = dev.LastPort > 0 ? dev.LastPort : 55443,
-                    Model = YeelightModelCatalog.GetOrDefault(dev.Model).DisplayName,
+                    Model = YeelightModelCatalog.GetOrDefault(dev.Model).Model,
                     FirmwareVersion = dev.FirmwareVersion,
                     Support = dev.Support?.ToArray() ?? Array.Empty<string>(),
                     IsSelected = true,
@@ -81,7 +88,8 @@ namespace Chromatics.ViewModels
 
             try
             {
-                var results = await YeelightDiscovery.DiscoverAsync(TimeSpan.FromSeconds(3), ct);
+                var results = await _search(ct);
+                if (ct.IsCancellationRequested) return;
 
                 foreach (var dev in results)
                 {
@@ -89,12 +97,12 @@ namespace Chromatics.ViewModels
 
                     if (byId.TryGetValue(dev.Id, out var existing))
                     {
-                        existing.IpDisplay = dev.Endpoint.Address.ToString();
+                        existing.IpDisplay = existing.LastIp = dev.Endpoint.Address.ToString();
                         existing.LastPort = dev.Endpoint.Port;
                         existing.IsOnline = true;
                         if (!string.IsNullOrEmpty(dev.DisplayLabel)) existing.Label = dev.DisplayLabel;
                         if (!string.IsNullOrEmpty(dev.Model))
-                            existing.Model = YeelightModelCatalog.GetOrDefault(dev.Model).DisplayName;
+                            existing.Model = dev.Model;
                         if (!string.IsNullOrEmpty(dev.FirmwareVersion)) existing.FirmwareVersion = dev.FirmwareVersion;
                         if (dev.Support != null)
                         {
@@ -116,8 +124,9 @@ namespace Chromatics.ViewModels
                             Id = dev.Id,
                             Label = string.IsNullOrEmpty(dev.DisplayLabel) ? dev.Id : dev.DisplayLabel,
                             IpDisplay = dev.Endpoint.Address.ToString(),
+                            LastIp = dev.Endpoint.Address.ToString(),
                             LastPort = dev.Endpoint.Port,
-                            Model = YeelightModelCatalog.GetOrDefault(dev.Model).DisplayName,
+                            Model = YeelightModelCatalog.GetOrDefault(dev.Model).Model,
                             FirmwareVersion = dev.FirmwareVersion,
                             Support = arr,
                             IsSelected = false,
@@ -128,7 +137,7 @@ namespace Chromatics.ViewModels
                     }
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
                 StatusText = string.Format(LocalizationService.Instance["Discovery failed: {0}"], ex.Message);
@@ -139,6 +148,19 @@ namespace Chromatics.ViewModels
             IsDiscovering = false;
             UpdateStatus();
         }
+
+        /// <summary>The ticked devices. One that did not answer keeps its last known address.</summary>
+        public List<YeelightAdoptedDevice> Chosen() =>
+            [.. Bulbs.Where(b => b.IsSelected).DistinctBy(b => b.Id, StringComparer.OrdinalIgnoreCase).Select(b => new YeelightAdoptedDevice
+            {
+                Id = b.Id,
+                Label = b.Label,
+                LastIp = b.LastIp,
+                LastPort = b.LastPort,
+                Model = b.Model,
+                FirmwareVersion = b.FirmwareVersion,
+                Support = [.. b.Support ?? []],
+            })];
     }
 
     public partial class YeelightBulbItem : ObservableObject
@@ -146,8 +168,10 @@ namespace Chromatics.ViewModels
         [ObservableProperty] private string _id;
         [ObservableProperty] private string _label;
         [ObservableProperty] private string _ipDisplay;
+        public string LastIp { get; set; }
         [ObservableProperty] private int _lastPort = 55443;
-        [ObservableProperty] private string _model;
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(ModelName))] private string _model;
+        public string ModelName => YeelightModelCatalog.GetOrDefault(Model).DisplayName;
         [ObservableProperty] private string _firmwareVersion;
         [ObservableProperty] private string[] _support = System.Array.Empty<string>();
         [ObservableProperty] private bool _isSelected;

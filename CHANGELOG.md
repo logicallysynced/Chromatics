@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.54
+## 4.5.55
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -113,6 +113,18 @@ All notable changes to Chromatics are documented here.
 - Dynamic Lighting now leaves Alienware devices alone while the Alienware provider is on.
 - Fixed fading lights getting stuck at full brightness after your PC was busy or asleep.
 - Lowered memory use of the Screen Capture layer.
+- Turning Philips Hue off and on no longer asks you to pair again. To switch bridges, click "Use another bridge" when you choose your lights.
+- Colour names, categories, layer modes, themes and the questions Chromatics asks are now translated. The search box in the Palette tab finds both the translated and the English names.
+- You can now pick keys in the Mappings tab with Enter or Space, and screen readers read out every button.
+- The keyboard in the Mappings tab now shows the same bottom row on every layout. The extra keys of Japanese and Korean keyboards appear if your keyboard lights them.
+- When you copy layers, you can now pick a key for lights that have no match on the other device.
+- Closing the welcome window without clicking "Continue" now closes Chromatics, and the window comes back next time.
+- Fixed your key selection in the Mappings tab getting lost when you plugged in a device, chose another device or closed Chromatics while editing a layer.
+- Fixed searching again for LIFX or Yeelight lights adding the same light twice.
+- Fixed LIFX and Yeelight lights losing their saved address if they were off when you clicked "Save".
+- Fixed Yeelight light strips, lamps and cubes turning into ordinary bulbs after you saved your lights again.
+- Fixed two keys on European (ISO) keyboards staying dark in moving effects.
+- Fixed some questions and messages opening behind another window.
 - The Console now tells you why Chromatics can't read the game, even when you start the game later.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.

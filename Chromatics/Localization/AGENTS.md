@@ -20,15 +20,11 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 3. Add the key to every other locale file. The maintainer has a script for this that lives outside the repo.
 4. Remove the old key from all files when you change or delete text.
 
-`LocaleCompletenessTests` fails when a locale misses an English key. Edit the JSON as text, because rewriting a whole file buries the real change.
+`LocaleCompletenessTests` fails when a locale misses a key, has an old one or changes a placeholder, and when the code asks for text that is not in `en.json`. Edit the JSON as text, because rewriting a whole file buries the real change.
 
-## Text that is not translated yet
+## Text that stays English
 
-- Confirmation dialogs built in code-behind, such as delete, reset and continue in the Mapping tab
-- File picker titles for import, export and log saving
-- Version, progress and failure text in `UpdateDialog`
-- File picker titles in the Mapping, Palette and Settings tabs, and the palette import error
-- Theme, layer mode, palette entry and palette category names, and layer names in the Copy layers window
+- Status effect names in the palette, because there are over a thousand and the game has its own translations
 - The log collection dialogs and the crash window
 - The tray menu in `App.axaml`, because native menus do not accept the binding
 
@@ -39,7 +35,7 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 
 ## Keyboard layouts
 
-Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape. The grid has no place for the two extra ISO keys, and the last seven keys of QWERTY differ from the other two lists.
+Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape. `DeviceGridHelper` adds the two extra ISO keys to the grid. `RareKeys` are drawn in their own row, only on a keyboard that has those lights.
 
 A `LedId` names a place on a US keyboard, not the printed letter. The key left of W's place is `Keyboard_Q` on every layout, and an AZERTY list labels it "A". So all layouts share `QWERTY_Grid`, and a key keeps its light when the layout changes.
 

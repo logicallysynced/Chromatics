@@ -46,7 +46,7 @@ namespace Chromatics.Views.Dialogs
                 {
                     await DialogService.ShowAsync(
                         LocalizationService.Instance["Nothing to copy"],
-                        LocalizationService.Instance["Select at least one layer to copy."]);
+                        LocalizationService.Instance["Select at least one layer to copy."], this);
                     return;
                 }
 
@@ -61,13 +61,13 @@ namespace Chromatics.Views.Dialogs
                     result.LayersAdded,
                     _vm.SelectedDestination.Name,
                     result.LedMappingsDropped);
-                await DialogService.ShowAsync(LocalizationService.Instance["Copy complete"], body);
+                await DialogService.ShowAsync(LocalizationService.Instance["Copy complete"], body, this);
                 Applied = true;
             }
             catch (Exception ex)
             {
                 string template = LocalizationService.Instance["Copy failed: {0}"];
-                await DialogService.ShowAsync(LocalizationService.Instance["Copy failed"], string.Format(template, ex.Message));
+                await DialogService.ShowAsync(LocalizationService.Instance["Copy failed"], string.Format(template, ex.Message), this);
                 Applied = false;
             }
             finally

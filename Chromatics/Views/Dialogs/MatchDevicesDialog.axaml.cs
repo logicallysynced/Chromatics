@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Chromatics.Core;
+using Chromatics.Helpers;
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.ViewModels;
 using System;
@@ -35,7 +36,7 @@ namespace Chromatics.Views.Dialogs
 
             // Lighting one up needs it connected.
             using var hold = RGBController.Control.Hold();
-            var dialog = new MatchDevicesDialog(questions, id => _ = RGBController.FlashAsync(id));
+            var dialog = new MatchDevicesDialog(questions, id => RGBController.FlashAsync(id).OnLateFailure(ex => Logger.WriteVerbose($"Could not light up a device: {ex.Message}")));
             await dialog.ShowDialog(owner);
 
             // This saves files, and can talk to lights over the network.

@@ -14,9 +14,6 @@ namespace Chromatics.ViewModels
         private string _title = "Chromatics";
 
         [ObservableProperty]
-        private string _headerText = "Chromatics";
-
-        [ObservableProperty]
         private bool _isLightTheme;
 
         public ConsoleViewModel Console { get; }
@@ -83,6 +80,8 @@ namespace Chromatics.ViewModels
             RGBController.DeviceConnectionChanged -= OnDeviceConnectionChanged;
             Console.Dispose();
             Mapping.Dispose();
+            Palette.Dispose();
+            Settings.Dispose();
         }
     }
 }

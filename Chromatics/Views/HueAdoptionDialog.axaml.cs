@@ -17,6 +17,7 @@ namespace Chromatics.Views
 
         public List<HueAdoptedDevice> SelectedDevices { get; private set; } = new();
         public bool Saved { get; private set; }
+        public bool WantsOtherBridge { get; private set; }
 
         public HueAdoptionDialog() : this(string.Empty, string.Empty, new Dictionary<Guid, HueAdoptedDevice>()) { }
 
@@ -44,6 +45,12 @@ namespace Chromatics.Views
         private void OnCancel(object sender, RoutedEventArgs e)
         {
             Saved = false;
+            Close();
+        }
+
+        private void OnOtherBridge(object sender, RoutedEventArgs e)
+        {
+            WantsOtherBridge = true;
             Close();
         }
 

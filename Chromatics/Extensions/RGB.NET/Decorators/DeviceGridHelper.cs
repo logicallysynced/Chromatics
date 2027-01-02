@@ -17,7 +17,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // a key there, and finally a synthetic default grid.
         public static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
         {
-            var kbGrid = KeyLocalization.QWERTY_Grid;
+            var kbGrid = _keyboard;
             if (HasCoverage(ledGroup, kbGrid))
             {
                 int maxR = kbGrid.Values.Max(p => p[0]);
@@ -31,6 +31,13 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
             return BuildDefaultGrid(ledGroup);
         }
+
+        // The two keys only ISO keyboards have sit in gaps of the US grid.
+        private static readonly Dictionary<LedId, int[]> _keyboard = new(KeyLocalization.QWERTY_Grid)
+        {
+            [LedId.Keyboard_NonUsTilde] = [3, 12],
+            [LedId.Keyboard_NonUsBackslash] = [4, 1],
+        };
 
         private static bool HasCoverage(EffectLedGroup ledGroup, Dictionary<LedId, int[]> grid)
         {

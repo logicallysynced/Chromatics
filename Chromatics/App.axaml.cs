@@ -71,13 +71,17 @@ namespace Chromatics
                 // process actually terminates.
                 if (settings.firstrun)
                 {
-                    // Defer MainWindow construction entirely until the wizard
-                    // completes. Device providers are not enabled yet at this
-                    // point, so constructing MainWindow (which boots the
-                    // GameController / RGBController) would crash.
+                    // The main window starts the providers the user picks here.
                     var wizard = new FirstRunDialog();
                     wizard.Closed += (_, _) =>
                     {
+                        // It shows again next time.
+                        if (!wizard.IsFinished)
+                        {
+                            Quit();
+                            return;
+                        }
+
                         // Construct MainWindow on the next dispatcher tick
                         // rather than synchronously inside Closed. Avalonia's
                         // avares:// resource pipeline can race against the
@@ -176,8 +180,12 @@ namespace Chromatics
             Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
             {
                 desktop.MainWindow = mainWindow;
-                await mainWindow.StartBackendAsync();
-                await mainWindow.LookForUpdateInTrayAsync(ShowMainWindow);
+                try
+                {
+                    await mainWindow.StartBackendAsync();
+                    await mainWindow.LookForUpdateInTrayAsync(ShowMainWindow);
+                }
+                catch (Exception ex) { CrashHandler.HandleCrash(ex); }
             });
         }
 
@@ -187,7 +195,7 @@ namespace Chromatics
                 && desktop.MainWindow is Window window)
             {
                 window.Show();
-                window.WindowState = WindowState.Normal;
+                if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
                 window.Activate();
             }
         }

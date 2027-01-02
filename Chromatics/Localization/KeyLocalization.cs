@@ -432,13 +432,13 @@ namespace Chromatics.Localization
             new KeyboardKey("M13", LedId.Keyboard_Programmable13, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("M14", LedId.Keyboard_Programmable14, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("M15", LedId.Keyboard_Programmable15, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I1", LedId.Keyboard_International1, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I2", LedId.Keyboard_International2, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I3", LedId.Keyboard_International3, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I4", LedId.Keyboard_International4, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I5", LedId.Keyboard_International5, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I6", LedId.Keyboard_Lang1, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I7", LedId.Keyboard_Lang2, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M16", LedId.Keyboard_Programmable16, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M17", LedId.Keyboard_Programmable17, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M18", LedId.Keyboard_Programmable18, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M19", LedId.Keyboard_Programmable19, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M20", LedId.Keyboard_Programmable20, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M21", LedId.Keyboard_Programmable21, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M22", LedId.Keyboard_Programmable22, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("Logo", LedId.Logo, true, true, 12, 7, 0, 29.24)
         };
 
@@ -583,144 +583,28 @@ namespace Chromatics.Localization
             new KeyboardKey("M13", LedId.Keyboard_Programmable13, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("M14", LedId.Keyboard_Programmable14, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("M15", LedId.Keyboard_Programmable15, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I1", LedId.Keyboard_International1, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I2", LedId.Keyboard_International2, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I3", LedId.Keyboard_International3, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I4", LedId.Keyboard_International4, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I5", LedId.Keyboard_International5, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I6", LedId.Keyboard_Lang1, true, false, 12, 7, 0, 29.24),
-            new KeyboardKey("I7", LedId.Keyboard_Lang2, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M16", LedId.Keyboard_Programmable16, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M17", LedId.Keyboard_Programmable17, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M18", LedId.Keyboard_Programmable18, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M19", LedId.Keyboard_Programmable19, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M20", LedId.Keyboard_Programmable20, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M21", LedId.Keyboard_Programmable21, true, false, 12, 7, 0, 29.24),
+            new KeyboardKey("M22", LedId.Keyboard_Programmable22, true, false, 12, 7, 0, 29.24),
             new KeyboardKey("Logo", LedId.Logo, true, true, 12, 7, 0, 29.24)
 
-            
         };
 
-        private static List<KeyboardKey> Old = new List<KeyboardKey>()
-        {
-            new KeyboardKey("ESC", LedId.Keyboard_Escape),
-
-            new KeyboardKey("F1", LedId.Keyboard_F1, true, false, 12, 35),
-            new KeyboardKey("F2", LedId.Keyboard_F2),
-            new KeyboardKey("F3", LedId.Keyboard_F3),
-            new KeyboardKey("F4", LedId.Keyboard_F4),
-
-            new KeyboardKey("F5", LedId.Keyboard_F5, true, false, 12, 17.5),
-            new KeyboardKey("F6", LedId.Keyboard_F6),
-            new KeyboardKey("F7", LedId.Keyboard_F7),
-            new KeyboardKey("F8", LedId.Keyboard_F8),
-
-            new KeyboardKey("F9", LedId.Keyboard_F9, true, false, 12, 17.5),
-            new KeyboardKey("F10", LedId.Keyboard_F10),
-            new KeyboardKey("F11", LedId.Keyboard_F11),
-            new KeyboardKey("F12", LedId.Keyboard_F12),
-
-            new KeyboardKey("PRINT", LedId.Keyboard_PrintScreen, true, false, 9, 8.75),
-            new KeyboardKey("SCRL\r\nLOCK", LedId.Keyboard_ScrollLock, true, false, 9),
-            new KeyboardKey("PAUSE", LedId.Keyboard_PauseBreak, true, true, 9),
-
-            new KeyboardKey("~", LedId.Keyboard_GraveAccentAndTilde, true, false, 12, 7, 8.75),
-            new KeyboardKey("1", LedId.Keyboard_1),
-            new KeyboardKey("2", LedId.Keyboard_2),
-            new KeyboardKey("3", LedId.Keyboard_3),
-            new KeyboardKey("4", LedId.Keyboard_4),
-            new KeyboardKey("5", LedId.Keyboard_5),
-            new KeyboardKey("6", LedId.Keyboard_6),
-            new KeyboardKey("7", LedId.Keyboard_7),
-            new KeyboardKey("8", LedId.Keyboard_8),
-            new KeyboardKey("9", LedId.Keyboard_9),
-            new KeyboardKey("0", LedId.Keyboard_0),
-            new KeyboardKey("-", LedId.Keyboard_MinusAndUnderscore),
-            new KeyboardKey("=", LedId.Keyboard_EqualsAndPlus),
-            new KeyboardKey("BACKSPACE", LedId.Keyboard_Backspace, true, false, 12, 7, 0, 65),
-
-            new KeyboardKey("INSERT", LedId.Keyboard_Insert, true, false, 9, 8.75),
-            new KeyboardKey("HOME", LedId.Keyboard_Home, true, false, 9),
-            new KeyboardKey("PAGE\r\nUP", LedId.Keyboard_PageUp, true, false, 9),
-
-            new KeyboardKey("NUM\r\nLOCK", LedId.Keyboard_NumLock, true, false, 9, 8.75),
-            new KeyboardKey("/", LedId.Keyboard_NumSlash),
-            new KeyboardKey("*", LedId.Keyboard_NumAsterisk),
-            new KeyboardKey("-", LedId.Keyboard_NumMinus, true, true),
-
-            new KeyboardKey("TAB", LedId.Keyboard_Tab, true, false, 12, 7, 0, 47.5),
-            new KeyboardKey("Q", LedId.Keyboard_Q),
-            new KeyboardKey("W", LedId.Keyboard_W),
-            new KeyboardKey("E", LedId.Keyboard_E),
-            new KeyboardKey("R", LedId.Keyboard_R),
-            new KeyboardKey("T", LedId.Keyboard_T),
-            new KeyboardKey("Y", LedId.Keyboard_Y),
-            new KeyboardKey("U", LedId.Keyboard_U),
-            new KeyboardKey("I", LedId.Keyboard_I),
-            new KeyboardKey("O", LedId.Keyboard_O),
-            new KeyboardKey("P", LedId.Keyboard_P),
-            new KeyboardKey("{", LedId.Keyboard_BracketLeft),
-            new KeyboardKey("}", LedId.Keyboard_BracketRight),
-            new KeyboardKey("\\", LedId.Keyboard_Backslash, true, false, 12, 7, 0, 47.5),
-
-            new KeyboardKey("DEL", LedId.Keyboard_Delete, true, false, 9, 8.75),
-            new KeyboardKey("END", LedId.Keyboard_End, true, false, 9),
-            new KeyboardKey("PAGE\r\nDOWN", LedId.Keyboard_PageDown, true, false, 9),
-
-            new KeyboardKey("7", LedId.Keyboard_Num7, true, false, 12, 8.75),
-            new KeyboardKey("8", LedId.Keyboard_Num8),
-            new KeyboardKey("9", LedId.Keyboard_Num9),
-            new KeyboardKey("+", LedId.Keyboard_NumPlus, true, true, 12, 7, 0, 30, 65),
-
-            new KeyboardKey("CAPS\r\nLOCK", LedId.Keyboard_CapsLock, true, false, 9, 7, 0, 56.25),
-            new KeyboardKey("A", LedId.Keyboard_A),
-            new KeyboardKey("S", LedId.Keyboard_S),
-            new KeyboardKey("D", LedId.Keyboard_D),
-            new KeyboardKey("F", LedId.Keyboard_F),
-            new KeyboardKey("G", LedId.Keyboard_G),
-            new KeyboardKey("H", LedId.Keyboard_H),
-            new KeyboardKey("J", LedId.Keyboard_J),
-            new KeyboardKey("K", LedId.Keyboard_K),
-            new KeyboardKey("L", LedId.Keyboard_L),
-            new KeyboardKey(":", LedId.Keyboard_SemicolonAndColon),
-            new KeyboardKey("\"", LedId.Keyboard_ApostropheAndDoubleQuote),
-            new KeyboardKey("ENTER", LedId.Keyboard_Enter, true, false, 12, 7, 0, 73.75),
-
-            new KeyboardKey("4", LedId.Keyboard_Num4, true, false, 12, 122.5),
-            new KeyboardKey("5", LedId.Keyboard_Num5),
-            new KeyboardKey("6", LedId.Keyboard_Num6, true, true),
-
-            new KeyboardKey("SHIFT", LedId.Keyboard_LeftShift, true, false, 12, 7, 0, 73.75),
-            new KeyboardKey("Z", LedId.Keyboard_Z),
-            new KeyboardKey("X", LedId.Keyboard_X),
-            new KeyboardKey("C", LedId.Keyboard_C),
-            new KeyboardKey("V", LedId.Keyboard_V),
-            new KeyboardKey("B", LedId.Keyboard_B),
-            new KeyboardKey("N", LedId.Keyboard_N),
-            new KeyboardKey("M", LedId.Keyboard_M),
-            new KeyboardKey("<", LedId.Keyboard_CommaAndLessThan),
-            new KeyboardKey(">", LedId.Keyboard_PeriodAndBiggerThan),
-            new KeyboardKey("?", LedId.Keyboard_SlashAndQuestionMark),
-            new KeyboardKey("SHIFT", LedId.Keyboard_RightShift, true, false, 12, 7, 0, 91.25),
-
-            new KeyboardKey("UP", LedId.Keyboard_ArrowUp, true, false, 9, 43.75),
-
-            new KeyboardKey("1", LedId.Keyboard_Num1, true, false, 12, 43.75),
-            new KeyboardKey("2", LedId.Keyboard_Num2),
-            new KeyboardKey("3", LedId.Keyboard_Num3),
-            new KeyboardKey("ENT", LedId.Keyboard_NumEnter, true, true, 9, 7, 0, 30, 65),
-
-            new KeyboardKey("CTRL", LedId.Keyboard_RightCtrl, true, false, 12, 7, 0, 38.75),
-            new KeyboardKey("WIN", LedId.Keyboard_RightGui, true, false, 12, 7, 0, 38.75),
-            new KeyboardKey("ALT", LedId.Keyboard_RightAlt, true, false, 12, 7, 0, 38.75),
-
-            new KeyboardKey("SPACE", LedId.Keyboard_Space, true, false, 12, 7, 0, 213.75),
-            new KeyboardKey("ALT", LedId.Keyboard_LeftAlt, true, false, 12, 7, 0, 38.75),
-            new KeyboardKey("FN", LedId.Keyboard_Function),
-            new KeyboardKey("APP", LedId.Keyboard_Application, true, false, 12, 7, 0, 38.75),
-            new KeyboardKey("CTRL", LedId.Keyboard_RightCtrl, true, false, 12, 7, 0, 38.75),
-
-            new KeyboardKey("LEFT", LedId.Keyboard_ArrowLeft, true, false, 9, 8.75),
-            new KeyboardKey("DOWN", LedId.Keyboard_ArrowDown, true, false, 9),
-            new KeyboardKey("RIGHT", LedId.Keyboard_ArrowRight, true, false, 9),
-
-            new KeyboardKey("0", LedId.Keyboard_Num0, true, false, 12, 8.75, 0, 65),
-            new KeyboardKey(".", LedId.Keyboard_NumPeriodAndDelete, true, true),
-        };
+        /// <summary>Keys that few keyboards have. They get a row of their own, and only on a keyboard that lights them.</summary>
+        public static readonly IReadOnlyList<KeyboardKey> RareKeys =
+        [
+            new KeyboardKey("I1", LedId.Keyboard_International1),
+            new KeyboardKey("I2", LedId.Keyboard_International2),
+            new KeyboardKey("I3", LedId.Keyboard_International3),
+            new KeyboardKey("I4", LedId.Keyboard_International4),
+            new KeyboardKey("I5", LedId.Keyboard_International5),
+            new KeyboardKey("I6", LedId.Keyboard_Lang1),
+            new KeyboardKey("I7", LedId.Keyboard_Lang2),
+        ];
 
         // Where each light sits, as row and column. A LedId names a place on a US
         // keyboard, so this holds for every layout.

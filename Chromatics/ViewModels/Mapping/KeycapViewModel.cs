@@ -29,30 +29,18 @@ namespace Chromatics.ViewModels.Mapping
 
         [ObservableProperty] private DrawingColor _fillColor;
         [ObservableProperty] private IBrush _fillBrush;
-        [ObservableProperty] private bool _isSelected;
         [ObservableProperty] private bool _isEditing;
         [ObservableProperty] private bool _isBlinking;
         [ObservableProperty] private string _editIndex;
 
         public KeycapViewModel(string label, LedId ledType, double x, double y, double width, double height)
-            : this(label, ledType, x, y, x, y, width, height)
-        {
-        }
-
-        // Grid-computed defaults must be passed in separately when a persisted
-        // override has moved the keycap off its default slot — otherwise
-        // DefaultX/Y end up equal to the override position and Reset becomes a
-        // no-op on next app launch.
-        public KeycapViewModel(string label, LedId ledType, double x, double y,
-                               double defaultX, double defaultY,
-                               double width, double height)
         {
             _label = label;
             LedType = ledType;
             _x = x;
             _y = y;
-            DefaultX = defaultX;
-            DefaultY = defaultY;
+            DefaultX = x;
+            DefaultY = y;
             Width = width;
             Height = height;
             _fillColor = DrawingColor.DarkGray;

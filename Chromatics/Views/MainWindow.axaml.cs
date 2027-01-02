@@ -248,7 +248,12 @@ namespace Chromatics.Views
             _updateNotice?.Dispose();
             _updateNotice = null;
             ForceTaskbarIcon();
-            await StartBackendAsync();
+            try { await StartBackendAsync(); }
+            catch (Exception ex)
+            {
+                CrashHandler.HandleCrash(ex);
+                return;
+            }
             await AskAboutDevicesAsync();
 
             if (_updateChecked || _updateCheckRunning || !AppSettings.GetSettings().checkupdates) return;
@@ -446,7 +451,8 @@ namespace Chromatics.Views
         private void OnHelpClick(object sender, RoutedEventArgs e)
         {
             const string url = "https://docs.chromaticsffxiv.com/chromatics-4";
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not open {url}: {ex.Message}"); }
         }
     }
 }

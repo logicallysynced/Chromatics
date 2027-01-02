@@ -13,7 +13,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.ComponentModel.DataAnnotations;
 using System.Linq;
 
 namespace Chromatics.ViewModels.Mapping
@@ -28,11 +27,8 @@ namespace Chromatics.ViewModels.Mapping
         public ObservableCollection<DeviceOptionItem> Devices { get; } = new();
         public ObservableCollection<LayerItemViewModel> Layers { get; } = new();
         public ObservableCollection<VirtualDeviceViewModel> VirtualDevices { get; } = new();
-        public IReadOnlyList<LayerTypeOption> AddLayerOptions { get; }
 
         [ObservableProperty] private DeviceOptionItem _selectedDevice;
-        [ObservableProperty] private LayerTypeOption _selectedLayerTypeToAdd;
-        [ObservableProperty] private LayerItemViewModel _selectedLayer;
         [ObservableProperty] private bool _isPreviewing;
         // Mirrors SelectedDevice — the view binds a ContentControl to this so
         // only the selected device's virtual keyboard is rendered.
@@ -63,18 +59,16 @@ namespace Chromatics.ViewModels.Mapping
         // when Surface_Updating fires faster than Avalonia can process them.
         private volatile bool _previewUpdatePending;
 
+        // The view turns this off while nobody can see the preview.
+        private volatile bool _isOnScreen = true;
+        public bool IsOnScreen
+        {
+            get => _isOnScreen;
+            set => _isOnScreen = value;
+        }
+
         public MappingViewModel()
         {
-            AddLayerOptions = Enum.GetValues<LayerType>()
-                .Where(lt => lt == LayerType.DynamicLayer)
-                .Select(lt => new LayerTypeOption(
-                    EnumExtensions.GetAttribute<DisplayAttribute>(lt).Name,
-                    (int)lt,
-                    new[] { LayerModes.None }))
-                .ToList();
-
-            _selectedLayerTypeToAdd = AddLayerOptions.FirstOrDefault();
-
             AppSettings.KeyboardLayoutChanged += OnKeyboardLayoutChanged;
             GameController.jobChanged += OnJobChanged;
             LocalizationService.Instance.PropertyChanged += OnLocalizationVersionChanged;
@@ -173,6 +167,7 @@ namespace Chromatics.ViewModels.Mapping
             LocalizationService.Instance.PropertyChanged -= OnLocalizationVersionChanged;
             RGBController.ClearAvaloniaPreviewCallback();
             StopIdentifying();
+            CommitEditing();
             _identifier.Dispose();
         }
 
@@ -404,10 +399,16 @@ namespace Chromatics.ViewModels.Mapping
 
         public void RefreshLayers()
         {
+            int? editing = Layers.FirstOrDefault(l => l.IsEditing)?.LayerId;
+
             foreach (var item in Layers)
                 item.Dispose();
             Layers.Clear();
-            if (SelectedDevice == null) return;
+            if (SelectedDevice == null)
+            {
+                StopEditing(editing);
+                return;
+            }
 
             // Descending zindex so Effect (highest z) sits at the top of the list
             // and Base (lowest z) at the bottom, matching the old Uc_Mappings layout.
@@ -416,9 +417,28 @@ namespace Chromatics.ViewModels.Mapping
                 .OrderByDescending(l => l.zindex);
 
             foreach (var layer in deviceLayers)
-                Layers.Add(WrapLayer(layer));
+            {
+                var card = WrapLayer(layer);
+                card.IsEditing = layer.layerID == editing;
+                card.IsSelected = layer.layerID == _selectedLayerIdForDisplay;
+                Layers.Add(card);
+            }
+            if (!Layers.Any(l => l.IsEditing)) StopEditing(editing);
+            SyncKeycapEditBadges();
 
             if (!IsPreviewing) VisualiseLayers();
+        }
+
+        // Saves the picks of a layer that is no longer on screen.
+        private void StopEditing(int? layerId)
+        {
+            if (layerId is { } id) CommitPendingKeySelection(id);
+            _pendingKeySelection.Clear();
+        }
+
+        private void CommitEditing()
+        {
+            if (Layers.FirstOrDefault(l => l.IsEditing) is { } editing) CommitPendingKeySelection(editing.LayerId);
         }
 
         public int AddDynamicLayer()
@@ -455,6 +475,13 @@ namespace Chromatics.ViewModels.Mapping
             if (vm.RootLayerType != LayerType.DynamicLayer) return;
 
             if (_selectedLayerIdForDisplay == layerId) _selectedLayerIdForDisplay = -1;
+
+            if (vm.IsEditing)
+            {
+                vm.IsEditing = false;
+                _pendingKeySelection.Clear();
+                SyncKeycapEditBadges();
+            }
 
             vm.Dispose();
             Layers.Remove(vm);
@@ -510,10 +537,13 @@ namespace Chromatics.ViewModels.Mapping
 
         public void ApplyKeyboardLayoutChange(KeyboardLocalization from, KeyboardLocalization to, bool remapLayers = true)
         {
+            // The picks are keys of the old layout until they are saved and moved.
+            CommitEditing();
             if (remapLayers)
                 MappingLayers.RemapLedIdsForLayoutChange(from, to);
             MappingLayers.SaveMappings();
             RebuildKeyboardVirtualDevices();
+            UndoKeySelection();
             RefreshLayers();
         }
 
@@ -544,6 +574,10 @@ namespace Chromatics.ViewModels.Mapping
         // the base and effect layer that the file did not have.
         public void ReloadAfterImport()
         {
+            // The file decides which keys a layer has, not picks from before.
+            foreach (var layer in Layers) layer.IsEditing = false;
+            _pendingKeySelection.Clear();
+
             foreach (var device in VirtualDevices) device.ApplySaved();
             if (_connectedDevices != null) RefreshDevices(_connectedDevices);
             else RefreshLayers();
@@ -821,7 +855,7 @@ namespace Chromatics.ViewModels.Mapping
             layer.deviceLeds = new Dictionary<int, LedId>(_pendingKeySelection);
             layer.requestUpdate = true;
             MappingLayers.UpdateLayer(layer);
-            System.Threading.Tasks.Task.Run(() => MappingLayers.SaveMappings());
+            MappingLayers.SaveSoon();
         }
 
         // Writes IsEditing + EditIndex onto every keycap of the currently
@@ -957,7 +991,7 @@ namespace Chromatics.ViewModels.Mapping
         // pending UI dispatch at a time so rapid surface ticks don't queue up.
         private void OnPreviewTick()
         {
-            if (_previewUpdatePending) return;
+            if (_previewUpdatePending || !IsOnScreen) return;
             _previewUpdatePending = true;
             Dispatcher.UIThread.Post(() =>
             {

@@ -14,7 +14,7 @@ Parent: [views guide](../AGENTS.md).
 - `DialogService.cs`: shows confirm and info dialogs from any thread, with or without a visible owner.
 - `DynamicLightingHintDialog.axaml`: one-time steps for setting up Windows Dynamic Lighting, with a link to Windows Settings.
 - `EVisionFlashHintDialog.axaml`: one-time warning that EVision keyboards write colours to their storage chip.
-- `FirstRunDialog.axaml`: first-run provider picker. It saves settings on Continue, and Exit leaves the wizard due again.
+- `FirstRunDialog.axaml`: first-run provider picker. It saves settings on Continue. Closing it any other way quits Chromatics and leaves the wizard due again.
 - `GameVersionNotice.cs`: tells users who pick Chinese or Korean that those versions of FFXIV are not supported.
 - `InfoDialog.axaml`: title, message and an OK button.
 - `MatchDevicesDialog.axaml`: asks which device some saved layers belong to. `Answers` is null for "Ask me later".
@@ -24,7 +24,8 @@ Parent: [views guide](../AGENTS.md).
 ## Rules
 
 - `ShowDialog` throws when the owner is hidden in the tray. After any `await`, use `DialogService.ShowWithOptionalOwnerAsync`.
-- Pass translated labels to `ConfirmAsync`. Its `ok` and `cancel` defaults are English and replace the translated button text.
+- Pass translated text to `DialogService`. Give the window that asks as `owner`, or the message can open behind it.
+- A question that deletes or replaces something has no default button, so Enter cannot answer it.
 - A hint dialog saves its "shown" flag in its button handler. Closing it from the title bar shows it again next time.
 - In `FirstRunDialog`, unticking a tile from code raises its change event again. Guard it with a suppress flag, as the network tiles do.
 - The wizard has its own provider tiles, separate from the Settings tab. It has none for Nanoleaf, Redragon or EVision.

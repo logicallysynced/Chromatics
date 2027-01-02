@@ -2,8 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
+using Chromatics.Core;
 using Chromatics.Enums;
 using Newtonsoft.Json;
 
@@ -62,7 +62,7 @@ namespace Chromatics.Localization
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"[LocalizationService] Failed to load {file}: {ex.Message}");
+                    Logger.WriteConsole(LoggerTypes.Error, $"Could not read {Path.GetFileName(file)}, so Chromatics is in English: {ex.Message}");
                 }
             }
 

@@ -249,8 +249,7 @@ namespace Chromatics.ViewModels
                     {
                         SourceLedId = ledId,
                         SourceLedIdLabel = ledId.ToString(),
-                        DestinationLedId = hasMapping ? destLedId : default,
-                        HasDestination = hasMapping,
+                        DestinationLedId = hasMapping ? destLedId : null,
                     });
                 }
 
@@ -286,8 +285,7 @@ namespace Chromatics.ViewModels
                 var mapping = new Dictionary<LedId, LedId>();
                 foreach (var m in row.KeyMappings)
                 {
-                    if (!m.HasDestination) continue;
-                    mapping[m.SourceLedId] = m.DestinationLedId;
+                    if (m.DestinationLedId is { } destination) mapping[m.SourceLedId] = destination;
                 }
                 plans.Add(new LayerCopier.LayerCopyPlan
                 {
@@ -307,8 +305,8 @@ namespace Chromatics.ViewModels
         {
             return layer.rootLayerType switch
             {
-                LayerType.DynamicLayer => DynamicLayerTypeFromComboIndex(layer.layerTypeindex).ToString(),
-                LayerType.BaseLayer => ((BaseLayerType)layer.layerTypeindex).ToString(),
+                LayerType.DynamicLayer => Mapping.LayerItemViewModel.TypeName(layer),
+                LayerType.BaseLayer => Mapping.LayerItemViewModel.TypeName(layer),
                 LayerType.EffectLayer => LocalizationService.Instance["Effect"],
                 _ => layer.rootLayerType.ToString(),
             };
@@ -321,20 +319,6 @@ namespace Chromatics.ViewModels
             LayerType.DynamicLayer => LocalizationService.Instance["Dynamic"],
             _ => rootLayerType.ToString(),
         };
-
-        // CLAUDE.md note: `layer.layerTypeindex` for Dynamic layers is the
-        // ComboBox position in the dynamic-layer order, NOT the enum value.
-        // The first 10 positions coincide with the enum by accident; from
-        // position 10 onward they diverge. This reads the ONE order array
-        // (owned by LayerItemViewModel, consumed by GameController's cast) -
-        // a private copy here silently missed the Black addition and showed
-        // Black layers as "None" in this dialog.
-        private static DynamicLayerType DynamicLayerTypeFromComboIndex(int index)
-        {
-            var order = Mapping.LayerItemViewModel.DynamicLayerOrder;
-            if (index < 0 || index >= order.Count) return DynamicLayerType.None;
-            return order[index];
-        }
 
         public sealed class DeviceItem
         {
@@ -380,8 +364,7 @@ namespace Chromatics.ViewModels
         {
             [ObservableProperty] private LedId _sourceLedId;
             [ObservableProperty] private string _sourceLedIdLabel;
-            [ObservableProperty] private LedId _destinationLedId;
-            [ObservableProperty] private bool _hasDestination;
+            [ObservableProperty] private LedId? _destinationLedId;
         }
     }
 }

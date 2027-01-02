@@ -98,11 +98,13 @@
             <Button Name="CancelButton"
                     Content="{loc:Tr Key=Cancel}"
                     Width="100"
+                    IsCancel="True"
                     Click="OnCancel" />
             <Button Name="SubmitButton"
                     Content="{loc:Tr Key=Submit}"
                     Width="100"
                     Classes="accent"
+                    IsDefault="True"
                     Click="OnSubmit" />
         </StackPanel>
     </Grid>

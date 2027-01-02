@@ -1,11 +1,11 @@
 using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
 using Chromatics.Core;
 using Chromatics.Core.Providers;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware;
 using Chromatics.Extensions.RGB.NET.Devices.DynamicLighting;
+using Chromatics.Helpers;
 using Chromatics.Localization;
 using Chromatics.Models;
 using Chromatics.Views;
@@ -94,7 +94,7 @@ namespace Chromatics.ViewModels
         private static bool TurnBackOff(DeviceProviderEntry provider)
         {
             DeviceProviders.SaveEnabled(provider, false);
-            _ = DeviceProviders.Unload(provider);
+            DeviceProviders.Unload(provider).OnLateFailure(ex => Report(provider, "turned off", ex));
             return false;
         }
 
@@ -102,24 +102,12 @@ namespace Chromatics.ViewModels
         {
             var settings = AppSettings.GetSettings();
 
-            var bridge = new HueBridgeDialog(settings.deviceHueBridgeIP);
-            await ShowWindowAsync(bridge);
-            if (!bridge.BridgeConfigured) return false;
+            var choice = await HueSetup.ChooseLightsAsync(settings, ShowWindowAsync);
+            if (choice == null) return false;
 
-            settings.deviceHueBridgeIP = bridge.BridgeIp;
-            if (!string.IsNullOrEmpty(bridge.BridgeKey))
-                settings.deviceHueBridgeClientKey = bridge.BridgeKey;
-
-            // Grouped because a saved list can hold the same light twice (CHROMATICS-1C).
-            var adopted = (settings.deviceHueAdoptedDevices ?? [])
-                .GroupBy(d => d.LightId)
-                .ToDictionary(g => g.Key, g => g.Last());
-
-            var lights = new HueAdoptionDialog(settings.deviceHueBridgeIP, settings.deviceHueBridgeClientKey, adopted);
-            await ShowWindowAsync(lights);
-            if (!lights.Saved || !(lights.SelectedDevices?.Count > 0)) return false;
-
-            settings.deviceHueAdoptedDevices = lights.SelectedDevices;
+            settings.deviceHueBridgeIP = choice.Ip;
+            settings.deviceHueBridgeClientKey = choice.Key;
+            settings.deviceHueAdoptedDevices = choice.Lights;
             return ConnectInBackground(DeviceProviders.Hue);
         }
 
@@ -169,24 +157,29 @@ namespace Chromatics.ViewModels
         public static bool ConnectInBackground(DeviceProviderEntry provider)
         {
             DeviceProviders.SaveEnabled(provider, true);
-            _ = DeviceProviders.Load(provider);
+            DeviceProviders.Load(provider).OnLateFailure(ex => Report(provider, "turned on", ex));
             return true;
         }
+
+        private static void Report(DeviceProviderEntry provider, string what, Exception ex) =>
+            Logger.WriteConsole(LoggerTypes.Error, $"[{provider.Name}] could not be {what}: {ex.Message}");
 
         private async Task<bool> TurnOnQmk()
         {
             Logger.WriteConsole(LoggerTypes.Devices, "[QMK] Scanning for QMK-compatible keyboards on the USB bus...");
 
-            var turnedOn = await Task.Run(async () =>
+            var (isFound, turnedOn) = await Task.Run(async () =>
             {
                 var found = ProviderSetup.FindQmkKeyboards();
-                if (found.Count == 0) return false;
+                if (found.Count == 0) return (false, false);
 
                 AppSettings.GetSettings().deviceQmkRawHidAdoptedDevices = found;
-                return await TurnOn(DeviceProviders.Qmk);
+                return (true, await TurnOn(DeviceProviders.Qmk));
             });
 
-            if (!turnedOn)
+            // The console explains a library that Windows blocked.
+            if (isFound && !turnedOn) return false;
+            if (!isFound)
             {
                 await ShowAsync("No QMK Keyboards Found",
                     "Chromatics didn't detect any QMK keyboards. Make sure your keyboard is plugged in over USB and that its firmware has Raw HID enabled (the default for any VIA-compatible build). If VIA, Vial, or OpenRGB is running, close it before enabling this provider - they hold the Raw HID interface exclusively. See the console for details.");
@@ -313,8 +306,7 @@ namespace Chromatics.ViewModels
 
         private static async Task ShowWindowAsync(Window window)
         {
-            if (MainWindow() is { } owner) await window.ShowDialog(owner);
-            else window.Show();
+            await DialogService.ShowWithOptionalOwnerAsync(window, DialogService.GetMainWindow());
         }
 
         private static async Task ShowHintAsync(Func<Window> hint)
@@ -323,7 +315,5 @@ namespace Chromatics.ViewModels
             catch { /* only a hint, so it never stops a provider turning on */ }
         }
 
-        private static Window MainWindow() =>
-            (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
     }
 }

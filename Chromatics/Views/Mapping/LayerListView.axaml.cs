@@ -2,14 +2,15 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Chromatics.Core;
+using Chromatics.Enums;
+using Chromatics.Localization;
 using Chromatics.ViewModels.Mapping;
+using Chromatics.Views.Dialogs;
 using System;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace Chromatics.Views.Mapping
 {
@@ -121,11 +122,14 @@ namespace Chromatics.Views.Mapping
             if ((sender as Control)?.DataContext is not LayerItemViewModel layerVm) return;
             if (DataContext is not MappingViewModel mappingVm) return;
 
-            var owner = this.FindAncestorOfType<Window>();
-            if (owner == null) return;
-
-            bool confirmed = await ShowDeleteConfirmDialog(owner, layerVm);
-            if (confirmed) mappingVm.RemoveLayer(layerVm.LayerId);
+            try
+            {
+                var loc = LocalizationService.Instance;
+                bool confirmed = await DialogService.ConfirmAsync(loc["Delete Layer"],
+                    string.Format(loc["Delete layer {0}? This cannot be undone."], layerVm.BadgeText), loc["Delete"], loc["Cancel"]);
+                if (confirmed) mappingVm.RemoveLayer(layerVm.LayerId);
+            }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not delete the layer: {ex.Message}"); }
         }
 
         private static bool IsInsideInteractiveControl(Visual source)
@@ -137,50 +141,6 @@ namespace Chromatics.Views.Mapping
                 v = v.GetVisualParent();
             }
             return false;
-        }
-
-        private static async Task<bool> ShowDeleteConfirmDialog(Window owner, LayerItemViewModel layer)
-        {
-            var result = false;
-
-            var dialog = new Window
-            {
-                Title = "Delete Layer",
-                Width = 360,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height,
-            };
-
-            var yesBtn = new Button { Content = "Delete", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
-            var noBtn  = new Button { Content = "Cancel", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
-
-            yesBtn.Click += (_, _) => { result = true;  dialog.Close(); };
-            noBtn.Click  += (_, _) => { result = false; dialog.Close(); };
-
-            dialog.Content = new StackPanel
-            {
-                Margin  = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text        = $"Delete layer {layer.BadgeText}? This cannot be undone.",
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                    new StackPanel
-                    {
-                        Orientation         = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing             = 8,
-                        Children            = { noBtn, yesBtn },
-                    }
-                }
-            };
-
-            await dialog.ShowDialog(owner);
-            return result;
         }
 
         private static Control FindAncestorDragHandle(Visual source)

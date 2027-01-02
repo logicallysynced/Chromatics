@@ -28,7 +28,8 @@ namespace Chromatics.Views.Dialogs
 
             var current = typeof(UpdateDialog).Assembly.GetName().Version;
             var next = result.Info.TargetFullRelease.Version;
-            VersionText.Text = $"Current: {current?.Major}.{current?.Minor}.{current?.Build}   →   New: {next.Major}.{next.Minor}.{next.Patch}";
+            VersionText.Text = string.Format(LocalizationService.Instance["Current: {0}   →   New: {1}"],
+                $"{current?.Major}.{current?.Minor}.{current?.Build}", $"{next.Major}.{next.Minor}.{next.Patch}");
 
             if (result.IsPreRelease)
             {
@@ -63,7 +64,7 @@ namespace Chromatics.Views.Dialogs
                     AddIfNotes(d.Version, d.NotesMarkdown);
 
             if (versions.Count == 0)
-                return "(No release notes provided.)";
+                return LocalizationService.Instance["(No release notes provided.)"];
 
             // Newest first — same ordering as the CHANGELOG.md file the user
             // is used to seeing on GitHub.
@@ -85,7 +86,7 @@ namespace Chromatics.Views.Dialogs
                 sb.AppendLine();
                 sb.AppendLine(body);
             }
-            return sb.Length > 0 ? sb.ToString() : "(No release notes provided.)";
+            return sb.Length > 0 ? sb.ToString() : LocalizationService.Instance["(No release notes provided.)"];
         }
 
         private async void OnInstall(object sender, RoutedEventArgs e)

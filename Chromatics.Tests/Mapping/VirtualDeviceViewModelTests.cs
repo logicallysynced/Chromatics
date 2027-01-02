@@ -139,13 +139,27 @@ public class VirtualDeviceViewModelTests
             var us = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", KeyboardLocalization.qwerty, iso: iso).Keycaps;
             var other = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout, iso: iso).Keycaps;
 
-            // The macro row below the letters holds other keys on each list.
-            Assert.Equal(us.Where(IsNotMacro).Select(k => (k.LedType, k.X, k.Y)), other.Where(IsNotMacro).Select(k => (k.LedType, k.X, k.Y)));
+            Assert.Equal(us.Select(k => (k.LedType, k.X, k.Y)), other.Select(k => (k.LedType, k.X, k.Y)));
             Assert.Equal(other.Count, other.Select(k => k.LedType).Distinct().Count());
             Assert.All(other, k => Assert.True(KeyLocalization.MovedKeyName(k.LedType, layout) is not { } name || name == k.Label, $"{k.LedType} says {k.Label}"));
         }
+    }
 
-        static bool IsNotMacro(KeycapViewModel key) => key.Y < 220;
+    [Theory]
+    [InlineData(KeyboardLocalization.qwerty)]
+    [InlineData(KeyboardLocalization.qwertz)]
+    [InlineData(KeyboardLocalization.azerty)]
+    public void RareKeysAreDrawnOnlyOnAKeyboardThatLightsThem(KeyboardLocalization layout)
+    {
+        HashSet<LedId> lights = [.. KeyLocalization.GetLocalizedKeys(layout).Select(k => k.LedType)];
+        var plain = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout, lights).Keycaps;
+        var japanese = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout,
+            new HashSet<LedId>(lights) { LedId.Keyboard_International1, LedId.Keyboard_Lang1 }).Keycaps;
+
+        Assert.DoesNotContain(plain, k => KeyLocalization.RareKeys.Any(r => r.LedType == k.LedType));
+        var extra = japanese.ExceptBy(plain.Select(k => k.LedType), k => k.LedType).ToList();
+        Assert.Equal([LedId.Keyboard_International1, LedId.Keyboard_Lang1], extra.Select(k => k.LedType));
+        Assert.All(extra, k => Assert.True(k.Y > plain.Max(p => p.Y)));
     }
 
     [Theory]

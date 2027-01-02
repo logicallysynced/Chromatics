@@ -48,6 +48,7 @@
                         <TextBlock Text="{loc:Tr Key=Theme}" Width="160" VerticalAlignment="Center" />
                         <ComboBox ItemsSource="{Binding ThemeOptions}"
                                   SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
+                                  DisplayMemberBinding="{Binding DisplayName}"
                                   MinWidth="240" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">

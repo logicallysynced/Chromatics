@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight;
 using Chromatics.ViewModels;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -11,7 +12,7 @@ namespace Chromatics.Views
     public partial class YeelightAdoptionDialog : Window
     {
         private readonly YeelightAdoptionDialogViewModel _vm;
-        private CancellationTokenSource _cts;
+        private readonly CancellationTokenSource _closed = new();
 
         public List<YeelightAdoptedDevice> SelectedDevices { get; private set; } = new();
         public bool Saved { get; private set; }
@@ -24,47 +25,18 @@ namespace Chromatics.Views
             _vm = new YeelightAdoptionDialogViewModel();
             DataContext = _vm;
 
-            Opened += async (_, __) =>
-            {
-                _cts = new CancellationTokenSource();
-                await _vm.StartDiscoveryAsync(alreadyAdopted, _cts.Token);
-            };
+            Opened += async (_, _) => await _vm.StartDiscoveryAsync(alreadyAdopted, _closed.Token);
 
-            Closed += (_, __) =>
+            Closed += (_, _) =>
             {
-                _cts?.Cancel();
-                _cts?.Dispose();
+                _closed.Cancel();
                 _vm.Dispose();
             };
         }
 
-        private async void OnDiscoverAgain(object sender, RoutedEventArgs e)
-        {
-            _cts?.Cancel();
-            _cts = new CancellationTokenSource();
-            // Preserve only the user's CHECKED bulbs across the re-run.
-            // StartDiscoveryAsync seeds everything in `alreadyAdopted` as
-            // IsSelected=true, so passing the full list (including bulbs
-            // the user just unchecked) would resurrect their checks.
-            // GroupBy tolerates duplicate row ids (CHROMATICS-1C class).
-            var preserved = _vm.Bulbs
-                .Where(b => b.IsSelected)
-                .GroupBy(b => b.Id)
-                .Select(g => g.Last())
-                .ToDictionary(
-                    b => b.Id,
-                    b => new YeelightAdoptedDevice
-                    {
-                        Id = b.Id,
-                        Label = b.Label,
-                        LastIp = b.IsOnline ? b.IpDisplay : null,
-                        LastPort = b.LastPort,
-                        Model = b.Model,
-                        FirmwareVersion = b.FirmwareVersion,
-                        Support = b.Support?.ToList() ?? new List<string>(),
-                    });
-            await _vm.StartDiscoveryAsync(preserved, _cts.Token);
-        }
+        // Only the ticked ones, because every device passed in comes back ticked.
+        private async void OnDiscoverAgain(object sender, RoutedEventArgs e) =>
+            await _vm.StartDiscoveryAsync(_vm.Chosen().ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase), _closed.Token);
 
         private void OnCancel(object sender, RoutedEventArgs e)
         {
@@ -74,19 +46,7 @@ namespace Chromatics.Views
 
         private void OnSave(object sender, RoutedEventArgs e)
         {
-            SelectedDevices = _vm.Bulbs
-                .Where(b => b.IsSelected)
-                .Select(b => new YeelightAdoptedDevice
-                {
-                    Id = b.Id,
-                    Label = b.Label,
-                    LastIp = b.IsOnline ? b.IpDisplay : null,
-                    LastPort = b.LastPort,
-                    Model = b.Model,
-                    FirmwareVersion = b.FirmwareVersion,
-                    Support = b.Support?.ToList() ?? new List<string>(),
-                })
-                .ToList();
+            SelectedDevices = _vm.Chosen();
             Saved = true;
             Close();
         }

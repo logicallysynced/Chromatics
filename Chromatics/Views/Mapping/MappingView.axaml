@@ -36,6 +36,7 @@
                       ItemsSource="{Binding Devices}"
                       SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
                       DisplayMemberBinding="{Binding Label}"
+                      AutomationProperties.Name="{loc:Tr Key='Device'}"
                       IsEnabled="{Binding !NoDevicesAvailable}"
                       HorizontalAlignment="Stretch"
                       MinWidth="280" />

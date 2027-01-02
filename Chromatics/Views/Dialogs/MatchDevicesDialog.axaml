@@ -64,9 +64,11 @@
                     Spacing="8"
                     Margin="0,16,0,0">
             <Button Content="{loc:Tr Key='Ask me later'}"
+                    IsCancel="True"
                     Click="OnAskLater"
                     MinWidth="100" />
             <Button Content="{loc:Tr Key=Save}"
+                    IsDefault="True"
                     Click="OnSave"
                     IsEnabled="{Binding CanSave}"
                     Classes="accent"

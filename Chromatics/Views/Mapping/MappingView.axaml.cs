@@ -1,15 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Chromatics.Core;
+using Chromatics.Enums;
 using Chromatics.Helpers;
 using Chromatics.Localization;
 using Chromatics.Layers;
 using Chromatics.ViewModels.Mapping;
+using Chromatics.Views.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -21,12 +21,15 @@ namespace Chromatics.Views.Mapping
         private TabControl _hostTab;
         private Window _hostWindow;
         private IDisposable _deviceHold;
+        private MappingViewModel _vm;
 
         public MappingView()
         {
             InitializeComponent();
             AttachedToVisualTree += OnAttached;
             DetachedFromVisualTree += OnDetached;
+            // Another tab being selected takes the DataContext away.
+            DataContextChanged += (_, _) => _vm = DataContext as MappingViewModel ?? _vm;
         }
 
         private void OnAttached(object sender, VisualTreeAttachmentEventArgs e)
@@ -38,9 +41,6 @@ namespace Chromatics.Views.Mapping
             if (_hostWindow != null)
                 _hostWindow.PropertyChanged += OnWindowPropertyChanged;
             HoldDevicesWhileOpen();
-
-            if (DataContext is MappingViewModel vm)
-                vm.RefreshRotatingTip();
         }
 
         private void OnDetached(object sender, VisualTreeAttachmentEventArgs e)
@@ -70,33 +70,31 @@ namespace Chromatics.Views.Mapping
             var isOpen = _hostWindow is { IsVisible: true } window && window.WindowState != WindowState.Minimized
                 && _hostTab?.SelectedItem is TabItem tab && ReferenceEquals(tab.Content, this);
 
+            if (_vm != null) _vm.IsOnScreen = isOpen;
             if (isOpen) _deviceHold ??= RGBController.Control.Hold();
             else
             {
-                (DataContext as MappingViewModel)?.StopIdentifying();
+                _vm?.StopIdentifying();
                 _deviceHold?.Dispose();
                 _deviceHold = null;
             }
         }
 
-        // Default Avalonia TabControl keeps every TabItem's content materialised
-        // and just hides the inactive ones — so neither AttachedToVisualTree
-        // nor IsVisibleProperty change on this UserControl fire when the user
-        // switches tabs. Subscribing to the parent TabControl's
-        // SelectionChanged is the reliable signal: when the new SelectedContent
-        // is this view, the Mapping tab just became active.
+        // A ComboBox inside a tab raises this event too.
         private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (!ReferenceEquals(e.Source, sender)) return;
             HoldDevicesWhileOpen();
-            if (sender is TabControl tc
-                && ReferenceEquals(tc.SelectedContent, this)
-                && DataContext is MappingViewModel vm)
-            {
-                vm.RefreshRotatingTip();
-            }
+            if (_vm is { IsOnScreen: true }) _vm.RefreshRotatingTip();
         }
 
         private async void OnImportClick(object sender, RoutedEventArgs e)
+        {
+            try { await ImportAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not import layers: {ex.Message}"); }
+        }
+
+        private async Task ImportAsync()
         {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
@@ -121,38 +119,40 @@ namespace Chromatics.Views.Mapping
             var (valid, reason) = await Task.Run(() => FileOperationsHelper.ValidateLayerFile(path));
             if (!valid)
             {
-                await ShowMessageDialog(owner,
-                    loc["Invalid File"],
-                    $"{loc["The selected file cannot be imported."]}\n\n{loc[reason]}",
-                    isError: true);
+                await DialogService.ShowAsync(loc["Invalid File"],
+                    $"{loc["The selected file cannot be imported."]}\n\n{loc[reason]}", owner);
                 return;
             }
 
-            bool confirmed = await ShowConfirmDialog(owner,
-                loc["Import Layers"],
-                loc["This replaces the layers of every device in the file. Other devices keep theirs, and your current layers are backed up first. Continue?"]);
+            bool confirmed = await DialogService.ConfirmAsync(loc["Import Layers"],
+                loc["This replaces the layers of every device in the file. Other devices keep theirs, and your current layers are backed up first. Continue?"],
+                loc["Continue"], loc["Cancel"], owner);
             if (!confirmed) return;
 
             if (!await Task.Run(() => MappingLayers.ImportMappingsFromPath(path)))
             {
-                await ShowMessageDialog(owner, loc["Nothing imported"],
-                    loc["The file has no layers for the devices that are connected. Your layers have not changed. The Console tab has details."],
-                    isError: true);
+                await DialogService.ShowAsync(loc["Nothing imported"],
+                    loc["The file has no layers for the devices that are connected. Your layers have not changed. The Console tab has details."], owner);
                 return;
             }
 
-            if (DataContext is MappingViewModel vm)
-                vm.ReloadAfterImport();
+            _vm?.ReloadAfterImport();
         }
 
         private async void OnExportClick(object sender, RoutedEventArgs e)
+        {
+            try { await ExportAsync(); }
+            catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not export layers: {ex.Message}"); }
+        }
+
+        private async Task ExportAsync()
         {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
 
             var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "Export Chromatics Layers",
+                Title = LocalizationService.Instance["Export Chromatics Layers"],
                 SuggestedFileName = "layers",
                 DefaultExtension = "chromatics4",
                 FileTypeChoices = new List<FilePickerFileType> { LayerFileType }
@@ -165,81 +165,8 @@ namespace Chromatics.Views.Mapping
             await Task.Run(() => MappingLayers.ExportMappingsToPath(path));
         }
 
-        private static async Task<bool> ShowConfirmDialog(Window owner, string title, string message)
-        {
-            var result = false;
-
-            var dialog = new Window
-            {
-                Title = title,
-                Width = 400,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height,
-            };
-
-            var yesBtn = new Button { Content = LocalizationService.Instance["Continue"], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-            var noBtn  = new Button { Content = LocalizationService.Instance["Cancel"], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-
-            yesBtn.Click += (_, _) => { result = true;  dialog.Close(); };
-            noBtn.Click  += (_, _) => { result = false; dialog.Close(); };
-
-            dialog.Content = new StackPanel
-            {
-                Margin  = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    new StackPanel
-                    {
-                        Orientation         = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing             = 8,
-                        Children            = { noBtn, yesBtn },
-                    }
-                }
-            };
-
-            await dialog.ShowDialog(owner);
-            return result;
-        }
-
-        private static async Task ShowMessageDialog(Window owner, string title, string message, bool isError = false)
-        {
-            var dialog = new Window
-            {
-                Title = title,
-                Width = 400,
-                CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height,
-            };
-
-            var okBtn = new Button { Content = LocalizationService.Instance["OK"], MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
-            okBtn.Click += (_, _) => dialog.Close();
-
-            dialog.Content = new StackPanel
-            {
-                Margin  = new Thickness(20),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    new StackPanel
-                    {
-                        Orientation         = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
-                        Children            = { okBtn },
-                    }
-                }
-            };
-
-            await dialog.ShowDialog(owner);
-        }
-
         // Export uses only the current Chromatics-4 extension.
-        private static readonly FilePickerFileType LayerFileType = new("Chromatics Layer Files")
+        private static FilePickerFileType LayerFileType => new(LocalizationService.Instance["Chromatics Layer Files"])
         {
             Patterns = new[] { "*.chromatics4" }
         };
@@ -247,7 +174,7 @@ namespace Chromatics.Views.Mapping
         // Import accepts all known Chromatics layer extensions — the file content
         // is validated by ValidateLayerFile regardless of extension, so a valid
         // Chromatics-2 or -3 payload loads cleanly on a Chromatics-4 install.
-        private static readonly FilePickerFileType ImportableLayerFileType = new("Chromatics Layer Files")
+        private static FilePickerFileType ImportableLayerFileType => new(LocalizationService.Instance["Chromatics Layer Files"])
         {
             Patterns = new[] { "*.chromatics4", "*.chromatics3", "*.chromatics2" }
         };
