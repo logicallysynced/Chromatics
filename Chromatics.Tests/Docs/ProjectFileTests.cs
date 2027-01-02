@@ -45,8 +45,8 @@ public class ProjectFileTests
     [Fact]
     public void Notices_NameEveryPackageTheAppShips()
     {
-        var notices = Read("THIRD-PARTY-NOTICES.txt");
-        var files = string.Join('\n', notices.Split('\n').Where(line => line.StartsWith("Files: ", StringComparison.Ordinal)));
+        var notices = Read("THIRD-PARTY-NOTICES.md");
+        var files = string.Join('\n', notices.Split('\n').Where(line => line.StartsWith("- Files: ", StringComparison.Ordinal)));
         var missing = Packages(Project("Chromatics"))
             .Select(package => package.Name)
             .Where(name => !Named(name, files));

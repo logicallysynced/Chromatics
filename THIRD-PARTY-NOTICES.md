@@ -1,50 +1,48 @@
-THIRD-PARTY NOTICES
+# Third-party notices
 
-Chromatics itself is under the MIT licence. It ships with the libraries below,
-which belong to their authors. Their licences follow in the same order.
+Chromatics itself is under the [MIT licence](https://github.com/logicallysynced/Chromatics/blob/master/LICENSE). It ships with the libraries below, which belong to their authors. The full text of each licence is further down.
 
-- RGB.NET and HPPH (GNU LGPL 2.1)
-- HidSharp (Apache 2.0)
-- gRPC for .NET (Apache 2.0)
-- NLog (BSD 3-Clause)
-- Protocol Buffers (BSD 3-Clause)
-- ANGLE (BSD 3-Clause)
-- Inter font (SIL Open Font License 1.1)
-- Avalonia (MIT)
-- MicroCom (MIT)
-- Tmds.DBus (MIT)
-- Markdown.Avalonia (MIT)
-- SkiaSharp and HarfBuzzSharp (MIT)
-- .NET Community Toolkit (MIT)
-- .NET libraries (MIT)
-- C#/WinRT (MIT)
-- Newtonsoft.Json (MIT)
-- NAudio (MIT)
-- HueApi (MIT)
-- Sentry SDK for .NET (MIT)
-- Velopack (MIT)
-- Sharlayan (MIT)
-- BCnEncoder.NET (Unlicense)
-- Lumina (WTFPL)
-- Code inside SkiaSharp and HarfBuzzSharp
-- Code inside the .NET libraries
+| Library | Licence | Source |
+|---|---|---|
+| [RGB.NET and HPPH](#rgbnet-and-hpph) | GNU LGPL 2.1 | <https://github.com/DarthAffe/RGB.NET><br><https://github.com/DarthAffe/HPPH> |
+| [HidSharp](#hidsharp) | Apache 2.0 | <https://software.seekye.com/hidsharp> |
+| [gRPC for .NET](#grpc-for-net) | Apache 2.0 | <https://github.com/grpc/grpc-dotnet> |
+| [NLog](#nlog) | BSD 3-Clause | <https://nlog-project.org> |
+| [Protocol Buffers](#protocol-buffers) | BSD 3-Clause | <https://github.com/protocolbuffers/protobuf> |
+| [ANGLE](#angle) | BSD 3-Clause | <https://github.com/google/angle> |
+| [Inter font](#inter-font) | SIL Open Font License 1.1 | <https://github.com/rsms/inter> |
+| [Avalonia](#avalonia) | MIT | <https://avaloniaui.net> |
+| [MicroCom](#microcom) | MIT | <https://github.com/kekekeks/MicroCom> |
+| [Tmds.DBus](#tmdsdbus) | MIT | <https://github.com/tmds/Tmds.DBus> |
+| [Markdown.Avalonia](#markdownavalonia) | MIT | <https://github.com/whistyun/Markdown.Avalonia> |
+| [SkiaSharp and HarfBuzzSharp](#skiasharp-and-harfbuzzsharp) | MIT | <https://github.com/mono/SkiaSharp> |
+| [.NET Community Toolkit](#net-community-toolkit) | MIT | <https://github.com/CommunityToolkit/dotnet> |
+| [.NET libraries](#net-libraries) | MIT | <https://github.com/dotnet> |
+| [C#/WinRT](#cwinrt) | MIT | <https://github.com/microsoft/CsWinRT> |
+| [Newtonsoft.Json](#newtonsoftjson) | MIT | <https://www.newtonsoft.com/json> |
+| [NAudio](#naudio) | MIT | <https://github.com/naudio/NAudio> |
+| [HueApi](#hueapi) | MIT | <https://github.com/michielpost/Q42.HueApi> |
+| [Sentry SDK for .NET](#sentry-sdk-for-net) | MIT | <https://github.com/getsentry/sentry-dotnet> |
+| [Velopack](#velopack) | MIT | <https://github.com/velopack/velopack> |
+| [Sharlayan](#sharlayan) | MIT | <https://github.com/FFXIVAPP/sharlayan> |
+| [BCnEncoder.NET](#bcnencodernet) | Unlicense | <https://github.com/Nominom/BCnEncoder.NET> |
+| [Lumina](#lumina) | WTFPL | <https://github.com/NotAdam/Lumina> |
 
-==============================================================================
-RGB.NET and HPPH (GNU LGPL 2.1)
-==============================================================================
+Some of these libraries contain code from others: [code inside SkiaSharp and HarfBuzzSharp](#code-inside-skiasharp-and-harfbuzzsharp) and [code inside the .NET libraries](#code-inside-the-net-libraries).
 
-Files: RGB.NET.Core, RGB.NET.Rendering, RGB.NET.Layout, RGB.NET.HID and RGB.NET.Devices.*
-Files: HPPH
-https://github.com/DarthAffe/RGB.NET
-https://github.com/DarthAffe/HPPH
+## RGB.NET and HPPH
+
+- Licence: GNU LGPL 2.1
+- Files: `RGB.NET.Core`, `RGB.NET.Rendering`, `RGB.NET.Layout`, `RGB.NET.HID` and `RGB.NET.Devices.*`
+- Files: `HPPH`
+- Source: <https://github.com/DarthAffe/RGB.NET>
+- Source: <https://github.com/DarthAffe/HPPH>
 
 Copyright (C) Darth Affe
 
-Chromatics uses these libraries under the GNU Lesser General Public License,
-version 2.1. Their source code is at the addresses above, under the version tag
-that matches the DLL. Each library is a separate DLL in the Chromatics folder,
-so you can replace it with your own compatible build.
+Chromatics uses these libraries under the GNU Lesser General Public License, version 2.1. Their source code is at the addresses above, under the version tag that matches the DLL. Each library is a separate DLL in the Chromatics folder, so you can replace it with your own compatible build.
 
+```text
                   GNU LESSER GENERAL PUBLIC LICENSE
                        Version 2.1, February 1999
 
@@ -549,14 +547,15 @@ necessary.  Here is a sample; alter the names:
   Ty Coon, President of Vice
 
 That's all there is to it!
+```
 
-==============================================================================
-HidSharp (Apache 2.0)
-==============================================================================
+## HidSharp
 
-Files: HidSharp
-https://software.seekye.com/hidsharp
+- Licence: Apache 2.0
+- Files: `HidSharp`
+- Source: <https://software.seekye.com/hidsharp>
 
+```text
 HIDSharp
 Copyright 2010-2025 James F. Bellinger <http://software.seekye.com/hidsharp>
 
@@ -749,16 +748,17 @@ limitations under the License.
       of your accepting any such warranty or additional liability.
 
    END OF TERMS AND CONDITIONS
+```
 
-==============================================================================
-gRPC for .NET (Apache 2.0)
-==============================================================================
+## gRPC for .NET
 
-Files: Grpc.Core.Api, Grpc.Net.Client, Grpc.Net.Common
-https://github.com/grpc/grpc-dotnet
+- Licence: Apache 2.0
+- Files: `Grpc.Core.Api`, `Grpc.Net.Client`, `Grpc.Net.Common`
+- Source: <https://github.com/grpc/grpc-dotnet>
 
 Copyright 2019 The gRPC Authors
 
+```text
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -960,14 +960,15 @@ Copyright 2019 The gRPC Authors
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+```
 
-==============================================================================
-NLog (BSD 3-Clause)
-==============================================================================
+## NLog
 
-Files: NLog
-https://nlog-project.org
+- Licence: BSD 3-Clause
+- Files: `NLog`
+- Source: <https://nlog-project.org>
 
+```text
 Copyright (c) 2004-2024 Jaroslaw Kowalski <jaak@jkowalski.net>, Kim Christensen, Julian Verdurmen
 
 All rights reserved.
@@ -998,14 +999,15 @@ INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
 THE POSSIBILITY OF SUCH DAMAGE.
+```
 
-==============================================================================
-Protocol Buffers (BSD 3-Clause)
-==============================================================================
+## Protocol Buffers
 
-Files: Google.Protobuf
-https://github.com/protocolbuffers/protobuf
+- Licence: BSD 3-Clause
+- Files: `Google.Protobuf`
+- Source: <https://github.com/protocolbuffers/protobuf>
 
+```text
 Copyright 2008 Google Inc.  All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -1038,14 +1040,15 @@ Code generated by the Protocol Buffer compiler is owned by the owner
 of the input file used when generating it.  This code is not
 standalone and requires a support library to be linked with it.  This
 support library is itself covered by the above license.
+```
 
-==============================================================================
-ANGLE (BSD 3-Clause)
-==============================================================================
+## ANGLE
 
-Files: Avalonia.Angle.Windows.Natives
-https://github.com/google/angle
+- Licence: BSD 3-Clause
+- Files: `Avalonia.Angle.Windows.Natives`
+- Source: <https://github.com/google/angle>
 
+```text
 // Copyright 2018 The ANGLE Project Authors.
 // All rights reserved.
 //
@@ -1078,14 +1081,15 @@ https://github.com/google/angle
 // LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
 // ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 // POSSIBILITY OF SUCH DAMAGE.
+```
 
-==============================================================================
-Inter font (SIL Open Font License 1.1)
-==============================================================================
+## Inter font
 
-Files: Inter, inside Avalonia.Fonts.Inter
-https://github.com/rsms/inter
+- Licence: SIL Open Font License 1.1
+- Files: Inter, inside `Avalonia.Fonts.Inter`
+- Source: <https://github.com/rsms/inter>
 
+```text
 Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
@@ -1178,14 +1182,15 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
 
-==============================================================================
-Avalonia (MIT)
-==============================================================================
+## Avalonia
 
-Files: Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter, Avalonia.Controls.DataGrid, Avalonia.Controls.ColorPicker and its other Avalonia.* parts
-https://avaloniaui.net
+- Licence: MIT
+- Files: `Avalonia`, `Avalonia.Desktop`, `Avalonia.Themes.Fluent`, `Avalonia.Fonts.Inter`, `Avalonia.Controls.DataGrid`, `Avalonia.Controls.ColorPicker` and its other `Avalonia.*` parts
+- Source: <https://avaloniaui.net>
 
+```text
 The MIT License (MIT)
 
 Copyright (c) AvaloniaUI OÜ
@@ -1208,14 +1213,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-MicroCom (MIT)
-==============================================================================
+## MicroCom
 
-Files: MicroCom.Runtime
-https://github.com/kekekeks/MicroCom
+- Licence: MIT
+- Files: `MicroCom.Runtime`
+- Source: <https://github.com/kekekeks/MicroCom>
 
+```text
 MIT License
 
 Copyright (c) 2021 Nikita Tsukanov
@@ -1237,14 +1243,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-Tmds.DBus (MIT)
-==============================================================================
+## Tmds.DBus
 
-Files: Tmds.DBus.Protocol
-https://github.com/tmds/Tmds.DBus
+- Licence: MIT
+- Files: `Tmds.DBus.Protocol`
+- Source: <https://github.com/tmds/Tmds.DBus>
 
+```text
 Copyright 2006 Alp Toker <alp@atoker.com>
 Copyright 2010 Other Contributors
 Copyright 2016 Tom Deseyn <tom.deseyn@gmail.com>
@@ -1267,14 +1274,15 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-Markdown.Avalonia (MIT)
-==============================================================================
+## Markdown.Avalonia
 
-Files: Markdown.Avalonia.Tight, ColorDocument.Avalonia, ColorTextBlock.Avalonia
-https://github.com/whistyun/Markdown.Avalonia
+- Licence: MIT
+- Files: `Markdown.Avalonia.Tight`, `ColorDocument.Avalonia`, `ColorTextBlock.Avalonia`
+- Source: <https://github.com/whistyun/Markdown.Avalonia>
 
+```text
 Copyright (c) 2010 Bevan Arps, 2020 Whistyun
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -1294,16 +1302,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-SkiaSharp and HarfBuzzSharp (MIT)
-==============================================================================
+## SkiaSharp and HarfBuzzSharp
 
-Files: SkiaSharp, HarfBuzzSharp
-https://github.com/mono/SkiaSharp
+- Licence: MIT
+- Files: `SkiaSharp`, `HarfBuzzSharp`
+- Source: <https://github.com/mono/SkiaSharp>
 
 The libraries inside them are listed at the end of this file.
 
+```text
 Copyright (c) 2015-2016 Xamarin, Inc.
 Copyright (c) 2017-2018 Microsoft Corporation.
 
@@ -1323,14 +1332,15 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-.NET Community Toolkit (MIT)
-==============================================================================
+## .NET Community Toolkit
 
-Files: CommunityToolkit.Mvvm, CommunityToolkit.HighPerformance
-https://github.com/CommunityToolkit/dotnet
+- Licence: MIT
+- Files: `CommunityToolkit.Mvvm`, `CommunityToolkit.HighPerformance`
+- Source: <https://github.com/CommunityToolkit/dotnet>
 
+```text
 # .NET Community Toolkit
 
 Copyright © .NET Foundation and Contributors
@@ -1344,7 +1354,9 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED *AS IS*, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
+```text
 .NET-Community-Toolkit
 
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
@@ -1488,16 +1500,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 =========================================
 END OF Sergio0694/ComputeSharp NOTICES AND INFORMATION
+```
 
-==============================================================================
-.NET libraries (MIT)
-==============================================================================
+## .NET libraries
 
-Files: Microsoft.Extensions.*, System.Numerics.Tensors
-https://github.com/dotnet
+- Licence: MIT
+- Files: `Microsoft.Extensions.*`, `System.Numerics.Tensors`
+- Source: <https://github.com/dotnet>
 
 The code from others inside them is listed at the end of this file.
 
+```text
 The MIT License (MIT)
 
 Copyright (c) .NET Foundation and Contributors
@@ -1521,14 +1534,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-C#/WinRT (MIT)
-==============================================================================
+## C#/WinRT
 
-Files: WinRT.Runtime, Microsoft.Windows.SDK.NET
-https://github.com/microsoft/CsWinRT
+- Licence: MIT
+- Files: `WinRT.Runtime`, `Microsoft.Windows.SDK.NET`
+- Source: <https://github.com/microsoft/CsWinRT>
 
+```text
     MIT License
 
     Copyright (c) Microsoft Corporation.
@@ -1550,14 +1564,15 @@ https://github.com/microsoft/CsWinRT
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+```
 
-==============================================================================
-Newtonsoft.Json (MIT)
-==============================================================================
+## Newtonsoft.Json
 
-Files: Newtonsoft.Json
-https://www.newtonsoft.com/json
+- Licence: MIT
+- Files: `Newtonsoft.Json`
+- Source: <https://www.newtonsoft.com/json>
 
+```text
 The MIT License (MIT)
 
 Copyright (c) 2007 James Newton-King
@@ -1578,14 +1593,15 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-NAudio (MIT)
-==============================================================================
+## NAudio
 
-Files: NAudio, NAudio.Core, NAudio.Midi, NAudio.Wasapi, NAudio.WinMM
-https://github.com/naudio/NAudio
+- Licence: MIT
+- Files: `NAudio`, `NAudio.Core`, `NAudio.Midi`, `NAudio.Wasapi`, `NAudio.WinMM`
+- Source: <https://github.com/naudio/NAudio>
 
+```text
 Copyright 2008-2026 Mark Heath
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -1593,14 +1609,15 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-HueApi (MIT)
-==============================================================================
+## HueApi
 
-Files: HueApi, HueApi.ColorConverters
-https://github.com/michielpost/Q42.HueApi
+- Licence: MIT
+- Files: `HueApi`, `HueApi.ColorConverters`
+- Source: <https://github.com/michielpost/Q42.HueApi>
 
+```text
 Copyright (C) 2013 Q42
 
 Permission is hereby granted, free of charge, to any person obtaining a
@@ -1621,14 +1638,15 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-Sentry SDK for .NET (MIT)
-==============================================================================
+## Sentry SDK for .NET
 
-Files: Sentry
-https://github.com/getsentry/sentry-dotnet
+- Licence: MIT
+- Files: `Sentry`
+- Source: <https://github.com/getsentry/sentry-dotnet>
 
+```text
 MIT License
 
 Copyright (c) 2018 Sentry
@@ -1650,14 +1668,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-Velopack (MIT)
-==============================================================================
+## Velopack
 
-Files: Velopack
-https://github.com/velopack/velopack
+- Licence: MIT
+- Files: `Velopack`
+- Source: <https://github.com/velopack/velopack>
 
+```text
 Copyright © 2021 Caelan Sayler
 Copyright © 2024 Velopack Ltd.
 
@@ -1678,14 +1697,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
 
-==============================================================================
-Sharlayan (MIT)
-==============================================================================
+## Sharlayan
 
-Files: Sharlayan
-https://github.com/FFXIVAPP/sharlayan
+- Licence: MIT
+- Files: `Sharlayan`
+- Source: <https://github.com/FFXIVAPP/sharlayan>
 
+```text
 Copyright(c) 2007 - 2020 Ryan Wilson <syndicated.life@gmail.com> (http://syndicated.life/)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -1705,14 +1725,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
 
-==============================================================================
-BCnEncoder.NET (Unlicense)
-==============================================================================
+## BCnEncoder.NET
 
-Files: BCnEncoder.Net
-https://github.com/Nominom/BCnEncoder.NET
+- Licence: Unlicense
+- Files: `BCnEncoder.Net`
+- Source: <https://github.com/Nominom/BCnEncoder.NET>
 
+```text
 This is free and unencumbered software released into the public domain.
 
 Anyone is free to copy, modify, publish, use, compile, sell, or
@@ -1737,14 +1758,15 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <http://unlicense.org/>
+```
 
-==============================================================================
-Lumina (WTFPL)
-==============================================================================
+## Lumina
 
-Files: Lumina, Lumina.Excel
-https://github.com/NotAdam/Lumina
+- Licence: WTFPL
+- Files: `Lumina`, `Lumina.Excel`
+- Source: <https://github.com/NotAdam/Lumina>
 
+```text
             DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
                     Version 2, December 2004
 
@@ -1758,12 +1780,12 @@ https://github.com/NotAdam/Lumina
    TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
 
   0. You just DO WHAT THE FUCK YOU WANT TO.
+```
 
-==============================================================================
-Code inside SkiaSharp and HarfBuzzSharp
-==============================================================================
+## Code inside SkiaSharp and HarfBuzzSharp
 
 
+```text
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 Do not translate or localize
 
@@ -4480,12 +4502,12 @@ mozzconf.h is distributed under the MPL 1.1/GPL 2.0/LGPL 2.1 tri-license.
 ################################################################################
 # END: zlib
 ################################################################################
+```
 
-==============================================================================
-Code inside the .NET libraries
-==============================================================================
+## Code inside the .NET libraries
 
 
+```text
 .NET Runtime uses third-party libraries or other resources that may be
 distributed under licenses different than the .NET Runtime software.
 
@@ -5903,3 +5925,4 @@ NIST-developed software is provided by NIST as a public service. You may use, co
 NIST-developed software is expressly provided "AS IS." NIST MAKES NO WARRANTY OF ANY KIND, EXPRESS, IMPLIED, IN FACT, OR ARISING BY OPERATION OF LAW, INCLUDING, WITHOUT LIMITATION, THE IMPLIED WARRANTY OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND DATA ACCURACY. NIST NEITHER REPRESENTS NOR WARRANTS THAT THE OPERATION OF THE SOFTWARE WILL BE UNINTERRUPTED OR ERROR-FREE, OR THAT ANY DEFECTS WILL BE CORRECTED. NIST DOES NOT WARRANT OR MAKE ANY REPRESENTATIONS REGARDING THE USE OF THE SOFTWARE OR THE RESULTS THEREOF, INCLUDING BUT NOT LIMITED TO THE CORRECTNESS, ACCURACY, RELIABILITY, OR USEFULNESS OF THE SOFTWARE.
 
 You are solely responsible for determining the appropriateness of using and distributing the software and you assume all risks associated with its use, including but not limited to the risks and costs of program errors, compliance with applicable laws, damage to or loss of data, programs or equipment, and the unavailability or interruption of operation. This software is not intended to be used in any situation where a failure could cause risk of injury or damage to property. The software developed by NIST employees is not subject to copyright protection within the United States.
+```

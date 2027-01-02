@@ -72,7 +72,7 @@ The vendor SDK DLLs for Logitech, Corsair, Razer and others are not in this repo
 * [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading (MIT)
 * [Sentry](https://sentry.io/) - error monitoring and performance data (MIT)
 
-[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists every library and its licence.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every library and its licence.
 <br><br>
 
 ### Privacy / Telemetry ###
