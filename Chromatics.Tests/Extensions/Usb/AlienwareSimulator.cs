@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Chromatics.Helpers;
 
 namespace Chromatics.Tests.Extensions.Usb;
@@ -29,16 +30,35 @@ internal abstract class AlienwareSimulator(string path, int vendorId, int produc
 }
 
 /// <summary>Zones of a case or an older laptop.</summary>
-internal sealed class AlienwareZones(string path = "zones", int productId = 0x0550, string product = "AW-ELC", int reportLength = 34)
-    : AlienwareSimulator(path, 0x187C, productId, product, 16)
+internal sealed class AlienwareZones(string path = "zones", int productId = 0x0550, string product = "AW-ELC", int reportLength = 34, int lights = 16)
+    : AlienwareSimulator(path, 0x187C, productId, product, lights)
 {
     private List<(int, (byte, byte, byte))>? _sequence;
+
+    /// <summary>For how many of the next status reads it is busy. It loses what it gets meanwhile.</summary>
+    public int BusyReads;
+
+    public int ControlReports { get; private set; }
+
+    protected override byte[] ReadInput()
+    {
+        var status = new byte[34];
+        status[2] = (byte)(BusyReads-- > 0 ? 0x22 : 0x21);
+        return status;
+    }
+
+    protected override void ReceiveControl(byte[] report)
+    {
+        ControlReports++;
+        if (BusyReads <= 0) Receive(report);
+    }
 
     public override HidCapabilities.HIDP_CAPS Capabilities => new() { OutputReportByteLength = (ushort)reportLength, InputReportByteLength = (ushort)reportLength };
 
     protected override byte[]? Receive(byte[] report)
     {
         Assert.Equal((34, 0x00, 0x03), (report.Length, report[0], report[1]));
+        if (report[2] == 0x21) Assert.Equal((0xFF, 0xFF), (report[5], report[6]));
         switch (report[2], report[4])
         {
             case (0x21, 4): _sequence = null; break;
@@ -50,6 +70,7 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
                 break;
             case (0x27, _):
                 Assert.NotNull(_sequence);
+                Assert.DoesNotContain(_sequence, light => light.Item2 == (report[3], report[4], report[5]));
                 _sequence.AddRange(report.Skip(8).Take(report[7]).Select(light => ((int)light, (report[3], report[4], report[5]))));
                 break;
             default:
@@ -61,10 +82,21 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
 }
 
 /// <summary>The keyboard of a laptop. Lights are numbered from 1.</summary>
-internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC) : AlienwareSimulator(path, 0x0D62, 0x1A1C, "Notebook Keys", 100)
+/// <param name="productId">The default is a keyboard that Chromatics has no table for.</param>
+internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC, int productId = 0x0001, int lights = 100) : AlienwareSimulator(path, 0x0D62, productId, "Notebook Keys", lights)
 {
     private readonly List<(int, (byte, byte, byte))> _sent = [];
     private bool _isLooped;
+    private int _ready;
+
+    /// <summary>Some models do not answer.</summary>
+    public bool IsMute { get; init; }
+
+    protected override byte[]? ReadFeature()
+    {
+        Assert.Equal(2, _ready);
+        return IsMute ? null : new byte[65];
+    }
 
     public override HidCapabilities.HIDP_CAPS Capabilities => new() { Usage = usage, FeatureReportByteLength = 65 };
 
@@ -73,7 +105,10 @@ internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usa
         Assert.Equal((65, 0xCC), (report.Length, report[0]));
         switch (report[1], report[2])
         {
+            case (0x94, 0): _ready = 1; break;
+            case (0x93, 0) when _ready == 1: _ready = 2; break;
             case (0x8C, 0x02):
+                Assert.Equal(2, _ready);
                 for (var i = 4; i + 3 < report.Length; i += 4)
                     if (report[i] > 0) _sent.Add((report[i] - 1, (report[i + 1], report[i + 2], report[i + 3])));
                 _isLooped = false;
@@ -82,6 +117,7 @@ internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usa
             case (0x8B, 0x01):
                 if (_isLooped) Show(_sent);
                 _sent.Clear();
+                _ready = 0;
                 break;
             default:
                 Assert.Fail($"Unknown command {report[1]:X2} {report[2]:X2}");
@@ -91,10 +127,16 @@ internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usa
 }
 
 /// <summary>A keyboard with its own cable.</summary>
-internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLength = 65) : AlienwareSimulator(path, 0x04F2, 0x1830, "Desk Keys", 105)
+/// <param name="productId">The default is a keyboard that Chromatics has no table for.</param>
+internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLength = 65, int productId = 0x0001, int lights = 105) : AlienwareSimulator(path, 0x04F2, productId, "Desk Keys", lights)
 {
     private int _expected;
     private int _packet;
+    private long _announced;
+    private long _lastPacket;
+
+    /// <summary>The shortest waits around an announcement, in milliseconds.</summary>
+    public (double Before, double After) Pauses { get; private set; } = (double.MaxValue, double.MaxValue);
 
     public override HidCapabilities.HIDP_CAPS Capabilities => new() { OutputReportByteLength = outputLength, FeatureReportByteLength = 65 };
 
@@ -102,12 +144,16 @@ internal sealed class AlienwareDeskKeys(string path = "desk", ushort outputLengt
     {
         Assert.Equal((65, 0x01, 0x0E), (report.Length, report[0], report[1]));
         (_expected, _packet) = (report[2], 0);
+        _announced = Stopwatch.GetTimestamp();
+        if (_lastPacket > 0) Pauses = Pauses with { Before = Math.Min(Pauses.Before, Stopwatch.GetElapsedTime(_lastPacket).TotalMilliseconds) };
     }
 
     protected override byte[]? Receive(byte[] report)
     {
         Assert.Equal((65, 0x01, 0x0E), (report.Length, report[0], report[1]));
         Assert.Equal(++_packet, report[4]);
+        if (_packet == 1) Pauses = Pauses with { After = Math.Min(Pauses.After, Stopwatch.GetElapsedTime(_announced).TotalMilliseconds) };
+        _lastPacket = Stopwatch.GetTimestamp();
 
         var count = Math.Min(4, _expected);
         Assert.True(count > 0, "More lights than announced");

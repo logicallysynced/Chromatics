@@ -19,11 +19,11 @@ public class AlienwareProviderTests : ProviderTest
     };
 
     /// <summary>Saves the device the way Chromatics does when the user turns Alienware on.</summary>
-    private void Save(FakeUsbDevice device, string? path = null)
+    private void Save(FakeUsbDevice device, string? path = null, int zones = 16)
     {
         var (api, lights, length) = device.VendorID switch
         {
-            0x187C => (AlienwareApiVersion.ZoneV4, 16, 34),
+            0x187C => (AlienwareApiVersion.ZoneV4, zones, 34),
             0x0D62 => (AlienwareApiVersion.PerKeyV5, 100, 65),
             _ => (AlienwareApiVersion.PerKeyV8, 105, 65),
         };
@@ -64,6 +64,101 @@ public class AlienwareProviderTests : ProviderTest
         Paint(led => Rgb.Of((byte)leds.IndexOf(led), 1, 2));
 
         await Wait.UntilAsync(() => device.Shown.Index().All(light => light.Item == ((byte)light.Index, 1, 2)));
+    }
+
+    // Numbers from the layouts of alienfx-tools.
+    [Theory]
+    [InlineData(0x1830, LedId.Keyboard_Escape, 176)]
+    [InlineData(0x1830, LedId.Keyboard_A, 163)]
+    [InlineData(0x1830, LedId.Logo, 7)]
+    [InlineData(0x1968, LedId.Keyboard_A, 163)]
+    [InlineData(0x1A1C, LedId.Keyboard_Escape, 0)]
+    [InlineData(0x1A1C, LedId.Keyboard_A, 62)]
+    [InlineData(0x1A1C, LedId.Keyboard_Macro1, 16)]
+    [InlineData(0xCABC, LedId.Keyboard_A, 62)]
+    public async Task AKnownKeyboard_LightsTheKeyItself(int productId, LedId key, int light)
+    {
+        AlienwareSimulator device = productId is 0x1830 or 0x1968 ? new AlienwareDeskKeys(productId: productId, lights: 256) : new AlienwareNotebookKeys(productId: productId, lights: 256);
+        Save(device);
+        await StartAsync(device);
+
+        Paint(led => led.Id == key ? Rgb.Of(200, 0, 0) : Rgb.Of(0, 0, 0));
+
+        await Wait.UntilAsync(() => device.Shown.Contains(((byte)200, (byte)0, (byte)0)));
+        Assert.Equal(light, device.Shown.Index().Single(l => l.Item == (200, 0, 0)).Index);
+    }
+
+    [Fact]
+    public async Task AWideLaptopKey_LightsInFull()
+    {
+        var device = new AlienwareNotebookKeys(productId: 0x1A1C, lights: 256);
+        Save(device);
+        await StartAsync(device);
+
+        Paint(led => led.Id == LedId.Keyboard_Space ? Rgb.Of(200, 0, 0) : Rgb.Of(0, 0, 0));
+
+        await Wait.UntilAsync(() => device.Shown.Index().Where(l => l.Item == (200, 0, 0)).Select(l => l.Index).SequenceEqual([105, 106, 107]));
+    }
+
+    [Fact]
+    public async Task ALaptopThatDoesNotTellItsStatus_IsPaintedAnyway()
+    {
+        var device = new AlienwareNotebookKeys { IsMute = true };
+        Save(device);
+        await StartAsync(device);
+        await PaintAsync(device, 200, 0, 0);
+    }
+
+    [Fact]
+    public async Task ADeskKeyboard_GetsTheWaitsItNeeds()
+    {
+        var device = new AlienwareDeskKeys();
+        Save(device);
+        await StartAsync(device);
+        for (byte i = 1; i < 6; i++) await PaintAsync(device, i, 0, 0);
+
+        Assert.True(device.Pauses is { Before: >= 3.5, After: >= 5.5 }, $"{device.Pauses}");
+    }
+
+    // It loses commands that arrive while it is busy.
+    [Theory]
+    [InlineData(3)]
+    [InlineData(80)] // longer than one frame waits
+    public async Task BusyZones_GetTheColourOnceTheyAreReady(int reads)
+    {
+        var device = new AlienwareZones();
+        Save(device);
+        await StartAsync(device);
+        await PaintAsync(device, 200, 0, 0);
+
+        device.BusyReads = reads;
+        await PaintAsync(device, 0, 200, 0);
+
+        Assert.Equal(1, device.Opens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Zones_UseTheControlEndpointIfWindowsAllowsIt(bool isBlocked)
+    {
+        var device = new AlienwareZones { IsControlBlocked = isBlocked };
+        Save(device);
+        var provider = await StartAsync(device);
+        await PaintAsync(device, 200, 0, 0);
+
+        Assert.Equal(!isBlocked, device.ControlReports > 0);
+        await ((IRGBDeviceProvider)provider).StopAsync(Cancel);
+        Assert.Equal(0, device.OpenNow);
+    }
+
+    [Fact]
+    public async Task ManyZonesInOneColour_AreSplitIntoSequences()
+    {
+        var device = new AlienwareZones(lights: 60);
+        Save(device, zones: 60);
+        await StartAsync(device);
+        await PaintAsync(device, 200, 0, 0);
     }
 
     // They still show what another app painted.

@@ -36,6 +36,9 @@ public partial class UsbBus(DeviceList devices)
     public virtual bool TryReadCapabilities(HidDevice device, out HidCapabilities.HIDP_CAPS capabilities) =>
         HidCapabilities.TryRead(device.DevicePath, out capabilities);
 
+    /// <summary>Null if Windows does not allow it.</summary>
+    public virtual IHidControl? OpenControl(HidDevice device) => HidControl.TryOpen(device.DevicePath);
+
     /// <summary>
     /// The interfaces that take lighting commands, one for each device. A second
     /// one of the same device would double the traffic and make the lights flicker.

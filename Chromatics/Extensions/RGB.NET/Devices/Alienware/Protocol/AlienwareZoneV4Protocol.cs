@@ -4,8 +4,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
 {
     // V4 wire format for AlienFX zone-based chassis (Aurora R7-R14
     // desktops, m15R1-R6 zone laptops, m17R1, Dell G7/G5/G5SE).
-    // VID 0x187C, output reports of 34 bytes via HidStream.Write
-    // (HidD_SetOutputReport on the native side).
+    // VID 0x187C, output reports of 34 bytes through the control endpoint
+    // (HidD_SetOutputReport). HidStream.Write uses the interrupt endpoint.
     //
     // Reverse-engineered by T-Troll (alienfx-tools, MIT licensed).
     // V4 light IDs are opaque per-device integers — different chassis
@@ -21,13 +21,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
     //      same colour.
     //   3. Commit (control type "finish and play").
     //
-    // Status polling between commands is required by T-Troll's
-    // reference flow but in practice the firmware tolerates
-    // back-to-back writes for static colours; we skip the polling
-    // dance and rely on HID interrupt-OUT pacing.
+    // Before step 1 the status has to be something else than busy, as in
+    // T-Troll's reference.
     internal static class AlienwareZoneV4Protocol
     {
         public const int ReportLength = 34;
+        public const int MaxLightsPerReport = ReportLength - 8;
         public const byte ReportId = 0x00;
 
         // V4 device-status bytes returned in buffer[2] of an input report.
@@ -47,8 +46,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
         public const byte ControlSetStartup    = 0x07;
 
         // Build a control command (Remove / Start / Commit etc.).
-        // COMMV4_control template: {0x03, 0x21, 0x00, controlType, 0x00, 0xFF}
-        // at offsets 1..6, with byte[0] = 0 (report ID).
+        // COMMV4_control template: {0x03, 0x21, 0x00, controlType, 0xFF, 0xFF}
+        // at offsets 1..6, with byte[0] = 0 (report ID). The last two are the
+        // sequence, and 0xFFFF is the one that is not saved.
         public static void BuildControl(Span<byte> buffer, byte controlType)
         {
             EnsureLength(buffer);
@@ -58,7 +58,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
             buffer[2] = 0x21;
             buffer[3] = 0x00;
             buffer[4] = controlType;
-            buffer[5] = 0x00;
+            buffer[5] = 0xFF;
             buffer[6] = 0xFF;
         }
 
@@ -86,9 +86,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
                 throw new ArgumentException("V4 SetColor requires at least one light id.", nameof(lightIds));
             // 8 bytes header (incl. count) + N bytes for ids; protocol caps
             // at the buffer's remaining capacity.
-            int maxIds = ReportLength - 8;
-            if (lightIds.Length > maxIds)
-                throw new ArgumentException($"V4 SetColor packs at most {maxIds} light ids per command (got {lightIds.Length}).", nameof(lightIds));
+            if (lightIds.Length > MaxLightsPerReport)
+                throw new ArgumentException($"V4 SetColor packs at most {MaxLightsPerReport} light ids per command (got {lightIds.Length}).", nameof(lightIds));
 
             buffer.Clear();
             buffer[0] = ReportId;

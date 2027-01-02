@@ -27,6 +27,8 @@ internal sealed class FakeUsbBus(FakeUsbBus.Ports ports) : UsbBus(ports)
         return true;
     }
 
+    public override IHidControl? OpenControl(HidDevice device) => ((FakeUsbDevice)device).OpenControl();
+
     internal sealed class Ports : DeviceList
     {
         private readonly List<FakeUsbDevice> _devices = [];
@@ -50,6 +52,7 @@ internal sealed class FakeUsbBus(FakeUsbBus.Ports ports) : UsbBus(ports)
 internal abstract class FakeUsbDevice(string path, int vendorId, int productId, string maker, string product) : HidDevice
 {
     private readonly List<FakeStream> _streams = [];
+    private int _controls;
     private bool _isGone;
 
     public abstract HidCapabilities.HIDP_CAPS Capabilities { get; }
@@ -59,7 +62,7 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
     public int OpenNow
     {
-        get { lock (_streams) return _streams.Count; }
+        get { lock (_streams) return _streams.Count + _controls; }
     }
 
     /// <summary>Another app holds it.</summary>
@@ -87,6 +90,30 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
     /// <summary>The same for a feature report, which Windows sends another way.</summary>
     protected virtual void ReceiveFeature(byte[] report) => throw new IOException("This interface takes no feature reports.");
 
+    /// <summary>What the device says when it is asked for an input report.</summary>
+    protected virtual byte[]? ReadInput() => null;
+
+    protected virtual byte[]? ReadFeature() => null;
+
+    /// <summary>Like <see cref="Receive"/>, for reports sent to the control endpoint.</summary>
+    protected virtual void ReceiveControl(byte[] report) => throw new IOException("This interface takes no control reports.");
+
+    public bool IsControlBlocked { get; init; }
+
+    public IHidControl? OpenControl()
+    {
+        if (IsControlBlocked) return null;
+        lock (_streams) _controls++;
+        return new FakeControl(this);
+    }
+
+    private void FailIfAsked()
+    {
+        if (_isGone) throw new IOException("The device is not connected.");
+        lock (WriteErrors)
+            if (WriteErrors.TryDequeue(out var error) && error != null) throw error;
+    }
+
     public void PullCable()
     {
         lock (_streams) _isGone = true;
@@ -110,6 +137,32 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
         return stream;
     }
 
+    private sealed class FakeControl(FakeUsbDevice device) : IHidControl
+    {
+        private bool _isClosed;
+
+        public void SetOutputReport(byte[] report)
+        {
+            ObjectDisposedException.ThrowIf(_isClosed, this);
+            device.FailIfAsked();
+            device.ReceiveControl([.. report]);
+        }
+
+        public bool TryGetInputReport(byte[] report)
+        {
+            if (_isClosed || device._isGone || device.ReadInput() is not { } answer) return false;
+            answer.CopyTo(report, 0);
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (_isClosed) return;
+            _isClosed = true;
+            lock (device._streams) device._controls--;
+        }
+    }
+
     private sealed class FakeStream(FakeUsbDevice device) : HidStream(device)
     {
         // Windows keeps the newest 32 reports.
@@ -131,17 +184,10 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            FailIfAsked();
+            ObjectDisposedException.ThrowIf(_isClosed, this);
+            device.FailIfAsked();
             var answer = device.Receive(buffer[offset..(offset + count)]);
             if (answer != null) device.Answer(answer);
-        }
-
-        private void FailIfAsked()
-        {
-            ObjectDisposedException.ThrowIf(_isClosed, this);
-            if (device._isGone) throw new IOException("The device is not connected.");
-            lock (device.WriteErrors)
-                if (device.WriteErrors.TryDequeue(out var error) && error != null) throw error;
         }
 
         public override int Read(byte[] buffer, int offset, int count)
@@ -156,11 +202,16 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
             }
         }
 
-        public override void GetFeature(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void GetFeature(byte[] buffer, int offset, int count)
+        {
+            var answer = device.ReadFeature() ?? throw new IOException("This interface has no feature reports to read.");
+            answer.AsSpan(0, Math.Min(count, answer.Length)).CopyTo(buffer.AsSpan(offset));
+        }
 
         public override void SetFeature(byte[] buffer, int offset, int count)
         {
-            FailIfAsked();
+            ObjectDisposedException.ThrowIf(_isClosed, this);
+            device.FailIfAsked();
             device.ReceiveFeature(buffer[offset..(offset + count)]);
         }
 

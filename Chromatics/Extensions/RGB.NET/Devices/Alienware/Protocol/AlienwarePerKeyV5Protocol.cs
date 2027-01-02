@@ -12,10 +12,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
     //
     // Frame protocol (must run in order each paint frame):
     //
-    //   1. One or more colour-block reports — each carries up to 15
+    //   1. Reset report, then a status report and reading its answer.
+    //   2. One or more colour-block reports — each carries up to 15
     //      lights packed as 4-byte (id+1, R, G, B) tuples.
-    //   2. Loop report — marks the end of the colour-block sequence.
-    //   3. Update report — commits the frame; firmware applies the
+    //   3. Loop report — marks the end of the colour-block sequence.
+    //   4. Update report — commits the frame; firmware applies the
     //      colours after this lands.
     //
     // V5 uses HID feature reports (HidD_SetFeature on the native side),
@@ -36,6 +37,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
         public const int MaxLightsPerReport = 15;
         public const int LightBlockSize = 4;
         public const int ColorReportHeaderSize = 4;
+
+        public static void BuildReset(Span<byte> buffer) => BuildCommand(buffer, 0x94); // COMMV5_reset
+
+        public static void BuildStatus(Span<byte> buffer) => BuildCommand(buffer, 0x93); // COMMV5_status
+
+        private static void BuildCommand(Span<byte> buffer, byte command)
+        {
+            EnsureLength(buffer);
+            buffer.Clear();
+            buffer[0] = ReportId;
+            buffer[1] = command;
+        }
 
         // Build the colour-set report carrying up to 15 lights. Sent via
         // HidStream.SetFeature. Trailing buffer bytes stay zero.

@@ -1,11 +1,13 @@
 using Chromatics.Core;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using Chromatics.Helpers;
 using HidSharp;
 using RGB.NET.Core;
 using RGB.NET.Core.Provider;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -19,30 +21,38 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
     {
         private readonly AlienwareClientDefinition _def;
         private readonly HidStream _stream;
+        private readonly IHidControl _control;
         private readonly Lock _lock = new();
         private readonly Dictionary<LedId, int> _indexes = [];
+
+        // The lights under each LED. Wide laptop keys have several.
+        private readonly byte[][] _lights;
 
         // The colours the lights should show, and which of them are not sent yet.
         private readonly byte[] _leds;
         private readonly bool[] _unsent;
 
-        private readonly List<int> _dirty = [];
+        private readonly List<(byte Light, byte R, byte G, byte B)> _dirty = [];
         private readonly Dictionary<uint, List<byte>> _v4ByColor = [];
 
-        public AlienwareUpdateQueue(DeviceUpdateLoop loop, AlienwareClientDefinition def, HidStream stream)
+        /// <param name="control">For zones. Without it their commands go through <paramref name="stream"/>.</param>
+        public AlienwareUpdateQueue(DeviceUpdateLoop loop, AlienwareClientDefinition def, HidStream stream, IHidControl control = null)
             : base(loop)
         {
             _def = def;
             _stream = stream;
+            _control = control;
 
-            var count = Math.Max(1, def.LightCount);
-            _leds = new byte[count * 3];
-            _unsent = new bool[count];
+            // The same LEDs as in AlienwareDevice.
+            (LedId Id, byte[] Lights)[] leds = def.ApiVersion is AlienwareApiVersion.PerKeyV5 or AlienwareApiVersion.PerKeyV8
+                ? [.. AlienwareDefaultKeymap.Build(def).Select(key => (key.LedId, key.Lights))]
+                : [.. Enumerable.Range(0, Math.Max(1, def.LightCount)).Select(i => (LedId.Custom1 + i, new[] { (byte)i }))];
+
+            _lights = [.. leds.Select(led => led.Lights)];
+            for (var i = 0; i < leds.Length; i++) _indexes[leds[i].Id] = i;
+            _leds = new byte[leds.Length * 3];
+            _unsent = new bool[leds.Length];
             Array.Fill(_unsent, true);
-
-            // The same order as in AlienwareDevice.
-            var keymap = def.ApiVersion is AlienwareApiVersion.PerKeyV5 or AlienwareApiVersion.PerKeyV8 ? AlienwareDefaultKeymap.BuildAnsi104(count) : null;
-            for (var i = 0; i < count; i++) _indexes[keymap?[i].LedId ?? LedId.Custom1 + i] = i;
         }
 
         // The lights still show what Chromatics or another app painted last, also those that start black.
@@ -71,7 +81,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
                 _dirty.Clear();
                 for (var i = 0; i < _unsent.Length; i++)
-                    if (_unsent[i]) _dirty.Add(i);
+                    if (_unsent[i])
+                        foreach (var light in _lights[i]) _dirty.Add((light, _leds[i * 3], _leds[i * 3 + 1], _leds[i * 3 + 2]));
                 if (_dirty.Count == 0) return true;
 
                 try
@@ -95,127 +106,117 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             }
         }
 
-        private void SendV5Frame(List<int> dirty)
+        private void SendV5Frame(List<(byte, byte, byte, byte)> dirty)
         {
-            int reportLen = _def.ReportLength > 0 ? _def.ReportLength : AlienwarePerKeyV5Protocol.ReportLength;
-            byte[] buffer = new byte[reportLen];
+            var buffer = new byte[_def.ReportLength > 0 ? _def.ReportLength : AlienwarePerKeyV5Protocol.ReportLength];
 
-            // Pack dirty lights into colour-set reports of up to 15 lights
-            // each. Each report = one HidStream.SetFeature call.
-            int packedThisReport = 0;
-            var batch = new (byte, byte, byte, byte)[AlienwarePerKeyV5Protocol.MaxLightsPerReport];
-
-            for (int i = 0; i < dirty.Count; i++)
-            {
-                int idx = dirty[i];
-                int off = idx * 3;
-                batch[packedThisReport++] = ((byte)idx, _leds[off], _leds[off + 1], _leds[off + 2]);
-
-                bool isLast = i == dirty.Count - 1;
-                if (packedThisReport == AlienwarePerKeyV5Protocol.MaxLightsPerReport || isLast)
-                {
-                    AlienwarePerKeyV5Protocol.BuildColorSet(buffer, new ReadOnlySpan<(byte, byte, byte, byte)>(batch, 0, packedThisReport));
-                    _stream.SetFeature(buffer);
-                    packedThisReport = 0;
-                }
-            }
-
-            // Loop marker (required between SetColor sequence and Update).
-            AlienwarePerKeyV5Protocol.BuildLoop(buffer);
+            AlienwarePerKeyV5Protocol.BuildReset(buffer);
             _stream.SetFeature(buffer);
 
-            // Commit.
+            // alienfx-tools reads the status after every reset. What it says does not matter.
+            AlienwarePerKeyV5Protocol.BuildStatus(buffer);
+            _stream.SetFeature(buffer);
+            Array.Clear(buffer);
+            buffer[0] = AlienwarePerKeyV5Protocol.ReportId;
+            try { _stream.GetFeature(buffer); }
+            catch (Exception ex) when (ex is IOException or TimeoutException) { System.Diagnostics.Debug.WriteLine($"[Alienware] no status: {ex.Message}"); }
+
+            var lights = CollectionsMarshal.AsSpan(dirty);
+            for (var start = 0; start < lights.Length; start += AlienwarePerKeyV5Protocol.MaxLightsPerReport)
+            {
+                AlienwarePerKeyV5Protocol.BuildColorSet(buffer, lights.Slice(start, Math.Min(AlienwarePerKeyV5Protocol.MaxLightsPerReport, lights.Length - start)));
+                _stream.SetFeature(buffer);
+            }
+
+            // Without the loop marker the firmware drops the frame.
+            AlienwarePerKeyV5Protocol.BuildLoop(buffer);
+            _stream.SetFeature(buffer);
             AlienwarePerKeyV5Protocol.BuildUpdate(buffer);
             _stream.SetFeature(buffer);
         }
 
-        private void SendV8Frame(List<int> dirty)
+        private void SendV8Frame(List<(byte, byte, byte, byte)> dirty)
         {
-            int reportLen = _def.ReportLength > 0 ? _def.ReportLength : AlienwarePerKeyV8Protocol.ReportLength;
-            byte[] buffer = new byte[reportLen];
+            var buffer = new byte[_def.ReportLength > 0 ? _def.ReportLength : AlienwarePerKeyV8Protocol.ReportLength];
 
-            // Step 1: announce the batch size via feature report. Tells
-            // the firmware how many lights to expect in the data packets
-            // that follow.
+            // alienfx-tools waits before and after it says how many lights follow.
+            Thread.Sleep(4);
             AlienwarePerKeyV8Protocol.BuildAnnounceBatch(buffer, (byte)dirty.Count);
             _stream.SetFeature(buffer);
+            Thread.Sleep(6);
 
-            // Step 2: stream up to 4 lights per write report.
             byte packet = 1;
-            var batch = new (byte, byte, byte, byte)[AlienwarePerKeyV8Protocol.MaxLightsPerPacket];
-            int packedThisPacket = 0;
-
-            for (int i = 0; i < dirty.Count; i++)
+            var lights = CollectionsMarshal.AsSpan(dirty);
+            for (var start = 0; start < lights.Length; start += AlienwarePerKeyV8Protocol.MaxLightsPerPacket)
             {
-                int idx = dirty[i];
-                int off = idx * 3;
-                batch[packedThisPacket++] = ((byte)idx, _leds[off], _leds[off + 1], _leds[off + 2]);
-
-                bool isLast = i == dirty.Count - 1;
-                if (packedThisPacket == AlienwarePerKeyV8Protocol.MaxLightsPerPacket || isLast)
-                {
-                    AlienwarePerKeyV8Protocol.BuildDataPacket(buffer, packet, new ReadOnlySpan<(byte, byte, byte, byte)>(batch, 0, packedThisPacket));
-                    _stream.Write(buffer);
-                    packet++;
-                    packedThisPacket = 0;
-                }
+                AlienwarePerKeyV8Protocol.BuildDataPacket(buffer, packet++, lights.Slice(start, Math.Min(AlienwarePerKeyV8Protocol.MaxLightsPerPacket, lights.Length - start)));
+                _stream.Write(buffer);
             }
         }
 
-        private void SendV4Frame(List<int> dirty)
+        private void SendV4Frame(List<(byte Light, byte R, byte G, byte B)> dirty)
         {
-            int reportLen = AlienwareZoneV4Protocol.ReportLength;
-            byte[] buffer = new byte[reportLen];
-
-            // Reset (Remove + Start) opens a new colour sequence on the
-            // device. Required before the first SetColor of every frame —
-            // skipping it leaves the device on the previous frame's
-            // sequence and the new SetColors get appended rather than
-            // overriding.
-            AlienwareZoneV4Protocol.BuildReset_Remove(buffer);
-            _stream.Write(buffer);
-            AlienwareZoneV4Protocol.BuildReset_Start(buffer);
-            _stream.Write(buffer);
-
-            // Group dirty lights by colour so lights sharing a colour go
-            // out in one HID write rather than N. Common case for static
-            // overlays / single-colour layers. Reuse _v4ByColor to avoid
-            // per-frame dictionary allocation. _lock keeps frames apart.
+            // Lights that share a colour go out in one command.
             _v4ByColor.Clear();
-            foreach (int idx in dirty)
+            foreach (var (light, r, g, b) in dirty)
             {
-                int off = idx * 3;
-                byte r = _leds[off], g = _leds[off + 1], b = _leds[off + 2];
-                uint packed = (uint)((r << 16) | (g << 8) | b);
-                if (!_v4ByColor.TryGetValue(packed, out var list))
-                    _v4ByColor[packed] = list = new List<byte>(dirty.Count);
-                list.Add((byte)idx);
+                var packed = (uint)((r << 16) | (g << 8) | b);
+                if (!_v4ByColor.TryGetValue(packed, out var list)) _v4ByColor[packed] = list = [];
+                list.Add(light);
             }
 
-            // Each SetColor command packs at most 26 light ids
-            // (ReportLength=34 minus 8-byte header). Split colour groups
-            // larger than that across multiple writes.
-            const int maxIdsPerWrite = 34 - 8;
-            foreach (var kvp in _v4ByColor)
+            var buffer = new byte[AlienwareZoneV4Protocol.ReportLength];
+            StartV4Sequence(buffer);
+            foreach (var (color, lights) in _v4ByColor)
             {
-                byte r = (byte)((kvp.Key >> 16) & 0xFF);
-                byte g = (byte)((kvp.Key >> 8) & 0xFF);
-                byte b = (byte)(kvp.Key & 0xFF);
-                var ids = kvp.Value;
-                var idsSpan = CollectionsMarshal.AsSpan(ids);
-                for (int start = 0; start < ids.Count; start += maxIdsPerWrite)
+                var ids = CollectionsMarshal.AsSpan(lights);
+                for (var start = 0; start < ids.Length; start += AlienwareZoneV4Protocol.MaxLightsPerReport)
                 {
-                    int chunk = Math.Min(maxIdsPerWrite, ids.Count - start);
-                    AlienwareZoneV4Protocol.BuildSetColor(
-                        buffer, r, g, b,
-                        idsSpan.Slice(start, chunk));
-                    _stream.Write(buffer);
+                    // alienfx-tools starts a new sequence if a colour needs more than one command.
+                    if (start > 0)
+                    {
+                        AlienwareZoneV4Protocol.BuildCommit(buffer);
+                        WriteV4(buffer);
+                        StartV4Sequence(buffer);
+                    }
+
+                    AlienwareZoneV4Protocol.BuildSetColor(buffer, (byte)(color >> 16), (byte)(color >> 8), (byte)color,
+                        ids.Slice(start, Math.Min(AlienwareZoneV4Protocol.MaxLightsPerReport, ids.Length - start)));
+                    WriteV4(buffer);
                 }
             }
 
-            // Commit (firmware applies the freshly-set sequence).
             AlienwareZoneV4Protocol.BuildCommit(buffer);
-            _stream.Write(buffer);
+            WriteV4(buffer);
+        }
+
+        // Without a new sequence the colours are added to the last one.
+        private void StartV4Sequence(byte[] buffer)
+        {
+            WaitUntilV4IsReady(buffer);
+            AlienwareZoneV4Protocol.BuildReset_Remove(buffer);
+            WriteV4(buffer);
+            AlienwareZoneV4Protocol.BuildReset_Start(buffer);
+            WriteV4(buffer);
+        }
+
+        // Commands sent while the hardware is busy are lost.
+        private void WaitUntilV4IsReady(byte[] buffer)
+        {
+            if (_control == null) return;
+
+            for (var start = Environment.TickCount64; ; Thread.Sleep(20))
+            {
+                Array.Clear(buffer);
+                if (!_control.TryGetInputReport(buffer) || buffer[2] != AlienwareZoneV4Protocol.StatusBusy) return;
+                if (Environment.TickCount64 - start > 1000) throw new TimeoutException("still busy after a second");
+            }
+        }
+
+        private void WriteV4(byte[] buffer)
+        {
+            if (_control != null) _control.SetOutputReport(buffer);
+            else _stream.Write(buffer);
         }
     }
 }

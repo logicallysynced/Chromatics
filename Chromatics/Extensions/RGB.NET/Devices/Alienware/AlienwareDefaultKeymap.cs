@@ -1,3 +1,4 @@
+using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
 using Chromatics.Localization;
 using RGB.NET.Core;
 using System;
@@ -6,90 +7,40 @@ using System.Linq;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    // Best-effort (row, col) → LedId mapping for per-key Alienware
-    // keyboards (V5 notebook, V8 external like AW510K / AW920K).
-    //
-    // The honest situation: Alienware doesn't ship a public per-board
-    // light-index → physical-key table, and T-Troll's open source builds
-    // these from user-supplied registry mappings rather than hardcoding
-    // them. Without hardware to empirically capture the mapping, we
-    // fall back to a standard ANSI 104 enumeration ordered top-to-bottom,
-    // left-to-right — which matches how most matrix keyboards
-    // enumerate firmware-side.
-    //
-    // For the user this means:
-    //   - Highlight / Keybind layers will likely paint roughly the right
-    //     keys on AW510K / AW920K-class boards out of the box.
-    //   - Where firmware enumeration order differs from this assumption,
-    //     keys will paint the wrong physical positions until the user
-    //     remaps them via the Mapping tab.
-    //   - Lights past the first 104 (status bars, side LEDs, logos)
-    //     surface as LedId.Custom105..N for manual placement.
-    //
-    // When community testing confirms a specific board's enumeration
-    // pattern, we can replace this default with a per-PID table.
+    /// <summary>
+    /// The LEDs of a per-key keyboard, with the lights under each key. A keyboard
+    /// that is not in <see cref="AlienwareKeyTables"/> gets a guess: its lights in
+    /// reading order. Keys can then be in the wrong place, and the user moves
+    /// them in the Mappings tab.
+    /// </summary>
     internal static class AlienwareDefaultKeymap
     {
-        public sealed class KeymapEntry
-        {
-            public LedId LedId { get; init; }
-            public Point Location { get; init; }
-            public Size Size { get; init; }
-        }
+        private const float CellSize = 30f;
 
-        // Default ANSI 104 QWERTY layout pulled from Chromatics' shared
-        // KeyLocalization grid (the same data that powers the Logitech
-        // and other per-key keyboard providers). Iterated in row-major
-        // order so light index 0 = top-left key (Escape).
-        public static IReadOnlyList<KeymapEntry> BuildAnsi104(int totalLights, float cellSize = 30f)
+        public sealed record KeymapEntry(LedId LedId, byte[] Lights, Point Location, Size Size);
+
+        public static IReadOnlyList<KeymapEntry> Build(AlienwareClientDefinition def)
         {
             var grid = KeyLocalization.QWERTY_Grid;
-            // Sort by row then column so the enumeration matches the
-            // matrix-scan order the firmware most commonly uses.
-            var ordered = grid
-                .OrderBy(kvp => kvp.Value[0])
-                .ThenBy(kvp => kvp.Value[1])
-                .ToList();
+            var isNotebook = def.ApiVersion == AlienwareApiVersion.PerKeyV5;
+            var keys = AlienwareKeyTables.Find(def.VendorId, def.ProductId) is { } table
+                ? [.. table.Select(key => (key.Key, Lights: isNotebook ? [key.Light, .. AlienwareKeyTables.MoreUnder(key.Light)] : new[] { key.Light }))]
+                : Guess(Math.Max(1, def.LightCount));
 
-            var result = new List<KeymapEntry>(Math.Max(totalLights, ordered.Count));
-            int produced = 0;
-
-            for (int i = 0; i < Math.Min(totalLights, ordered.Count); i++)
+            // Lights that are no ordinary key, such as logos, go in a row below the others.
+            var extraRow = grid.Values.Max(place => place[0]) + 2;
+            var extras = 0;
+            return [.. keys.Select(key =>
             {
-                var (ledId, rc) = (ordered[i].Key, ordered[i].Value);
-                int row = rc[0];
-                int col = rc[1];
-                result.Add(new KeymapEntry
-                {
-                    LedId = ledId,
-                    Location = new Point(col * cellSize, row * cellSize),
-                    Size = new Size(cellSize, cellSize),
-                });
-                produced++;
-            }
+                var (row, column) = grid.TryGetValue(key.Key, out var place) ? (place[0], place[1]) : (extraRow + extras / 24, extras++ % 24);
+                return new KeymapEntry(key.Key, key.Lights, new Point(column * CellSize, row * CellSize), new Size(CellSize, CellSize));
+            })];
+        }
 
-            // Lights past the standard ANSI grid (chassis logos, status
-            // bars, side strips) get Custom* slots arranged in a small
-            // tail row below the keyboard so they're visually distinct
-            // and easy to find in the Mapping tab.
-            int tailRow = (grid.Values.Max(p => p[0]) + 2);
-            int tailCol = 0;
-            int customIndex = 0;
-            for (int i = produced; i < totalLights; i++)
-            {
-                var entry = new KeymapEntry
-                {
-                    LedId = (LedId)((int)LedId.Custom1 + customIndex),
-                    Location = new Point(tailCol * cellSize, tailRow * cellSize),
-                    Size = new Size(cellSize, cellSize),
-                };
-                result.Add(entry);
-                customIndex++;
-                tailCol++;
-                if (tailCol >= 24) { tailCol = 0; tailRow++; }
-            }
-
-            return result;
+        private static List<(LedId Key, byte[] Lights)> Guess(int count)
+        {
+            var keys = KeyLocalization.QWERTY_Grid.OrderBy(key => key.Value[0]).ThenBy(key => key.Value[1]).Select(key => key.Key).ToList();
+            return [.. Enumerable.Range(0, count).Select(i => (i < keys.Count ? keys[i] : LedId.Custom1 + (i - keys.Count), new[] { (byte)i }))];
         }
     }
 }

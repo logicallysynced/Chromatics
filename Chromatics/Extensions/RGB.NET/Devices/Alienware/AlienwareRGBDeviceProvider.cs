@@ -1,6 +1,7 @@
 using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol;
+using Chromatics.Helpers;
 using HidSharp;
 using System;
 using System.Collections.Generic;
@@ -77,6 +78,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         private AlienwareDevice Open(HidDevice hid, AlienwareClientDefinition def, int earlierWithSameName)
         {
             HidStream stream = null;
+            IHidControl control = null;
             try
             {
                 if (!hid.TryOpen(out stream))
@@ -91,14 +93,21 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / 30.0);
 
+                if (def.ApiVersion == AlienwareApiVersion.ZoneV4)
+                {
+                    control = Bus.OpenControl(hid);
+                    if (control == null) Core.Logger.WriteVerbose($"[Alienware] {def.Product}: no access to the control endpoint, so colours go out the other way.");
+                }
+
                 var info = new AlienwareDeviceInfo(def, earlierWithSameName);
-                var device = new AlienwareDevice(MakeId(def.VendorId, def.ProductId, info.IdentityName), info, new AlienwareUpdateQueue(loop, def, stream), def, stream, hid.DevicePath);
+                var device = new AlienwareDevice(MakeId(def.VendorId, def.ProductId, info.IdentityName), info, new AlienwareUpdateQueue(loop, def, stream, control), def, stream, control, hid.DevicePath);
                 PauseIfDisabled(device);
                 Core.Logger.WriteVerbose($"[Alienware] Opened {def.Product} ({def.ApiVersion}, {def.LightCount} addressable lights).");
                 return device;
             }
             catch (Exception ex)
             {
+                control?.Dispose();
                 stream?.Dispose();
                 ReportFailure($"failed to set up {def.Product}", ex);
                 return null;
