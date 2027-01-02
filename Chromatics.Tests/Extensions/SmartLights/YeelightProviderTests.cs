@@ -186,9 +186,9 @@ public sealed class YeelightProviderTests : ProviderTest
         await Wait.UntilAsync(() => lamp["rgb"] == Red);
 
         lamp.CutPower();
-        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Disconnected);
+        await Wait.UntilAsync(() => Devices.SingleOrDefault()?.ConnectionState == DeviceConnectionState.Disconnected);
         lamp.ReturnPower();
-        await Wait.UntilAsync(() => Devices.Single().ConnectionState == DeviceConnectionState.Connected);
+        await Wait.UntilAsync(() => Devices.SingleOrDefault()?.ConnectionState == DeviceConnectionState.Connected);
 
         Assert.Single(lamp.Commands, command => command == "get_prop");
     }

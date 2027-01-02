@@ -151,7 +151,7 @@
                 IsHitTestVisible="False">
             <TextBlock Text="{Binding IdentifyMessage}"
                        Foreground="White"
-                       FontWeight="SemiBold"
+                       FontSize="12"
                        TextWrapping="Wrap" />
         </Border>
 

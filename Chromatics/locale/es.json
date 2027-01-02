@@ -1095,8 +1095,8 @@
   "European (ISO)": "Europeo (ISO)",
   "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.": "Identificar: haz clic en una tecla para hacer parpadear su luz en tu dispositivo. Requiere un dispositivo conectado que esté encendido en Chromatics.",
   "Identify is on. Click a key to blink its light on your device.": "Identificar está activado. Haz clic en una tecla para hacer parpadear su luz en tu dispositivo.",
-  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.": "{0} está parpadeando en tu dispositivo. Haz clic en otra tecla o desactiva Identificar cuando hayas terminado.",
   "Your device has no light for {0}. Click another key.": "Tu dispositivo no tiene luz para {0}. Haz clic en otra tecla.",
   "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 capa de resaltado o atajos de teclado usa las teclas según su letra impresa. ¿Quieres traducirla para que las mismas letras permanezcan iluminadas en tu nueva distribución?",
-  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} capas de resaltado o atajos de teclado usan las teclas según su letra impresa. ¿Quieres traducirlas para que las mismas letras permanezcan iluminadas en tu nueva distribución?"
+  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} capas de resaltado o atajos de teclado usan las teclas según su letra impresa. ¿Quieres traducirlas para que las mismas letras permanezcan iluminadas en tu nueva distribución?",
+  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.": "{0} parpadea en tu dispositivo. Haz clic en otra tecla o vuelve a hacer clic en {0} para desactivar Identificar."
 }

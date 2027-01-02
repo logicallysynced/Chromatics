@@ -1096,8 +1096,8 @@
   "European (ISO)": "유럽식(ISO)",
   "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.": "식별: 키를 클릭하면 기기에서 해당 키의 조명이 깜박입니다. Chromatics에서 켜져 있는 연결된 기기가 필요합니다.",
   "Identify is on. Click a key to blink its light on your device.": "식별이 켜져 있습니다. 키를 클릭하면 기기에서 해당 키의 조명이 깜박입니다.",
-  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.": "기기에서 {0} 키가 깜박이고 있습니다. 다른 키를 클릭하거나, 완료되면 식별을 끄세요.",
   "Your device has no light for {0}. Click another key.": "기기에 {0} 키에 해당하는 조명이 없습니다. 다른 키를 클릭하세요.",
   "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "하나의 하이라이트 또는 키 바인드 레이어가 키에 인쇄된 문자 기준으로 키를 사용합니다. 새 레이아웃에서도 같은 문자에 불이 들어오도록 변환하시겠습니까?",
-  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0}개의 하이라이트 또는 키 바인드 레이어가 키에 인쇄된 문자 기준으로 키를 사용합니다. 새 레이아웃에서도 같은 문자에 불이 들어오도록 변환하시겠습니까?"
+  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0}개의 하이라이트 또는 키 바인드 레이어가 키에 인쇄된 문자 기준으로 키를 사용합니다. 새 레이아웃에서도 같은 문자에 불이 들어오도록 변환하시겠습니까?",
+  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.": "기기에서 {0} 키가 깜박이고 있습니다. 다른 키를 클릭하거나 {0} 키를 다시 클릭하여 식별을 끄세요."
 }

@@ -329,9 +329,16 @@ public class DeviceIdentityTests : IAsyncLifetime
             Assert.Equal(leds[1].Id, Assert.Single(drawn.Keycaps, k => k.IsBlinking).LedType);
             Assert.DoesNotContain(drawn.Keycaps, k => k.IsSelected || k.IsEditing);
 
-            drawn.IsIdentifying = false;
+            drawn.InvokePickKey(leds[1].Id);
+            Assert.False(drawn.IsIdentifying);
             Assert.Equal((40, 40), Shown());
             Assert.DoesNotContain(drawn.Keycaps, k => k.IsBlinking);
+
+            drawn.IsIdentifying = true;
+            drawn.InvokePickKey(leds[1].Id);
+            Assert.Equal((40, 255), Shown());
+            drawn.IsIdentifying = false;
+            Assert.Equal((40, 40), Shown());
         }
         finally
         {

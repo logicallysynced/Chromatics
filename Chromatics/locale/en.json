@@ -798,7 +798,7 @@
     "Reset all keys to default positions":  "Reset all keys to default positions",
     "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.":  "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.",
     "Identify is on. Click a key to blink its light on your device.":  "Identify is on. Click a key to blink its light on your device.",
-    "{0} is blinking on your device. Click another key, or turn Identify off when you are done.":  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.",
+    "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.":  "{0} is blinking on your device. Click another key, or click {0} again to turn Identify off.",
     "Your device has no light for {0}. Click another key.":  "Your device has no light for {0}. Click another key.",
     "Lock / unlock keys for drag repositioning":  "Lock / unlock keys for drag repositioning",
     "Adjust per-device brightness":  "Adjust per-device brightness",
