@@ -21,7 +21,7 @@ public class VirtualKeyboardTests
         await host.AddAsync("Virtual keyboard", () => keyboard.Provider);
 
         var leds = Assert.Single(surface.Devices).Leds.ToList();
-        Assert.Empty(KeyLocalization.GetActiveGrid(KeyboardLocalization.qwerty).Keys.Except(leds.Select(l => l.Id)));
+        Assert.Empty(KeyLocalization.QWERTY_Grid.Keys.Except(leds.Select(l => l.Id)));
         foreach (var a in leds)
             foreach (var b in leds.Where(l => l != a))
                 Assert.False(Overlap(a.Boundary, b.Boundary), $"{a.Id} overlaps {b.Id}");

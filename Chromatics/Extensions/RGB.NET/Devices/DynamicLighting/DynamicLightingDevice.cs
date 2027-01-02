@@ -53,6 +53,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             bool isKeyboard = lamps.Kind == LampArrayKind.Keyboard;
             var assigned = new HashSet<int>();
             var ledIndexByLedId = new Dictionary<LedId, int>();
+            var keys = new Dictionary<LedId, int>();
 
             if (isKeyboard)
             {
@@ -64,9 +65,16 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     if (lampIndex < 0 || lampIndex >= lampCount) continue;
                     if (assigned.Contains(lampIndex)) continue;
 
+                    keys[ledId] = lampIndex;
+                    assigned.Add(lampIndex);
+                }
+
+                NameKeysByPlace(keys, lamps);
+                assigned = [.. keys.Values];
+                foreach (var (ledId, lampIndex) in keys)
+                {
                     AddLed(leds, lamps, lampIndex, ledId, MmToUnits);
                     ledIndexByLedId[ledId] = lampIndex;
-                    assigned.Add(lampIndex);
                 }
             }
 
@@ -86,6 +94,62 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             }
 
             updateQueue.SetLedIndexMap(ledIndexByLedId);
+        }
+
+        // A LedId names a place on a US keyboard, but Windows may look a key up by
+        // its own code, which moves with the layout. These give the code at each
+        // place. Invalid means no code of ours is there.
+        private static readonly Dictionary<LedId, LedId> _codesOnAzerty = new()
+        {
+            [LedId.Keyboard_Q] = LedId.Keyboard_A,
+            [LedId.Keyboard_A] = LedId.Keyboard_Q,
+            [LedId.Keyboard_W] = LedId.Keyboard_Z,
+            [LedId.Keyboard_Z] = LedId.Keyboard_W,
+            [LedId.Keyboard_SemicolonAndColon] = LedId.Keyboard_M,
+            [LedId.Keyboard_M] = LedId.Keyboard_CommaAndLessThan,
+            [LedId.Keyboard_CommaAndLessThan] = LedId.Keyboard_PeriodAndBiggerThan,
+            [LedId.Keyboard_PeriodAndBiggerThan] = LedId.Keyboard_SlashAndQuestionMark,
+            [LedId.Keyboard_SlashAndQuestionMark] = LedId.Invalid,
+            [LedId.Keyboard_MinusAndUnderscore] = LedId.Keyboard_BracketLeft,
+            [LedId.Keyboard_BracketLeft] = LedId.Keyboard_BracketRight,
+            [LedId.Keyboard_BracketRight] = LedId.Keyboard_SemicolonAndColon,
+            [LedId.Keyboard_ApostropheAndDoubleQuote] = LedId.Keyboard_GraveAccentAndTilde,
+            [LedId.Keyboard_GraveAccentAndTilde] = LedId.Keyboard_ApostropheAndDoubleQuote,
+        };
+
+        private static readonly Dictionary<LedId, LedId> _codesOnQwertz = new()
+        {
+            [LedId.Keyboard_Y] = LedId.Keyboard_Z,
+            [LedId.Keyboard_Z] = LedId.Keyboard_Y,
+            [LedId.Keyboard_BracketLeft] = LedId.Keyboard_SemicolonAndColon,
+            [LedId.Keyboard_SemicolonAndColon] = LedId.Keyboard_GraveAccentAndTilde,
+            [LedId.Keyboard_GraveAccentAndTilde] = LedId.Keyboard_Backslash,
+            [LedId.Keyboard_Backslash] = LedId.Keyboard_SlashAndQuestionMark,
+            [LedId.Keyboard_SlashAndQuestionMark] = LedId.Keyboard_MinusAndUnderscore,
+            [LedId.Keyboard_MinusAndUnderscore] = LedId.Keyboard_BracketLeft,
+            [LedId.Keyboard_BracketRight] = LedId.Keyboard_EqualsAndPlus,
+            [LedId.Keyboard_EqualsAndPlus] = LedId.Keyboard_BracketRight,
+        };
+
+        // The lamp positions tell which way Windows looked the keys up.
+        public static void NameKeysByPlace(Dictionary<LedId, int> keys, ILamps lamps)
+        {
+            float? Y(LedId key) => keys.TryGetValue(key, out int lamp) ? lamps.PositionOf(lamp)?.Y : null;
+
+            bool IsInRowOf(LedId key, LedId row, LedId otherRow) =>
+                Y(key) is { } y && Y(row) is { } same && Y(otherRow) is { } other
+                && System.Math.Abs(y - same) < System.Math.Abs(y - other);
+
+            var codes = IsInRowOf(LedId.Keyboard_Q, LedId.Keyboard_G, LedId.Keyboard_T) ? _codesOnAzerty
+                : IsInRowOf(LedId.Keyboard_Y, LedId.Keyboard_B, LedId.Keyboard_T) ? _codesOnQwertz : null;
+            if (codes == null) return;
+
+            var found = new Dictionary<LedId, int>(keys);
+            foreach (var (place, code) in codes)
+            {
+                if (found.TryGetValue(code, out int lamp)) keys[place] = lamp;
+                else keys.Remove(place);
+            }
         }
 
         private void AddLed(LedCollection.Builder leds, ILamps lamps, int lampIndex, LedId ledId, float mmToUnits)

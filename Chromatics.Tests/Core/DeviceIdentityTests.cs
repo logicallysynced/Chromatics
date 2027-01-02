@@ -301,6 +301,105 @@ public class DeviceIdentityTests : IAsyncLifetime
         VirtualDeviceViewModel Drawn() => mappings.VirtualDevices.Single(d => d.DeviceId == Id("Pad"));
     }
 
+    [Fact]
+    public async Task Identify_BlinksTheClickedLightOverEverythingUntilItIsOff()
+    {
+        await PlugAsync("Pad", "a");
+        var surface = RGBController.GetLiveSurfaces();
+        var leds = Device("a")!.Leds.ToList();
+        using var mappings = new MappingViewModel();
+        mappings.RefreshDevices(RGBController.GetLiveDevices());
+        mappings.SelectedDevice = mappings.Devices.Single(d => d.DeviceId == Id("Pad"));
+        var drawn = mappings.SelectedVirtualDevice!;
+        var raid = new EffectLedGroup(surface, leds) { ZIndex = 700, Brush = new SolidColorBrush(Rgb.Of(40, 0, 0)) };
+        try
+        {
+            Assert.True(drawn.CanIdentify);
+            drawn.IsIdentifying = true;
+            Assert.Equal((40, 40), Shown());
+
+            drawn.InvokePickKey(leds[0].Id);
+            Assert.Equal((255, 40), Shown());
+            await Wait.UntilAsync(() => Shown() == (0, 40));
+            await Wait.UntilAsync(() => Shown() == (255, 40));
+            Assert.Equal(leds[0].Id, Assert.Single(drawn.Keycaps, k => k.IsBlinking).LedType);
+
+            drawn.InvokePickKey(leds[1].Id);
+            Assert.Equal((40, 255), Shown());
+            Assert.Equal(leds[1].Id, Assert.Single(drawn.Keycaps, k => k.IsBlinking).LedType);
+            Assert.DoesNotContain(drawn.Keycaps, k => k.IsSelected || k.IsEditing);
+
+            drawn.IsIdentifying = false;
+            Assert.Equal((40, 40), Shown());
+            Assert.DoesNotContain(drawn.Keycaps, k => k.IsBlinking);
+        }
+        finally
+        {
+            raid.Detach();
+        }
+
+        (int, int) Shown()
+        {
+            surface.Update();
+            return (Red(0), Red(1));
+        }
+        int Red(int led) => (int)Math.Round(leds[led].Color.R * 255);
+    }
+
+    [Theory]
+    [InlineData("another device")]
+    [InlineData("leaving the tab")]
+    [InlineData("turned off")]
+    [InlineData("unplugged")]
+    [InlineData("closed")]
+    public async Task Identify_StopsByItself(string reason)
+    {
+        await PlugAsync("Pad", "a");
+        await PlugAsync("Pad", "b");
+        var surface = RGBController.GetLiveSurfaces();
+        var led = Device("a")!.Leds.First();
+        var mappings = new MappingViewModel();
+        mappings.RefreshDevices(RGBController.GetLiveDevices());
+        mappings.SelectedDevice = mappings.Devices.Single(d => d.DeviceId == Id("Pad"));
+        var drawn = mappings.SelectedVirtualDevice!;
+        var below = new EffectLedGroup(surface, [led]) { Brush = new SolidColorBrush(Rgb.Of(40, 0, 0)) };
+        try
+        {
+            drawn.IsIdentifying = true;
+            drawn.InvokePickKey(led.Id);
+            surface.Update();
+            Assert.NotEqual(40, Red());
+
+            switch (reason)
+            {
+                case "another device": mappings.SelectedDevice = mappings.Devices.Single(d => d.DeviceId == Id("Pad1")); break;
+                case "leaving the tab": mappings.StopIdentifying(); break;
+                case "turned off": mappings.IsSelectedDeviceEnabled = false; break;
+                case "closed": mappings.Dispose(); break;
+                case "unplugged":
+                    await UnplugAsync("a");
+                    await Wait.UntilAsync(() => RGBController.GetLiveDevices().TryGetValue(Id("Pad"), out var d) && d.ConnectionState == DeviceConnectionState.Disconnected);
+                    mappings.RefreshDevices(RGBController.GetLiveDevices());
+                    break;
+            }
+
+            Assert.False(drawn.IsIdentifying);
+            Assert.Equal(reason is not ("turned off" or "unplugged"), drawn.CanIdentify);
+            Assert.DoesNotContain(drawn.Keycaps, k => k.IsBlinking);
+            if (reason is "unplugged" or "turned off") return;
+            surface.Update();
+            Assert.Equal(40, Red());
+        }
+        finally
+        {
+            below.Detach();
+            mappings.Dispose();
+            MappingLayers.SetDeviceDisabled(Id("Pad"), false);
+        }
+
+        int Red() => (int)Math.Round(led.Color.R * 255);
+    }
+
     // Effects follow the positions the user dragged the keys to in the Mappings tab.
     [Fact]
     public async Task ASecondTwin_UsesItsOwnKeyPositions()

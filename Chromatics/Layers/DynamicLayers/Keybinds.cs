@@ -3,6 +3,7 @@ using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Helpers;
 using Chromatics.Interfaces;
+using Chromatics.Localization;
 using Chromatics.Models;
 using RGB.NET.Core;
 using RGB.NET.Rendering;
@@ -88,7 +89,7 @@ namespace Chromatics.Layers
                         groups[led] = group;
                     }
 
-                    if (colors.TryGetValue(LedKeyHelper.LedIdToHotbarKeyConverter(led.Id), out var color))
+                    if (colors.TryGetValue(GetKeyName(led.Id), out var color))
                         Paint(group, color);
                     // While Ctrl, Alt or Shift is held, keys without a binding for it
                     // keep their colour.
@@ -112,6 +113,10 @@ namespace Chromatics.Layers
             if (!_groups.Remove(layerID, out var groups)) return;
             foreach (var group in groups.Values) group.Detach();
         }
+
+        // The game names a key by what is printed on it.
+        private static string GetKeyName(LedId led) =>
+            KeyLocalization.MovedKeyName(led, AppSettings.GetSettings().keyboardLayout) ?? LedKeyHelper.LedIdToHotbarKeyConverter(led);
 
         private static void Paint(EffectLedGroup group, Color color)
         {

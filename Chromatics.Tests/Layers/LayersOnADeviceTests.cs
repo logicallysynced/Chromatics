@@ -99,6 +99,30 @@ public sealed class LayersOnADeviceTests : IAsyncLifetime
         Assert.Equal([ready, unused, unused, unused], Shown());
     }
 
+    // The keys are at the places of the US keys Q, W, E and R.
+    [Theory]
+    [InlineData(KeyboardLocalization.qwerty, "Q", "W")]
+    [InlineData(KeyboardLocalization.qwertz, "Q", "W")]
+    [InlineData(KeyboardLocalization.azerty, "A", "Z")]
+    public void Keybinds_LightTheKeyWithThatLetterPrintedOnIt(KeyboardLocalization layout, string first, string second)
+    {
+        string ready = Hex(_palette.HotbarReady), unused = Hex(_palette.KeybindDisabled);
+        var settings = AppSettings.GetSettings();
+        var before = settings.keyboardLayout;
+        settings.keyboardLayout = layout;
+        try
+        {
+            KeybindsProcessor.Instance.Show(_layer, [Action(first)], Modifiers.None);
+            Assert.Equal([ready, unused, unused, unused], Shown());
+            KeybindsProcessor.Instance.Show(_layer, [Action(second)], Modifiers.None);
+            Assert.Equal([unused, ready, unused, unused], Shown());
+        }
+        finally
+        {
+            settings.keyboardLayout = before;
+        }
+    }
+
     [Fact]
     public void Keybinds_WithoutGameData_TheKeysStay()
     {

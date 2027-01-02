@@ -134,6 +134,41 @@ public class SavedFilesTests : IDisposable
         Assert.Equal(3, MappingLayers.GetDeviceLayoutOverrides(_device)[(LedId)0x00F00001].X);
     }
 
+    // Versions before 4.5.43 lit W, A, S and D on AZERTY instead of the movement keys.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyTheUntouchedOldMovementKeysOfAzertyAreCorrected(bool imported)
+    {
+        var old = LedKeyHelper.OldDefaultKeys_ReactiveWeather_AZERTY;
+        var changed = new Dictionary<int, LedId>(old) { [1] = LedId.Keyboard_P };
+        Add(1, DynamicLayerType.ReactiveWeatherHighlight, old);
+        Add(2, DynamicLayerType.ReactiveWeatherHighlight, changed);
+        Add(3, DynamicLayerType.Highlight, old);
+        var file = Path.Combine(_folder, "old.chromatics4");
+
+        MappingLayers.RemoveLayer(_layer);
+        if (imported)
+        {
+            MappingLayers.ExportMappingsToPath(file);
+            Import("old.chromatics4", _device, RGBDeviceType.Keyboard);
+        }
+        else
+        {
+            MappingLayers.SaveMappings();
+            Assert.True(MappingLayers.LoadMappings());
+        }
+
+        Assert.Equal(LedKeyHelper.DefaultKeys_ReactiveWeather, KeysOf(1));
+        Assert.Equal(changed, KeysOf(2));
+        Assert.Equal(old, KeysOf(3));
+
+        void Add(int zindex, DynamicLayerType type, Dictionary<int, LedId> keys) =>
+            MappingLayers.AddLayer(zindex, LayerType.DynamicLayer, _device, RGBDeviceType.Keyboard, (int)type, zindex, true, new(keys), false, LayerModes.None);
+        Dictionary<int, LedId> KeysOf(int zindex) =>
+            MappingLayers.GetLayers().Values.Single(l => l.deviceType == RGBDeviceType.Keyboard && l.zindex == zindex).deviceLeds;
+    }
+
     // Export, change the setup, import.
     private void Import(string name, Guid deviceId, RGBDeviceType type)
     {

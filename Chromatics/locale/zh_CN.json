@@ -963,8 +963,6 @@
   "EVision (Beta)": "EVision（测试版）",
   "QMK (Beta)": "QMK（测试版）",
   "Update layer key assignments?": "要更新层按键分配吗？",
-  "1 Highlight layer references keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 个高亮层按键是按其印刷字母引用的。要转换它，以便在新布局上相同的字母保持点亮吗？",
-  "{0} Highlight layers reference keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} 个高亮层按键是按其印刷字母引用的。要转换它们，以便在新布局上相同的字母保持点亮吗？",
   "Update layers": "更新层",
   "Keep as-is": "保持原样",
   "Focus Target HP": "焦点目标生命值",
@@ -1094,5 +1092,11 @@
   "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "“映射”标签页中的键盘形状。ISO 键盘有一个较高的 Enter 键，并且在左 Shift 键旁边有一个额外的键。“自动”会询问键盘；如果无法判断，则使用你的键盘布局。",
   "Automatic": "自动",
   "US (ANSI)": "美式 (ANSI)",
-  "European (ISO)": "欧洲 (ISO)"
+  "European (ISO)": "欧洲 (ISO)",
+  "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.": "识别：点击一个按键，使其在你的设备上的灯光闪烁。需要已连接且已在 Chromatics 中开启的设备。",
+  "Identify is on. Click a key to blink its light on your device.": "识别已开启。点击一个按键，使其在你的设备上的灯光闪烁。",
+  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.": "{0} 正在你的设备上闪烁。点击另一个按键，或在完成后关闭识别。",
+  "Your device has no light for {0}. Click another key.": "你的设备没有 {0} 对应的灯光。请点击另一个按键。",
+  "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 个高亮或按键绑定层按键帽上印刷的字母来使用按键。是否将其转换，以便相同的字母在新布局中保持亮起？",
+  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} 个高亮或按键绑定层按键帽上印刷的字母来使用按键。是否将它们转换，以便相同的字母在新布局中保持亮起？"
 }

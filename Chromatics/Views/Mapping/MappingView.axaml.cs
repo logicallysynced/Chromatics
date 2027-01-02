@@ -72,6 +72,7 @@ namespace Chromatics.Views.Mapping
             if (isOpen) _deviceHold ??= RGBController.Control.Hold();
             else
             {
+                (DataContext as MappingViewModel)?.StopIdentifying();
                 _deviceHold?.Dispose();
                 _deviceHold = null;
             }

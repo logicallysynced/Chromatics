@@ -964,8 +964,6 @@
   "EVision (Beta)": "EVision（ベータ版）",
   "QMK (Beta)": "QMK（ベータ版）",
   "Update layer key assignments?": "レイヤーのキー割り当てを更新しますか？",
-  "1 Highlight layer references keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1つのハイライトレイヤーが、印字された文字でキーを参照しています。新しいレイアウトでも同じ文字のキーが点灯するように変換しますか？",
-  "{0} Highlight layers reference keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0}個のハイライトレイヤーが、印字された文字でキーを参照しています。新しいレイアウトでも同じ文字のキーが点灯するように変換しますか？",
   "Update layers": "レイヤーを更新",
   "Keep as-is": "そのままにする",
   "Focus Target HP": "フォーカスターゲットのHP",
@@ -1095,5 +1093,11 @@
   "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "「マッピング」タブでのキーボードの形状です。ISO キーボードには縦長の Enter キーがあり、左 Shift の隣に追加のキーがあります。「自動」ではキーボードに問い合わせ、判別できない場合はキーボードレイアウトを使用します。",
   "Automatic": "自動",
   "US (ANSI)": "米国 (ANSI)",
-  "European (ISO)": "欧州 (ISO)"
+  "European (ISO)": "欧州 (ISO)",
+  "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.": "識別: キーをクリックすると、デバイス上のそのキーのライトが点滅します。Chromatics で電源がオンになっている接続済みデバイスが必要です。",
+  "Identify is on. Click a key to blink its light on your device.": "識別がオンです。キーをクリックすると、デバイス上のそのキーのライトが点滅します。",
+  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.": "デバイス上で {0} が点滅しています。別のキーをクリックするか、完了したら識別をオフにしてください。",
+  "Your device has no light for {0}. Click another key.": "お使いのデバイスには {0} のライトがありません。別のキーをクリックしてください。",
+  "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 個のハイライトまたはキーバインドのレイヤーは、キーに印字された文字に基づいてキーを使用しています。新しいレイアウトでも同じ文字が点灯し続けるように変換しますか？",
+  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} 個のハイライトまたはキーバインドのレイヤーは、キーに印字された文字に基づいてキーを使用しています。新しいレイアウトでも同じ文字が点灯し続けるように変換しますか？"
 }

@@ -13,6 +13,7 @@ The long-lived services behind the app: the game connection and loop, the device
 - `DeviceControl.cs`: decides when the devices go back to their own apps because FFXIV is not running, and when to take them back.
 - `GameController.cs`: attaches to the game, runs the loop, detects the title screen and hands each layer to its processor.
 - `KeyController.cs`: tracks Ctrl, Alt and Shift with a global keyboard hook.
+- `LightIdentifier.cs`: blinks one light over everything else, for Identify in the Mappings tab.
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
 - `RGBController.cs`: owns the RGB.NET surface, gives each device its saved id, layout and brightness, and holds the active palette, effect settings and running effect groups.
 - `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.

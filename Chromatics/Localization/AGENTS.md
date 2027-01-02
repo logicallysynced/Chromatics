@@ -7,7 +7,7 @@ Translation lookup for the UI and the keyboard layout tables. Parent guide: [Chr
 
 ## Files
 
-- `KeyLocalization.cs`: virtual keyboard key lists and row and column grids for QWERTY, QWERTZ and AZERTY.
+- `KeyLocalization.cs`: virtual keyboard key lists for QWERTY, QWERTZ and AZERTY, and the row and column grid they share.
 - `LocalizationService.cs`: loads the chosen locale JSON and looks up text. A missing key returns the key itself.
 - `TrExtension.cs`: the `{loc:Tr}` AXAML extension, which updates text when the language changes.
 
@@ -39,10 +39,10 @@ Locale files are `en`, `de`, `es`, `fr`, `ja`, `ko` and `zh_CN`. Everything in `
 
 Key sizes are those of a full-size keyboard. One key unit is 35: a width of 30 plus 5 of padding, so a key of 1.5 units is 47.5 wide. Change all three lists together. `GetIsoKeys` turns a list into the ISO shape.
 
-Saved layers store LED ids, so changing the layout has to remap them. QWERTY is the pivot, and the QWERTZ and AZERTY tables swap keys in pairs. Applying one twice must return the original key.
+A `LedId` names a place on a US keyboard, not the printed letter. The key left of W's place is `Keyboard_Q` on every layout, and an AZERTY list labels it "A". So all layouts share `QWERTY_Grid`, and a key keeps its light when the layout changes.
 
-- The remap table is `_layoutSwapsFromQwerty` in `Layers/MappingLayers.cs`. Keep it in step with the grid swaps here.
-- Keep the derived grids lazy. `QWERTY_Grid` is declared after them, so an eager initialiser would read null.
+- `MovedKeyName` gives the letter printed on a key that differs from QWERTY. Keep it in step with the lists.
+- Highlight and Keybinds layers follow letters, so a layout change offers to remap them. The table is `_layoutSwapsFromQwerty` in `Layers/MappingLayers.cs`. It swaps keys in pairs, and applying it twice must return the original key.
 - `GetLocalizedKeys` returns the shared list. Do not change it or its keys.
 
 Hotbar key names come from the game in the client's language. `HotbarModifierParser` in [Helpers](../Helpers/AGENTS.md) has to know each language's words for Ctrl, Alt and Shift.

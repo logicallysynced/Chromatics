@@ -62,6 +62,40 @@ public class DynamicLightingProviderTests : ProviderTest
         await Wait.UntilAsync(() => keyboard.Shown.Select(c => (int)c.R).SequenceEqual([3, 2, 3, 1, 3]));
     }
 
+    // Each row lists the US key at a place. The codes are what Windows calls the key there.
+    private static readonly string[][] _places =
+    [
+        ["GraveAccentAndTilde", "MinusAndUnderscore", "EqualsAndPlus"],
+        ["Q", "W", "T", "Y", "BracketLeft", "BracketRight", "Backslash"],
+        ["A", "G", "SemicolonAndColon", "ApostropheAndDoubleQuote"],
+        ["Z", "B", "M", "CommaAndLessThan", "PeriodAndBiggerThan", "SlashAndQuestionMark"],
+    ];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Q=A A=Q W=Z Z=W SemicolonAndColon=M M=CommaAndLessThan CommaAndLessThan=PeriodAndBiggerThan " +
+        "PeriodAndBiggerThan=SlashAndQuestionMark SlashAndQuestionMark= MinusAndUnderscore=BracketLeft BracketLeft=BracketRight " +
+        "BracketRight=SemicolonAndColon ApostropheAndDoubleQuote=GraveAccentAndTilde GraveAccentAndTilde=ApostropheAndDoubleQuote")]
+    [InlineData("Y=Z Z=Y BracketLeft=SemicolonAndColon SemicolonAndColon=GraveAccentAndTilde GraveAccentAndTilde=Backslash " +
+        "Backslash=SlashAndQuestionMark SlashAndQuestionMark=MinusAndUnderscore MinusAndUnderscore=BracketLeft " +
+        "BracketRight=EqualsAndPlus EqualsAndPlus=BracketRight")]
+    public void KeysAreNamedByTheirPlaceWhicheverWayWindowsFindsThem(string moved)
+    {
+        var codes = moved.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => m.Split('=')).ToDictionary(m => m[0], m => m[1]);
+        var places = _places.SelectMany((row, y) => row.Select((name, x) => (Name: name, X: (float)x, Y: (float)y))).ToList();
+        var lamps = new FakeLamps("keyboard", "Board", Hp, places.Count, LampArrayKind.Keyboard) { Place = lamp => (places[lamp].X, places[lamp].Y) };
+        var keys = new Dictionary<LedId, int>();
+        for (int lamp = 0; lamp < places.Count; lamp++)
+            if (codes.GetValueOrDefault(places[lamp].Name, places[lamp].Name) is { Length: > 0 } code) keys[Key(code)] = lamp;
+
+        DynamicLightingDevice.NameKeysByPlace(keys, lamps);
+
+        var expected = places.Select((place, lamp) => (place.Name, lamp)).Where(p => codes.GetValueOrDefault(p.Name) != "");
+        Assert.Equal(expected.Select(p => (Key(p.Name), p.lamp)), keys.Select(k => (k.Key, k.Value)).OrderBy(k => k.Value));
+
+        static LedId Key(string name) => Enum.Parse<LedId>("Keyboard_" + name);
+    }
+
     // The call always takes as many entries as there are lamps.
     [Fact]
     public async Task OnlyLampsThatChanged_AreSent()

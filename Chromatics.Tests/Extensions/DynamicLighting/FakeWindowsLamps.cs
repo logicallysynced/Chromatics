@@ -90,7 +90,9 @@ internal sealed class FakeLamps(string path, string name, int vendorId, int coun
 
     public int[] FindKey(VirtualKey key) => Keys.GetValueOrDefault(key, []);
 
-    public (float X, float Y)? PositionOf(int lamp) => lamp == 0 ? null : (lamp, 2 * lamp);
+    public Func<int, (float X, float Y)?> Place { get; init; } = lamp => lamp == 0 ? null : (lamp, 2 * lamp);
+
+    public (float X, float Y)? PositionOf(int lamp) => Place(lamp);
 
     public void Show(WinColor[] colors, int[] indices)
     {

@@ -26,6 +26,8 @@ internal static class EffectRecorder
         new("three lights") { StripLights = 3 },
     ];
 
+    private static readonly string[] _byLight = [nameof(PulseDecorator), nameof(BPMPWMDecorator), nameof(BPMSINDecorator)];
+
     public static IEnumerable<string> Names() =>
         typeof(EffectRandom).Assembly.GetTypes()
             .Where(t => t.IsPublic && !t.IsAbstract && t != typeof(AudioVisualizerEffect) && EffectStage.IsEffect(t))
@@ -44,7 +46,7 @@ internal static class EffectRecorder
             foreach (var variant in _variants)
             {
                 settings.keyboardLayout = variant.Keyboard ?? KeyboardLocalization.qwerty;
-                recorded.Add(Play(effect, variant));
+                recorded.Add(Play(effect, variant with { LettersMove = _byLight.Contains(effect) }));
             }
             return recorded;
         }

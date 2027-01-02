@@ -31,6 +31,7 @@ namespace Chromatics.ViewModels.Mapping
         [ObservableProperty] private IBrush _fillBrush;
         [ObservableProperty] private bool _isSelected;
         [ObservableProperty] private bool _isEditing;
+        [ObservableProperty] private bool _isBlinking;
         [ObservableProperty] private string _editIndex;
 
         public KeycapViewModel(string label, LedId ledType, double x, double y, double width, double height)

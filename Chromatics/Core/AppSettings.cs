@@ -153,13 +153,8 @@ namespace Chromatics.Core
         public KeyboardLocalization OldLayout { get; }
         public KeyboardLocalization NewLayout { get; }
 
-        // True when the user agreed to translate stored Highlight-layer
-        // LedIds across the swap so a layer built around "Y" on QWERTY
-        // continues to reference the "Y" label on QWERTZ. False when the
-        // user declined the prompt (or no Highlight layers would have been
-        // affected, so the prompt was skipped). Virtual-keyboard rebuild
-        // and layer-VM refresh run either way - only the LedId translation
-        // is gated on this flag.
+        // True when the user agreed to move Highlight and Keybinds layers along
+        // with their letters.
         public bool RemapLayers { get; }
 
         public KeyboardLayoutChangedEventArgs(KeyboardLocalization oldLayout, KeyboardLocalization newLayout, bool remapLayers = true)

@@ -48,6 +48,7 @@ namespace Chromatics.ViewModels.Mapping
         // devices are released or its provider is off.
         private Guid? _wantedDevice;
         private bool _isRefreshingDevices;
+        private readonly LightIdentifier _identifier = new(RGBController.GetLiveSurfaces());
         private readonly Dictionary<int, LedId> _pendingKeySelection = new();
 
         // Suppresses OnIsSelectedDeviceEnabledChanged while RefreshIsDeviceEnabled
@@ -156,6 +157,15 @@ namespace Chromatics.ViewModels.Mapping
             GameController.jobChanged -= OnJobChanged;
             LocalizationService.Instance.PropertyChanged -= OnLocalizationVersionChanged;
             RGBController.ClearAvaloniaPreviewCallback();
+            StopIdentifying();
+            _identifier.Dispose();
+        }
+
+        // Also runs when a replugged device gets a new picture.
+        partial void OnSelectedVirtualDeviceChanged(VirtualDeviceViewModel oldValue, VirtualDeviceViewModel newValue)
+        {
+            if (oldValue != null) oldValue.IsIdentifying = false;
+            RefreshCanIdentify();
         }
 
         partial void OnSelectedDeviceChanged(DeviceOptionItem value)
@@ -184,8 +194,28 @@ namespace Chromatics.ViewModels.Mapping
             }
         }
 
+        public void StopIdentifying()
+        {
+            if (SelectedVirtualDevice != null) SelectedVirtualDevice.IsIdentifying = false;
+        }
+
+        private void RefreshCanIdentify()
+        {
+            if (SelectedVirtualDevice != null)
+                SelectedVirtualDevice.CanIdentify = IsSelectedDeviceEnabled && SelectedDevice is { IsConnected: true };
+        }
+
+        private bool BlinkLight(Guid deviceId, LedId? ledId)
+        {
+            Led led = null;
+            if (ledId != null && _connectedDevices != null && _connectedDevices.TryGetValue(deviceId, out var device))
+                led = device.Leds.FirstOrDefault(l => l.Id == ledId);
+            return _identifier.Blink(led);
+        }
+
         partial void OnIsSelectedDeviceEnabledChanged(bool value)
         {
+            RefreshCanIdentify();
             if (_suspendDeviceEnabledSync) return;
             if (_connectedDevices == null || SelectedDevice == null) return;
             if (!_connectedDevices.TryGetValue(SelectedDevice.DeviceId, out var device)) return;
@@ -317,14 +347,9 @@ namespace Chromatics.ViewModels.Mapping
 
             if (deviceType == RGBDeviceType.Keyboard)
             {
-                var layout = AppSettings.GetSettings().keyboardLayout;
-                var reactiveWeatherKeys = layout == KeyboardLocalization.azerty
-                    ? LedKeyHelper.DefaultKeys_ReactiveWeather_AZERTY
-                    : LedKeyHelper.DefaultKeys_ReactiveWeather_QWERTY;
-
                 MappingLayers.AddLayer(MappingLayers.CountLayers(), LayerType.DynamicLayer, deviceId, deviceType,
                     (int)DynamicLayerType.ReactiveWeatherHighlight, z++, true,
-                    new Dictionary<int, LedId>(reactiveWeatherKeys), true, LayerModes.Interpolate);
+                    new Dictionary<int, LedId>(LedKeyHelper.DefaultKeys_ReactiveWeather), true, LayerModes.Interpolate);
 
                 MappingLayers.AddLayer(MappingLayers.CountLayers(), LayerType.DynamicLayer, deviceId, deviceType,
                     (int)DynamicLayerType.Keybinds, z++, true,
@@ -653,6 +678,7 @@ namespace Chromatics.ViewModels.Mapping
             }
 
             vdvm.SetPickKeyCallback(PickKey);
+            vdvm.SetBlinkCallback(led => BlinkLight(deviceId, led));
             return vdvm;
         }
 
@@ -838,6 +864,7 @@ namespace Chromatics.ViewModels.Mapping
             finally
             {
                 _suspendDeviceEnabledSync = false;
+                RefreshCanIdentify();
             }
         }
 

@@ -16,7 +16,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         // Mappings tab), and finally a synthetic default grid.
         public static (Dictionary<LedId, int[]> grid, int maxRow, int maxCol) GetGrid(EffectLedGroup ledGroup)
         {
-            var kbGrid = KeyLocalization.GetActiveGrid(AppSettings.GetSettings().keyboardLayout);
+            var kbGrid = KeyLocalization.QWERTY_Grid;
             if (HasCoverage(ledGroup, kbGrid))
             {
                 int maxR = kbGrid.Values.Max(p => p[0]);

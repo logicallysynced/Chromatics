@@ -160,12 +160,7 @@ namespace Chromatics.Layers
                         { LedId.Keyboard_A, LedId.Keyboard_Q },
                         { LedId.Keyboard_W, LedId.Keyboard_Z },
                         { LedId.Keyboard_Z, LedId.Keyboard_W },
-                        // M moves from the QWERTY shift row to the AZERTY
-                        // home row (label position alongside ;/: on QWERTY).
-                        // Keyboard_M ↔ Keyboard_SemicolonAndColon so a
-                        // Highlight layer made by clicking "M" on QWERTY
-                        // lights up the home-row "M" label after switching
-                        // to AZERTY.
+                        // M is at the end of the home row on AZERTY.
                         { LedId.Keyboard_M, LedId.Keyboard_SemicolonAndColon },
                         { LedId.Keyboard_SemicolonAndColon, LedId.Keyboard_M },
                     }
@@ -185,17 +180,15 @@ namespace Chromatics.Layers
             return toSwap.TryGetValue(canonical, out var t) ? t : canonical;
         }
 
-        // Counts how many keyboard DynamicLayers hold at least one LedId
-        // that would actually change in a from -> to layout swap. Powers
-        // the "Update your layer key assignments?" prompt in Settings -
-        // the prompt is skipped entirely when this returns 0 so the user
-        // never sees a confirm dialog that wouldn't change anything.
-        //
-        // Every dynamic layer subtype is in scope - Highlight (user
-        // letter picks), Keybinds, HP / MP / Target HP / Castbar,
-        // job gauges, ReactiveWeatherHighlight, etc. The user decides
-        // via the confirm prompt whether to translate everything or
-        // keep the physical positions; this counter is just the trigger.
+        // Highlight and Keybinds layers are chosen by letter. The others light a
+        // place, such as the movement keys or a row used as a bar, and have to
+        // stay there.
+        private static bool FollowsLetters(Layer layer) =>
+            layer.deviceType == RGBDeviceType.Keyboard && layer.rootLayerType == LayerType.DynamicLayer
+            && layer.layerTypeindex is (int)DynamicLayerType.Highlight or (int)DynamicLayerType.Keybinds;
+
+        // The layers a layout change would alter. Settings only asks about
+        // updating them when there are any.
         public static int CountLayoutSwapAffectedLayers(KeyboardLocalization from, KeyboardLocalization to)
         {
             if (from == to) return 0;
@@ -205,9 +198,8 @@ namespace Chromatics.Layers
             foreach (var kvp in _layers)
             {
                 var layer = kvp.Value;
-                if (layer.deviceType != RGBDeviceType.Keyboard) continue;
+                if (!FollowsLetters(layer)) continue;
                 if (layer.deviceLeds == null || layer.deviceLeds.Count == 0) continue;
-                if (layer.rootLayerType != LayerType.DynamicLayer) continue;
 
                 foreach (var entry in layer.deviceLeds)
                 {
@@ -221,18 +213,8 @@ namespace Chromatics.Layers
             return count;
         }
 
-        // Called when the user accepts the "Update layer key assignments?"
-        // confirm in Settings after a keyboard-layout swap. Translates each
-        // keyboard DynamicLayer's deviceLeds through the swap table so a
-        // layer the user built by clicking "Y" on QWERTY continues to light
-        // the "Y" label after switching to QWERTZ. Every dynamic subtype is
-        // in scope - the user's confirm answer is the gate, not the layer
-        // type. SettingsViewModel.SelectedKeyboardLayout fires the prompt
-        // and only invokes this when the user picks "Update layers"; if they
-        // pick "Keep as-is" the call is skipped and the physical positions
-        // stay put. Base layers are full-keyboard fills, so swap is a
-        // no-op there. Effect layers paint via their own processors and
-        // don't carry stored letter LedIds either.
+        // Moves the keys of letter layers, so that a layer with Y on QWERTY still
+        // has Y on QWERTZ. Settings asks the user first.
         public static void RemapLedIdsForLayoutChange(KeyboardLocalization from, KeyboardLocalization to)
         {
             if (from == to) return;
@@ -241,9 +223,8 @@ namespace Chromatics.Layers
             foreach (var kvp in _layers)
             {
                 var layer = kvp.Value;
-                if (layer.deviceType != RGBDeviceType.Keyboard) continue;
+                if (!FollowsLetters(layer)) continue;
                 if (layer.deviceLeds == null || layer.deviceLeds.Count == 0) continue;
-                if (layer.rootLayerType != LayerType.DynamicLayer) continue;
 
                 var remapped = new Dictionary<int, LedId>(layer.deviceLeds.Count);
                 var changed = false;
@@ -492,6 +473,7 @@ namespace Chromatics.Layers
             if (tempLayers == null) return false;
 
             SanitizeLayerTypeIndexes(tempLayers);
+            RestoreMovementKeys(tempLayers);
 
             // Device layout overrides live in a separate top-level field in the
             // V3 file, so they come through as-is without going near the layer
@@ -584,6 +566,22 @@ namespace Chromatics.Layers
             return true;
         }
 
+        // Only the untouched old default changes. For keys people chose
+        // themselves there is no way to tell whether the letter or the light was
+        // meant, so those keep their lights.
+        private static void RestoreMovementKeys(ConcurrentDictionary<int, Layer> layers)
+        {
+            foreach (var layer in layers.Values)
+            {
+                if (layer.rootLayerType != LayerType.DynamicLayer || layer.layerTypeindex != (int)DynamicLayerType.ReactiveWeatherHighlight) continue;
+                if (layer.deviceType != RGBDeviceType.Keyboard || layer.deviceLeds == null) continue;
+
+                var old = LedKeyHelper.OldDefaultKeys_ReactiveWeather_AZERTY;
+                if (layer.deviceLeds.Count == old.Count && !layer.deviceLeds.Except(old).Any())
+                    layer.deviceLeds = new Dictionary<int, LedId>(LedKeyHelper.DefaultKeys_ReactiveWeather);
+            }
+        }
+
         // Resets any layer whose layerTypeindex this build doesn't recognise.
         // A layers.chromatics4 written by a newer Chromatics can carry layer
         // positions beyond this build's enums (the 4.3.3 focus-target dynamic
@@ -649,6 +647,7 @@ namespace Chromatics.Layers
             if (layers != null)
             {
                 SanitizeLayerTypeIndexes(layers);
+                RestoreMovementKeys(layers);
 
 
                 var migratedLayers = new Dictionary<int, Layer>();

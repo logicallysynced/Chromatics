@@ -11,6 +11,36 @@ namespace Chromatics.Localization
 {
     public static class KeyLocalization
     {
+        // A LedId names a place on a US keyboard and not the printed letter.
+        // Vendors address lights that way. Keyboard_Q is the key right of Tab,
+        // which says A on AZERTY.
+        private static readonly Dictionary<LedId, string> _printedOnQwertz = new()
+        {
+            [LedId.Keyboard_Y] = "Z",
+            [LedId.Keyboard_Z] = "Y",
+        };
+
+        private static readonly Dictionary<LedId, string> _printedOnAzerty = new()
+        {
+            [LedId.Keyboard_Q] = "A",
+            [LedId.Keyboard_W] = "Z",
+            [LedId.Keyboard_A] = "Q",
+            [LedId.Keyboard_Z] = "W",
+            [LedId.Keyboard_SemicolonAndColon] = "M",
+            [LedId.Keyboard_M] = ",",
+            [LedId.Keyboard_CommaAndLessThan] = ";",
+            [LedId.Keyboard_PeriodAndBiggerThan] = ":",
+            [LedId.Keyboard_SlashAndQuestionMark] = "!",
+        };
+
+        // What the key says if the layout moved it, or null if it matches a US keyboard.
+        public static string MovedKeyName(LedId led, KeyboardLocalization locale) => locale switch
+        {
+            KeyboardLocalization.qwertz => _printedOnQwertz.GetValueOrDefault(led),
+            KeyboardLocalization.azerty => _printedOnAzerty.GetValueOrDefault(led),
+            _ => null
+        };
+
         public static List<KeyboardKey> GetLocalizedKeys(KeyboardLocalization locale)
         {
             switch (locale)
@@ -276,7 +306,7 @@ namespace Chromatics.Localization
             new KeyboardKey("E", LedId.Keyboard_E),
             new KeyboardKey("R", LedId.Keyboard_R),
             new KeyboardKey("T", LedId.Keyboard_T),
-            new KeyboardKey("Z", LedId.Keyboard_Z),
+            new KeyboardKey("Z", LedId.Keyboard_Y),
             new KeyboardKey("U", LedId.Keyboard_U),
             new KeyboardKey("I", LedId.Keyboard_I),
             new KeyboardKey("O", LedId.Keyboard_O),
@@ -313,7 +343,7 @@ namespace Chromatics.Localization
             new KeyboardKey("6", LedId.Keyboard_Num6, true, true),
 
             new KeyboardKey("SHIFT", LedId.Keyboard_LeftShift, true, false, 12, 7, 0, 73.75),
-            new KeyboardKey("Y", LedId.Keyboard_Y),
+            new KeyboardKey("Y", LedId.Keyboard_Z),
             new KeyboardKey("X", LedId.Keyboard_X),
             new KeyboardKey("C", LedId.Keyboard_C),
             new KeyboardKey("V", LedId.Keyboard_V),
@@ -422,8 +452,8 @@ namespace Chromatics.Localization
             new KeyboardKey("-", LedId.Keyboard_NumMinus, true, true),
 
             new KeyboardKey("TAB", LedId.Keyboard_Tab, true, false, 12, 7, 0, 47.5),
-            new KeyboardKey("A", LedId.Keyboard_A),
-            new KeyboardKey("Z", LedId.Keyboard_Z),
+            new KeyboardKey("A", LedId.Keyboard_Q),
+            new KeyboardKey("Z", LedId.Keyboard_W),
             new KeyboardKey("E", LedId.Keyboard_E),
             new KeyboardKey("R", LedId.Keyboard_R),
             new KeyboardKey("T", LedId.Keyboard_T),
@@ -446,7 +476,7 @@ namespace Chromatics.Localization
             new KeyboardKey("+", LedId.Keyboard_NumPlus, true, true, 12, 7, 0, 30, 65),
 
             new KeyboardKey("CAPS\r\nLOCK", LedId.Keyboard_CapsLock, true, false, 9, 7, 0, 56.25),
-            new KeyboardKey("Q", LedId.Keyboard_Q),
+            new KeyboardKey("Q", LedId.Keyboard_A),
             new KeyboardKey("S", LedId.Keyboard_S),
             new KeyboardKey("D", LedId.Keyboard_D),
             new KeyboardKey("F", LedId.Keyboard_F),
@@ -455,11 +485,6 @@ namespace Chromatics.Localization
             new KeyboardKey("J", LedId.Keyboard_J),
             new KeyboardKey("K", LedId.Keyboard_K),
             new KeyboardKey("L", LedId.Keyboard_L),
-            // Real French AZERTY moves M from the shift row to the end of
-            // the home row (where QWERTY has ; :). LedId stays at the QWERTY
-            // canonical scan code (Keyboard_SemicolonAndColon) - the swap
-            // table in Layers/MappingLayers.cs handles label-following for
-            // Highlight layers across layout changes.
             new KeyboardKey("M", LedId.Keyboard_SemicolonAndColon),
             new KeyboardKey("ù", LedId.Keyboard_ApostropheAndDoubleQuote),
             new KeyboardKey("ENTER", LedId.Keyboard_Enter, true, false, 12, 7, 0, 73.75),
@@ -469,16 +494,12 @@ namespace Chromatics.Localization
             new KeyboardKey("6", LedId.Keyboard_Num6, true, true),
 
             new KeyboardKey("SHIFT", LedId.Keyboard_LeftShift, true, false, 12, 7, 0, 73.75),
-            new KeyboardKey("W", LedId.Keyboard_W),
+            new KeyboardKey("W", LedId.Keyboard_Z),
             new KeyboardKey("X", LedId.Keyboard_X),
             new KeyboardKey("C", LedId.Keyboard_C),
             new KeyboardKey("V", LedId.Keyboard_V),
             new KeyboardKey("B", LedId.Keyboard_B),
             new KeyboardKey("N", LedId.Keyboard_N),
-            // With M gone, AZERTY shift row reads W X C V B N , ; : ! - the
-            // QWERTY-M scan code now sits under the comma label, and the
-            // rest of the punctuation stays one position to the left of
-            // QWERTY's < > ? mapping.
             new KeyboardKey(",", LedId.Keyboard_M),
             new KeyboardKey(";", LedId.Keyboard_CommaAndLessThan),
             new KeyboardKey(":", LedId.Keyboard_PeriodAndBiggerThan),
@@ -653,63 +674,18 @@ namespace Chromatics.Localization
             new KeyboardKey("ALT", LedId.Keyboard_LeftAlt, true, false, 12, 7, 0, 38.75),
             new KeyboardKey("FN", LedId.Keyboard_Function),
             new KeyboardKey("APP", LedId.Keyboard_Application, true, false, 12, 7, 0, 38.75),
-            new KeyboardKey("CTRL", LedId.Keyboard_LeftCtrl, true, false, 12, 7, 0, 38.75),
+            new KeyboardKey("CTRL", LedId.Keyboard_RightCtrl, true, false, 12, 7, 0, 38.75),
 
             new KeyboardKey("LEFT", LedId.Keyboard_ArrowLeft, true, false, 9, 8.75),
             new KeyboardKey("DOWN", LedId.Keyboard_ArrowDown, true, false, 9),
-            new KeyboardKey("RIGHT", LedId.Keyboard_ArrowDown, true, false, 9),
+            new KeyboardKey("RIGHT", LedId.Keyboard_ArrowRight, true, false, 9),
 
             new KeyboardKey("0", LedId.Keyboard_Num0, true, false, 12, 8.75, 0, 65),
             new KeyboardKey(".", LedId.Keyboard_NumPeriodAndDelete, true, true),
         };
 
-        // Resolves the effect grid matching the user's configured layout. The grid
-        // maps LedId (the physical key's RGB.NET identifier) to a [row, column]
-        // pair; because the character printed on the key and the LedId can differ
-        // across layouts (e.g. AZERTY's top row is A,Z — Keyboard_A sits where
-        // QWERTY has Keyboard_Q), we remap the affected cells per layout.
-        public static Dictionary<LedId, int[]> GetActiveGrid(KeyboardLocalization locale)
-        {
-            switch (locale)
-            {
-                case KeyboardLocalization.qwertz: return QWERTZ_Grid;
-                case KeyboardLocalization.azerty: return AZERTY_Grid;
-                default: return QWERTY_Grid;
-            }
-        }
-
-        private static Dictionary<LedId, int[]> BuildRemappedGrid(params (LedId From, LedId To)[] swaps)
-        {
-            var result = new Dictionary<LedId, int[]>(QWERTY_Grid);
-            foreach (var (from, to) in swaps)
-            {
-                if (!QWERTY_Grid.TryGetValue(from, out var position)) continue;
-                result[to] = position;
-            }
-            return result;
-        }
-
-        // QWERTZ swaps Y and Z (top row vs. bottom row); the other keys match QWERTY.
-        public static Dictionary<LedId, int[]> QWERTZ_Grid => _qwertzGrid.Value;
-        private static readonly Lazy<Dictionary<LedId, int[]>> _qwertzGrid = new Lazy<Dictionary<LedId, int[]>>(() =>
-            BuildRemappedGrid(
-                (LedId.Keyboard_Y, LedId.Keyboard_Z),
-                (LedId.Keyboard_Z, LedId.Keyboard_Y)));
-
-        // AZERTY rearranges A<->Q, Z<->W and moves M to the end of the home
-        // row (where QWERTY has SemicolonAndColon). We remap the four letter
-        // pairs and the M / SemicolonAndColon pair; everything else (digits,
-        // other symbols, modifiers) stays put.
-        public static Dictionary<LedId, int[]> AZERTY_Grid => _azertyGrid.Value;
-        private static readonly Lazy<Dictionary<LedId, int[]>> _azertyGrid = new Lazy<Dictionary<LedId, int[]>>(() =>
-            BuildRemappedGrid(
-                (LedId.Keyboard_Q, LedId.Keyboard_A),
-                (LedId.Keyboard_A, LedId.Keyboard_Q),
-                (LedId.Keyboard_W, LedId.Keyboard_Z),
-                (LedId.Keyboard_Z, LedId.Keyboard_W),
-                (LedId.Keyboard_M, LedId.Keyboard_SemicolonAndColon),
-                (LedId.Keyboard_SemicolonAndColon, LedId.Keyboard_M)));
-
+        // Where each light sits, as row and column. A LedId names a place on a US
+        // keyboard, so this holds for every layout.
         public static Dictionary<LedId, int[]> QWERTY_Grid = new Dictionary<LedId, int[]>() //row, column
         {
             { LedId.Keyboard_Escape, new int[] { 0, 0 } },

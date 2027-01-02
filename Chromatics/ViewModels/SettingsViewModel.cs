@@ -333,8 +333,8 @@ namespace Chromatics.ViewModels
         {
             string title = LocalizationService.Instance["Update layer key assignments?"];
             string template = affected == 1
-                ? LocalizationService.Instance["1 Highlight layer references keys by their printed letter. Translate it so the same letters stay lit on your new layout?"]
-                : LocalizationService.Instance["{0} Highlight layers reference keys by their printed letter. Translate them so the same letters stay lit on your new layout?"];
+                ? LocalizationService.Instance["1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?"]
+                : LocalizationService.Instance["{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?"];
             string body = string.Format(template, affected);
             string ok = LocalizationService.Instance["Update layers"];
             string cancel = LocalizationService.Instance["Keep as-is"];

@@ -25,6 +25,12 @@ internal sealed record EffectVariant(string Name)
     /// </summary>
     public bool SeeThrough { get; init; }
 
+    /// <summary>
+    /// For effects that go by light and never look at the grid. The boards they
+    /// were recorded on had the lights of the letters that move in other places.
+    /// </summary>
+    public bool LettersMove { get; init; }
+
     public int Bpm => AppOptions ? 27 : 128;
 
     public RGBDeviceType DeviceType => Keyboard is null ? RGBDeviceType.LedStripe : RGBDeviceType.Keyboard;
@@ -32,10 +38,23 @@ internal sealed record EffectVariant(string Name)
     public Color Colour(int r, int g, int b) =>
         SeeThrough ? Rgb.Of(0.5f, r / 255f, g / 255f, b / 255f) : Rgb.Of(r, g, b);
 
-    public IEnumerable<(LedId Id, int Row, int Column)> Keys() => Keyboard is { } layout
-        ? KeyLocalization.GetActiveGrid(layout)
+    public IEnumerable<(LedId Id, int Row, int Column)> Keys() => Keyboard is not null
+        ? KeyLocalization.QWERTY_Grid
             .OrderBy(k => k.Value[0]).ThenBy(k => k.Value[1])
-            .Select(k => (k.Key, k.Value[0], k.Value[1]))
+            .Select(k => (LettersMove ? Moved(k.Key) : k.Key, k.Value[0], k.Value[1]))
             .Concat([(LedId.Keyboard_Custom1, 7, 0), (LedId.Keyboard_Custom2, 7, 1)])   // on no grid
         : Enumerable.Range(0, StripLights).Select(i => (LedId.LedStripe1 + i, 0, i));
+
+    private LedId Moved(LedId key) => (Keyboard, key) switch
+    {
+        (KeyboardLocalization.qwertz, LedId.Keyboard_Y) => LedId.Keyboard_Z,
+        (KeyboardLocalization.qwertz, LedId.Keyboard_Z) => LedId.Keyboard_Y,
+        (KeyboardLocalization.azerty, LedId.Keyboard_Q) => LedId.Keyboard_A,
+        (KeyboardLocalization.azerty, LedId.Keyboard_A) => LedId.Keyboard_Q,
+        (KeyboardLocalization.azerty, LedId.Keyboard_W) => LedId.Keyboard_Z,
+        (KeyboardLocalization.azerty, LedId.Keyboard_Z) => LedId.Keyboard_W,
+        (KeyboardLocalization.azerty, LedId.Keyboard_M) => LedId.Keyboard_SemicolonAndColon,
+        (KeyboardLocalization.azerty, LedId.Keyboard_SemicolonAndColon) => LedId.Keyboard_M,
+        _ => key,
+    };
 }

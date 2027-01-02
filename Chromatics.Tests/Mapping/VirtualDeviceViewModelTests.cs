@@ -117,16 +117,35 @@ public class VirtualDeviceViewModelTests
     }
 
     [Theory]
-    [InlineData(KeyboardLocalization.qwerty, LedId.Keyboard_Q, LedId.Keyboard_A, LedId.Keyboard_Z)]
-    [InlineData(KeyboardLocalization.qwertz, LedId.Keyboard_Q, LedId.Keyboard_A, LedId.Keyboard_Y)]
-    [InlineData(KeyboardLocalization.azerty, LedId.Keyboard_A, LedId.Keyboard_Q, LedId.Keyboard_W)]
-    public void BuildForKeyboard_PutsLettersWhereTheRegionHasThem(KeyboardLocalization layout, params LedId[] firstOfEachRow)
+    [InlineData(KeyboardLocalization.qwerty, "Q", "A", "Z")]
+    [InlineData(KeyboardLocalization.qwertz, "Q", "A", "Y")]
+    [InlineData(KeyboardLocalization.azerty, "A", "Q", "W")]
+    public void BuildForKeyboard_PutsLettersWhereTheRegionHasThem(KeyboardLocalization layout, params string[] firstOfEachRow)
     {
         var keys = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout).Keycaps;
         var before = new[] { LedId.Keyboard_Tab, LedId.Keyboard_CapsLock, LedId.Keyboard_LeftShift }
             .Select(id => keys.Single(k => k.LedType == id));
 
-        Assert.Equal(firstOfEachRow, before.Select(k => keys.Single(n => n.Y == k.Y && Math.Abs(n.X - k.X - k.Width) < 0.01).LedType));
+        Assert.Equal(firstOfEachRow, before.Select(k => keys.Single(n => n.Y == k.Y && Math.Abs(n.X - k.X - k.Width) < 0.01).Label));
+    }
+
+    [Theory]
+    [InlineData(KeyboardLocalization.qwertz)]
+    [InlineData(KeyboardLocalization.azerty)]
+    public void EveryPlaceHasTheSameLightOnEveryLayout(KeyboardLocalization layout)
+    {
+        foreach (var iso in new[] { false, true })
+        {
+            var us = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", KeyboardLocalization.qwerty, iso: iso).Keycaps;
+            var other = VirtualDeviceViewModel.BuildForKeyboard(Guid.NewGuid(), "Kb", layout, iso: iso).Keycaps;
+
+            // The macro row below the letters holds other keys on each list.
+            Assert.Equal(us.Where(IsNotMacro).Select(k => (k.LedType, k.X, k.Y)), other.Where(IsNotMacro).Select(k => (k.LedType, k.X, k.Y)));
+            Assert.Equal(other.Count, other.Select(k => k.LedType).Distinct().Count());
+            Assert.All(other, k => Assert.True(KeyLocalization.MovedKeyName(k.LedType, layout) is not { } name || name == k.Label, $"{k.LedType} says {k.Label}"));
+        }
+
+        static bool IsNotMacro(KeycapViewModel key) => key.Y < 220;
     }
 
     [Theory]

@@ -963,8 +963,6 @@
   "EVision (Beta)": "EVision (Beta)",
   "QMK (Beta)": "QMK (Beta)",
   "Update layer key assignments?": "Tastenzuweisungen der Ebenen aktualisieren?",
-  "1 Highlight layer references keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 Hervorhebungsebene referenziert Tasten anhand ihres aufgedruckten Buchstabens. Soll sie übertragen werden, damit dieselben Buchstaben auf Ihrem neuen Layout weiterhin leuchten?",
-  "{0} Highlight layers reference keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} Hervorhebungsebenen referenzieren Tasten anhand ihres aufgedruckten Buchstabens. Sollen sie übertragen werden, damit dieselben Buchstaben auf Ihrem neuen Layout weiterhin leuchten?",
   "Update layers": "Ebenen aktualisieren",
   "Keep as-is": "Unverändert beibehalten",
   "Focus Target HP": "LP des Fokusziels",
@@ -1094,5 +1092,11 @@
   "The shape of your keyboard in the Mappings tab. ISO keyboards have a tall Enter key and an extra key next to the left Shift. Automatic asks the keyboard, or uses your keyboard layout if it cannot tell.": "Die Form Ihrer Tastatur im Tab „Zuordnungen“. ISO-Tastaturen haben eine hohe Eingabetaste und eine zusätzliche Taste neben der linken Umschalttaste. „Automatisch“ fragt die Tastatur ab oder verwendet Ihr Tastaturlayout, wenn dies nicht ermittelt werden kann.",
   "Automatic": "Automatisch",
   "US (ANSI)": "US (ANSI)",
-  "European (ISO)": "Europäisch (ISO)"
+  "European (ISO)": "Europäisch (ISO)",
+  "Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.": "Identifizieren: Klicke auf eine Taste, um ihre Beleuchtung auf deinem Gerät blinken zu lassen. Erfordert ein verbundenes Gerät, das in Chromatics eingeschaltet ist.",
+  "Identify is on. Click a key to blink its light on your device.": "Identifizieren ist eingeschaltet. Klicke auf eine Taste, um ihre Beleuchtung auf deinem Gerät blinken zu lassen.",
+  "{0} is blinking on your device. Click another key, or turn Identify off when you are done.": "{0} blinkt auf deinem Gerät. Klicke auf eine andere Taste oder schalte Identifizieren aus, wenn du fertig bist.",
+  "Your device has no light for {0}. Click another key.": "Dein Gerät hat keine Beleuchtung für {0}. Klicke auf eine andere Taste.",
+  "1 Highlight or Keybinds layer uses keys by their printed letter. Translate it so the same letters stay lit on your new layout?": "1 Hervorhebungs- oder Tastenbelegungsebene verwendet Tasten nach ihrem aufgedruckten Buchstaben. Soll sie übertragen werden, damit dieselben Buchstaben auf deinem neuen Layout beleuchtet bleiben?",
+  "{0} Highlight or Keybinds layers use keys by their printed letter. Translate them so the same letters stay lit on your new layout?": "{0} Hervorhebungs- oder Tastenbelegungsebenen verwenden Tasten nach ihrem aufgedruckten Buchstaben. Sollen sie übertragen werden, damit dieselben Buchstaben auf deinem neuen Layout beleuchtet bleiben?"
 }

@@ -178,10 +178,7 @@ public class MappingViewModelTests : IDisposable
     [Fact]
     public void ApplyKeyboardLayoutChange_HighlightLayer_QwertyToQwertz_SwapsYAndZLeds()
     {
-        // Highlight layers track letter labels - if the user clicks "Y" on
-        // QWERTY they want "Y" lit after switching to QWERTZ (which has Y at
-        // the physical Z position). Only DynamicLayerType.Highlight (position
-        // 1 in _dynamicLayerOrder) gets remapped on layout change.
+        // QWERTZ has its Y at the place of the US Z.
         const int HighlightPosition = 1;
 
         var deviceId = Guid.NewGuid();
@@ -204,12 +201,7 @@ public class MappingViewModelTests : IDisposable
     [Fact]
     public void ApplyKeyboardLayoutChange_HighlightLayer_QwertyToAzerty_FollowsMLabelToHomeRow()
     {
-        // Real French AZERTY puts M at the end of the home row, not the shift
-        // row. The swap table pairs Keyboard_M with Keyboard_SemicolonAndColon
-        // so a Highlight layer the user built by clicking "M" on QWERTY
-        // (Keyboard_M, physical shift-row col 7) follows the M label across to
-        // AZERTY's home-row position (Keyboard_SemicolonAndColon physical
-        // position).
+        // French AZERTY has M at the end of the home row.
         const int HighlightPosition = 1;
 
         var deviceId = Guid.NewGuid();
@@ -228,15 +220,9 @@ public class MappingViewModelTests : IDisposable
     }
 
     [Fact]
-    public void ApplyKeyboardLayoutChange_ReactiveWeatherLayer_QwertyToAzerty_TranslatesWhenAccepted()
+    public void ApplyKeyboardLayoutChange_ReactiveWeatherLayer_QwertyToAzerty_StaysOnTheMovementKeys()
     {
-        // Every dynamic-layer subtype - Highlight, ReactiveWeatherHighlight,
-        // Keybinds, the trackers, etc. - is in scope for the layout swap.
-        // The user picks at the Settings confirm prompt whether to translate
-        // or keep the physical positions; ApplyKeyboardLayoutChange with
-        // remapLayers: true is the accepted path. ReactiveWeatherHighlight
-        // here gets its WASD selection translated so the same printed
-        // letters stay lit on AZERTY.
+        // By place these are Z, Q, S and D on AZERTY, which are its movement keys.
         const int ReactiveWeatherHighlightPosition = 15;
 
         var deviceId = Guid.NewGuid();
@@ -254,10 +240,11 @@ public class MappingViewModelTests : IDisposable
         vm.ApplyKeyboardLayoutChange(KeyboardLocalization.qwerty, KeyboardLocalization.azerty);
 
         var after = MappingLayers.GetLayer(id);
-        Assert.Equal(LedId.Keyboard_Z, after.deviceLeds[0]);
-        Assert.Equal(LedId.Keyboard_Q, after.deviceLeds[1]);
+        Assert.Equal(LedId.Keyboard_W, after.deviceLeds[0]);
+        Assert.Equal(LedId.Keyboard_A, after.deviceLeds[1]);
         Assert.Equal(LedId.Keyboard_S, after.deviceLeds[2]);
         Assert.Equal(LedId.Keyboard_D, after.deviceLeds[3]);
+        Assert.Equal(0, MappingLayers.CountLayoutSwapAffectedLayers(KeyboardLocalization.qwerty, KeyboardLocalization.azerty));
     }
 
     [Fact]

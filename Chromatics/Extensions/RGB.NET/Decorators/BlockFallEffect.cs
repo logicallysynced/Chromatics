@@ -22,7 +22,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private readonly Color baseColor;
         private readonly Direction fallDirection;
 
-        // Cached once in the constructor — GetActiveGrid is expensive to call per-tick.
+        // Cached once in the constructor — GetGrid is expensive to call per-tick.
         private readonly Dictionary<LedId, int[]> _grid;
         private readonly int _maxRow;
         private readonly int _maxCol;

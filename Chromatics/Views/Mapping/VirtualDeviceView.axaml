@@ -34,6 +34,17 @@
             <Setter Property="BorderBrush"      Value="{DynamicResource ChromaticsAccent}" />
             <Setter Property="BorderThickness"  Value="2" />
         </Style>
+        <Style Selector="Button.keycap.blinking">
+            <Setter Property="BorderBrush"      Value="{DynamicResource ChromaticsAccent}" />
+            <Setter Property="BorderThickness"  Value="4" />
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" IterationCount="Infinite">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+                    <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.25" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
 
         <!-- Floating round toolbar buttons pinned to the bottom-right of the
              device area. :is(Button) so the rule matches both ToggleButton
@@ -92,6 +103,7 @@
                                   ClipToBounds="True">
                                 <Button Classes="keycap"
                                         Classes.selected="{Binding IsSelected}"
+                                        Classes.blinking="{Binding IsBlinking}"
                                         HorizontalAlignment="Stretch"
                                         VerticalAlignment="Stretch">
                                     <TextBlock Text="{Binding Label}"
@@ -123,6 +135,26 @@
             </ScrollViewer>
         </Border>
 
+        <!-- While Identify is on, a frame and a message make it hard to miss. -->
+        <Border IsVisible="{Binding IsIdentifying}"
+                BorderBrush="{DynamicResource ChromaticsAccent}"
+                BorderThickness="3"
+                CornerRadius="6"
+                IsHitTestVisible="False" />
+        <Border IsVisible="{Binding IsIdentifying}"
+                Background="{DynamicResource ChromaticsAccent}"
+                CornerRadius="6"
+                Padding="12,8"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Margin="10,0,240,10"
+                IsHitTestVisible="False">
+            <TextBlock Text="{Binding IdentifyMessage}"
+                       Foreground="White"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap" />
+        </Border>
+
         <!-- Reset position + lock + brightness toolbar. Lock and reset stay
              gated on SupportsDragReposition; brightness shows for every
              device type (keyboards too, where lock/reset don't apply) and
@@ -146,6 +178,24 @@
                 <Grid>
                     <TextBlock Text="&#x1F512;" IsVisible="{Binding !IsDraggable}" />
                     <TextBlock Text="&#x1F513;" IsVisible="{Binding IsDraggable}" />
+                </Grid>
+            </ToggleButton>
+            <ToggleButton Classes="lockToggle"
+                          IsChecked="{Binding IsIdentifying, Mode=TwoWay}"
+                          IsEnabled="{Binding CanIdentify}"
+                          ToolTip.ShowOnDisabled="True"
+                          ToolTip.Tip="{loc:Tr Key='Identify: click a key to blink its light on your device. Needs a connected device that is turned on in Chromatics.'}">
+                <Grid Width="36" Height="36">
+                    <Path Data="M 5,12 A 7,7 0 1 1 19,12 A 7,7 0 1 1 5,12 Z M 12,2 V 8 M 12,16 V 22 M 2,12 H 8 M 16,12 H 22 M 11.5,12 H 12.5"
+                          Stretch="Uniform"
+                          Width="20" Height="20"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Stroke="{Binding $parent[ToggleButton].Foreground}"
+                          StrokeThickness="1.6"
+                          StrokeLineCap="Round"
+                          Fill="{x:Null}"
+                          Opacity="0.85" />
                 </Grid>
             </ToggleButton>
             <Button Classes="lockToggle"

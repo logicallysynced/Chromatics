@@ -87,7 +87,7 @@ namespace Chromatics.Views.Mapping
             _clickedKeycap = keycap;
 
             var device = DeviceVm;
-            if (device == null || !device.SupportsDragReposition || !device.IsDraggable) return;
+            if (device == null || device.IsIdentifying || !device.SupportsDragReposition || !device.IsDraggable) return;
 
             var items = this.FindControl<ItemsControl>("KeycapItems");
             if (items == null) return;

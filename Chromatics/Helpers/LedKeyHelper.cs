@@ -1740,7 +1740,8 @@ namespace Chromatics.Helpers
             LedId.Unknown128
         };
 
-        public static Dictionary<int, LedId> DefaultKeys_ReactiveWeather_QWERTY = new Dictionary<int, LedId>()
+        // By place, so these are the movement keys on every layout (ZQSD on AZERTY).
+        public static Dictionary<int, LedId> DefaultKeys_ReactiveWeather = new Dictionary<int, LedId>()
         {
             { 1, LedId.Keyboard_W },
             { 2, LedId.Keyboard_A },
@@ -1751,7 +1752,8 @@ namespace Chromatics.Helpers
             { 7, LedId.Keyboard_LeftAlt }
         };
 
-        public static Dictionary<int, LedId> DefaultKeys_ReactiveWeather_AZERTY = new Dictionary<int, LedId>()
+        // What versions before 4.5.43 gave AZERTY. It lit W, A, S and D, not the movement keys.
+        public static Dictionary<int, LedId> OldDefaultKeys_ReactiveWeather_AZERTY = new Dictionary<int, LedId>()
         {
             { 1, LedId.Keyboard_Z },
             { 2, LedId.Keyboard_Q },

@@ -77,10 +77,50 @@ namespace Chromatics.ViewModels.Mapping
 
         public bool SupportsDragReposition => DeviceType != RGBDeviceType.Keyboard;
 
+        // While this is on, a click blinks the real light instead of picking or
+        // dragging the key.
+        [ObservableProperty] private bool _isIdentifying;
+        [ObservableProperty] private string _identifyMessage;
+
+        // Off for a device that is unplugged or turned off in the Mappings tab.
+        [ObservableProperty] private bool _canIdentify = true;
+
+        private Func<LedId?, bool> _blinkCallback;
+
+        // Takes null to stop, and returns false when the device has no such light.
+        public void SetBlinkCallback(Func<LedId?, bool> callback) => _blinkCallback = callback;
+
+        partial void OnIsIdentifyingChanged(bool value)
+        {
+            Blink(null);
+            if (value) IdentifyMessage = LocalizationService.Instance["Identify is on. Click a key to blink its light on your device."];
+        }
+
+        partial void OnCanIdentifyChanged(bool value)
+        {
+            if (!value) IsIdentifying = false;
+        }
+
+        private void Blink(LedId? led)
+        {
+            bool isBlinking = _blinkCallback?.Invoke(led) ?? false;
+            foreach (var keycap in Keycaps) keycap.IsBlinking = isBlinking && keycap.LedType == led;
+            if (led == null) return;
+
+            var label = Keycaps.First(k => k.LedType == led).Label.Replace("\r\n", " ");
+            IdentifyMessage = string.Format(LocalizationService.Instance[isBlinking
+                ? "{0} is blinking on your device. Click another key, or turn Identify off when you are done."
+                : "Your device has no light for {0}. Click another key."], label);
+        }
+
         private Action<LedId> _pickKeyCallback;
 
         public void SetPickKeyCallback(Action<LedId> callback) => _pickKeyCallback = callback;
-        public void InvokePickKey(LedId ledId) => _pickKeyCallback?.Invoke(ledId);
+        public void InvokePickKey(LedId ledId)
+        {
+            if (IsIdentifying) Blink(ledId);
+            else _pickKeyCallback?.Invoke(ledId);
+        }
 
         // Restores every keycap to its grid-computed default position, clears
         // the persisted overrides for this device, and saves. Called from the
