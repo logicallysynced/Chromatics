@@ -282,8 +282,12 @@ namespace Chromatics.ViewModels.Mapping
         }
 
         /// <summary>Puts every key where the user moved it, or back at its start. Keyboards have no moved keys.</summary>
-        public void ApplySavedPositions()
+        public void ApplySaved()
         {
+            _brightness = MappingLayers.GetDeviceBrightness(DeviceId);
+            OnPropertyChanged(nameof(Brightness));
+            OnPropertyChanged(nameof(BrightnessLabel));
+            OnPropertyChanged(nameof(IsBrightnessReduced));
             if (SupportsDragReposition) PlaceKeys(MappingLayers.GetDeviceLayoutOverrides(DeviceId));
         }
 

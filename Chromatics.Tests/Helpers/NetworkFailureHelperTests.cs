@@ -42,6 +42,10 @@ public class NetworkFailureHelperTests
         Assert.True(NetworkFailureHelper.IsUnreachable(ex));
     }
 
+    // A full disk is not a light that is switched off.
+    [Fact]
+    public void FileErrors_AreNotUnreachable() => Assert.False(NetworkFailureHelper.IsUnreachable(new IOException("disk full")));
+
     [Fact]
     public void ApplicationBugs_AreNotUnreachable()
     {

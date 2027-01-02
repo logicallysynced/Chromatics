@@ -406,7 +406,11 @@ namespace Chromatics.Core
             // The window can close while launch is still loading. Closing the
             // providers also cancels the one that is starting.
             _closing = true;
-            Devices.CloseAsync(TimeSpan.FromSeconds(30)).Wait();
+            try { Devices.CloseAsync(TimeSpan.FromSeconds(30)).Wait(); }
+            catch (Exception ex)
+            {
+                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Could not close every device: {ex.GetBaseException().Message}");
+            }
             _setupIdle.Wait(TimeSpan.FromSeconds(5));
 
             try
@@ -452,26 +456,31 @@ namespace Chromatics.Core
 
         public static bool LoadColorPalette()
         {
-            if (FileOperationsHelper.CheckColorMappingsExist())
-            {
-                _colorPalette = FileOperationsHelper.LoadColorMappings();
-
-                return true;
-            }
-
-            return false;
+            if (FileOperationsHelper.LoadColorMappings() is not { } palette) return false;
+            _colorPalette = palette;
+            return true;
         }
 
         public static bool SaveColorPalette()
         {
             FileOperationsHelper.SaveColorMappings(_colorPalette);
-            
-            foreach (var layer in MappingLayers.GetLayers())
-            {
-                layer.Value.requestUpdate = true;
-            }
-
+            ApplyPalette();
             return true;
+        }
+
+        private static readonly Helpers.DelayedSave _delayedPaletteSave = new(() => FileOperationsHelper.SaveColorMappings(_colorPalette));
+
+        /// <summary>Shows a changed colour at once and saves it when the user stops dragging.</summary>
+        public static void PaletteChanged()
+        {
+            ApplyPalette();
+            _delayedPaletteSave.Request();
+        }
+
+        private static void ApplyPalette()
+        {
+            foreach (var layer in MappingLayers.GetLayers())
+                layer.Value.requestUpdate = true;
         }
 
         public static bool ImportColorPalette(string path)
@@ -497,14 +506,9 @@ namespace Chromatics.Core
 
         public static bool LoadEffectsSettings()
         {
-            if (FileOperationsHelper.CheckEffectSettingsExist())
-            {
-                _effects = FileOperationsHelper.LoadEffectSettings();
-
-                return true;
-            }
-
-            return false;
+            if (FileOperationsHelper.LoadEffectSettings() is not { } effects) return false;
+            _effects = effects;
+            return true;
         }
 
         public static bool SaveEffectsSettings()

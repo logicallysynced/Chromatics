@@ -148,7 +148,7 @@ namespace Chromatics.ViewModels
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"[Nanoleaf] pairing failed for {item.Ip}: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"[Nanoleaf] pairing failed for {item.Ip}: {ex.Message}", forwardToSentry: false);
                 item.SetPairFailed(LocalizationService.Instance["Pairing failed. Try again."]);
             }
             finally

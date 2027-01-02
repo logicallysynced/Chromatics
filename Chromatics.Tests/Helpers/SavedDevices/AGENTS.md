@@ -9,6 +9,7 @@ Parent: [helper tests](../AGENTS.md). Code under test: [saved devices](../../../
 
 ## Files
 
+- `DamagedFilesTests.cs`: unreadable files are kept, imports only replace the devices in the file, and the palette migration keeps the user's colours.
 - `DeviceLogTests.cs`: device names found in the log.
 - `DeviceMatcherTests.cs`: automatic matches, questions, answers, and a second start that changes nothing.
 - `DeviceUpgradeTests.cs`: whole launches, from the files 4.4 left to the ones 4.0 writes.

@@ -77,7 +77,7 @@ namespace Chromatics.Core.Providers
 
         /// <summary>The server address. It has no control in the app, only the settings file.</summary>
         public static string OpenRgbAddress(SettingsModel settings) =>
-            string.IsNullOrWhiteSpace(settings.openRgbServerIp) ? "127.0.0.1" : settings.openRgbServerIp.Trim();
+            IPAddress.TryParse(settings.openRgbServerIp?.Trim(), out var address) ? address.ToString() : "127.0.0.1";
 
         /// <summary>The same server as the console names it.</summary>
         public static string OpenRgbServer(SettingsModel settings) => $"{OpenRgbAddress(settings)}:{OpenRgbPort}";
@@ -90,9 +90,9 @@ namespace Chromatics.Core.Providers
 
         public static object Hue(SettingsModel settings)
         {
-            if (string.IsNullOrEmpty(settings.deviceHueBridgeIP))
+            if (!IPAddress.TryParse(settings.deviceHueBridgeIP?.Trim(), out var bridge))
             {
-                Logger.WriteConsole(LoggerTypes.Error, "Hue settings are missing. Please re-enable in settings tab to add.");
+                Logger.WriteConsole(LoggerTypes.Error, "The Hue bridge has no valid address. Turn \"Hue\" off and on in Settings to set it up again.", forwardToSentry: false);
                 return null;
             }
 
@@ -100,7 +100,7 @@ namespace Chromatics.Core.Providers
                 AdoptEveryHueLight(settings);
 
             // The client key is only for entertainment streaming, which we do not use.
-            return new HueRGBDeviceProvider { ClientDefinitions = { new HueClientDefinition(settings.deviceHueBridgeIP, "chromatics", "") } };
+            return new HueRGBDeviceProvider { ClientDefinitions = { new HueClientDefinition(bridge.ToString(), "chromatics", "") } };
         }
 
         // Versions before 4.1.31 drove every light on the bridge and saved no
@@ -111,8 +111,9 @@ namespace Chromatics.Core.Providers
             try
             {
                 var api = new HueApi.LocalHueApi(settings.deviceHueBridgeIP, settings.deviceHueBridgeClientKey);
-                var lights = api.Light.GetAllAsync().GetAwaiter().GetResult();
-                var devices = api.Device.GetAllAsync().GetAwaiter().GetResult();
+                // The providers after this one wait, and HueApi has no short timeout of its own.
+                var lights = api.Light.GetAllAsync().WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+                var devices = api.Device.GetAllAsync().WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
                 var models = devices.Data.ToDictionary(d => d.Id, d => d.ProductData?.ModelId ?? "");
 
                 var adopted = lights.Data.Select(light => new HueAdoptedDevice
@@ -129,7 +130,7 @@ namespace Chromatics.Core.Providers
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"[Hue] Auto-adopt migration failed: {ex.Message}. Bridge may be offline; will retry on next launch.");
+                Logger.WriteConsole(LoggerTypes.Error, $"[Hue] Auto-adopt migration failed: {ex.Message}. Bridge may be offline; will retry on next launch.", forwardToSentry: false);
             }
         }
 
@@ -198,7 +199,7 @@ namespace Chromatics.Core.Providers
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"[Yeelight] Initial discovery sweep failed: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"[Yeelight] Initial discovery sweep failed: {ex.Message}", forwardToSentry: false);
             }
         }
 
@@ -271,7 +272,7 @@ namespace Chromatics.Core.Providers
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"[Alienware] Initial discovery sweep failed: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"[Alienware] Initial discovery sweep failed: {ex.Message}", forwardToSentry: false);
             }
         }
 

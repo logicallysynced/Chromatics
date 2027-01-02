@@ -13,6 +13,7 @@ Shared logic with no better home, including everything that reads and writes use
 - `ColorHelper.cs`: converts between `System.Drawing` and RGB.NET colours and interpolates in HSL. Alpha 0 becomes opaque.
 - `CustomComparers.cs`: the integer comparer that orders layers by z-index.
 - `DefaultLayoutInference.cs`: invents LEDs for keyboards and headsets that report none.
+- `DelayedSave.cs`: saves once after a burst of changes, such as a dragged slider. `App.Quit` writes what is still waiting.
 - `DeviceHelper.cs`: derives a device GUID from its name. A device that shows one name and saves under another implements `IIdentityNamed`.
 - `DictionaryConverter.cs`: Newtonsoft converter that reads enum-keyed dictionaries. It never writes.
 - `FileOperationsHelper.cs`: loads, saves, migrates, imports and exports the `.chromatics4` files.
@@ -42,6 +43,7 @@ These files hold hours of a user's work:
 
 - Write them through `WriteJsonAtomic`, so a crash mid-save leaves the old file intact. Exports of layer files use it too.
 - Load files from every earlier version. Missing fields get defaults.
+- A file that cannot be read is renamed to `<name>_unreadable_<date>`, never overwritten. `LoadOrSetAside` does this.
 - A newer file opened in an older build must not crash it. Reset values the build does not know.
 - Call `BackUpUserFiles` before any one-way migration, and only when there is something to convert. Stop if it returns null. Layer files that change on load use `CreateLayersBackup` instead.
 - `SetConfigDirectoryOverride` is for tests, and cannot be undone. The test project calls it before the first test, so no test reaches real user files.

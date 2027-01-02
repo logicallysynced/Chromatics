@@ -47,10 +47,14 @@ namespace Chromatics.Core
         private static int activeProcessId = -1;
         private static bool gameConnected;
         private static int _consecutiveTickFaults;
+        private static bool _tickFaultReported;
+        // How often the loop gave up on the running game. A fault that stays would
+        // otherwise scan the game's memory again every two seconds.
+        private static int _giveUps;
+        private static int _attachFailureLoggedFor = -1;
         private static bool gameSetup;
         private static bool _isInGame;
         private static bool _onTitle;
-        private static bool wasPreviewed;
         // Title-screen detection debounce. The Sharlayan 9.0.36+ login-state
         // latch was expected to handle this upstream, but in practice the
         // title-detect branch below still trips during a zone transition
@@ -219,23 +223,6 @@ namespace Chromatics.Core
             }
         }
 
-        public static void Stop(bool reconnect = false)
-        {
-            RGBController.StopEffects();
-            Logger.WriteConsole(LoggerTypes.FFXIV, @"Stopping FFXIV Connection..");
-
-            if (jobChanged != null)
-            {
-                foreach (Delegate d in jobChanged.GetInvocationList())
-                {
-                    jobChanged -= (JobChanged)d;
-                }
-            }
-
-            StopGameLoop(reconnect);
-            SafeCancel(_GameConnectionCancellationTokenSource);
-        }
-
         public static bool IsGameConnected()
         {
             return gameConnected;
@@ -245,14 +232,6 @@ namespace Chromatics.Core
         {
             if (gameSetup && gameConnected)
                 return _memoryHandler;
-
-            return null;
-        }
-
-        public static Process GetGameProcess()
-        {
-            if (gameSetup && gameConnected)
-                return _memoryHandler?.Configuration?.ProcessModel?.Process;
 
             return null;
         }
@@ -295,7 +274,7 @@ namespace Chromatics.Core
             }
         }
 
-        private static void StopGameLoop(bool reconnect = false)
+        private static void StopGameLoop(bool reconnect = false, TimeSpan retryDelay = default)
         {
             lock (_shutdownLock)
             {
@@ -334,7 +313,7 @@ namespace Chromatics.Core
 
                     RGBController.StopEffects();
                     RGBController.RunStartupEffects();
-                    Task.Run(() => GameConnectionLoop(reconnectToken))
+                    Task.Run(() => GameConnectionLoop(reconnectToken, retryDelay))
                         .ContinueWith(
                             t => Logger.WriteConsole(LoggerTypes.Error, $"GameConnectionLoop (reconnect) faulted: {t.Exception?.GetBaseException()}"),
                             TaskContinuationOptions.OnlyOnFaulted);
@@ -366,14 +345,12 @@ namespace Chromatics.Core
                 // here so this is the single fault-policy point). GDI+
                 // reports many non-memory failures as OutOfMemoryException;
                 // that report hit exactly that shape with 25GB of RAM free.
-                // The first and final failures forward to Sentry with the
-                // full stack; interim retries only log locally. Ten
-                // consecutive failures means the fault is persistent: fall
-                // back to the disconnect path so the reconnect loop takes
-                // over cleanly instead of a dead task.
+                // Ten failures in a row means the fault stays, so the connection is
+                // dropped and tried again later. Sentry gets the first failure and
+                // the first time the loop gives up.
                 try
                 {
-                    if (IsGameRunning())
+                    if (IsAttachedGameRunning())
                     {
                         GameProcessLayers();
                         _consecutiveTickFaults = 0;
@@ -384,6 +361,7 @@ namespace Chromatics.Core
                         _isInGame = false;
                         _onTitle = false;
                         _consecutiveTickFaults = 0;
+                        _giveUps = 0;
 
                         Logger.WriteConsole(LoggerTypes.FFXIV, @"Lost connection to FFXIV. Will attempt to reconnect.");
 
@@ -399,25 +377,33 @@ namespace Chromatics.Core
                         break;
                     }
                 }
+                // Closing the app takes the game data away from a running tick.
+                catch (Exception) when (_isShuttingDown || cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
                 catch (Exception ex)
                 {
                     _consecutiveTickFaults++;
                     bool givingUp = _consecutiveTickFaults >= 10;
                     Logger.WriteConsole(LoggerTypes.Error,
                         $"GameLoop tick failed ({_consecutiveTickFaults} consecutive): {ex}",
-                        forwardToSentry: givingUp || _consecutiveTickFaults == 1);
+                        forwardToSentry: givingUp ? _giveUps == 0 : !_tickFaultReported);
+                    _tickFaultReported = true;
 
                     if (givingUp)
                     {
+                        var retryDelay = RetryDelay(++_giveUps);
                         Logger.WriteConsole(LoggerTypes.Error,
-                            "GameLoop is failing persistently; dropping the game connection to recover.");
+                            $"The connection to FFXIV keeps failing. Chromatics will try again in {retryDelay.TotalSeconds:0} seconds.",
+                            forwardToSentry: false);
                         _consecutiveTickFaults = 0;
                         gameConnected = false;
                         _isInGame = false;
                         _onTitle = false;
 
                         if (!_isShuttingDown)
-                            StopGameLoop(true);
+                            StopGameLoop(true, retryDelay);
 
                         break;
                     }
@@ -435,8 +421,13 @@ namespace Chromatics.Core
             }
         }
 
-        private static async Task GameConnectionLoop(CancellationToken cancellationToken)
+        internal static TimeSpan RetryDelay(int giveUps) =>
+            TimeSpan.FromSeconds(Math.Min(600, 30 * Math.Pow(2, Math.Min(giveUps - 1, 10))));
+
+        private static async Task GameConnectionLoop(CancellationToken cancellationToken, TimeSpan firstDelay = default)
         {
+            await Task.Delay(firstDelay, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
             while (!cancellationToken.IsCancellationRequested && !_isShuttingDown)
             {
                 if (gameConnected)
@@ -476,6 +467,13 @@ namespace Chromatics.Core
             }
         }
 
+        // With two game clients open, the name alone would match the other one.
+        private static bool IsAttachedGameRunning()
+        {
+            var process = _configuration?.ProcessModel?.Process;
+            return process != null && !process.HasExited;
+        }
+
         private static void ConnectFFXIVClient()
         {
             try
@@ -505,36 +503,46 @@ namespace Chromatics.Core
                     for (int i = 1; i < processes.Length; i++) processes[i].Dispose();
 
                     var process = processes[0];
-                    var processModel = new ProcessModel
+                    var configuration = new SharlayanConfiguration
                     {
-                        Process = process
-                    };
-
-                    _configuration = new SharlayanConfiguration
-                    {
-                        ProcessModel = processModel,
+                        ProcessModel = new ProcessModel { Process = process },
                         GameLanguage = GameLanguage.English,
                     };
+                    var processId = process.Id;
 
+                    MemoryHandler memoryHandler;
                     try
                     {
-                        _memoryHandler = SharlayanMemoryManager.Instance.AddHandler(_configuration);
+                        memoryHandler = SharlayanMemoryManager.Instance.AddHandler(configuration);
                     }
                     catch (Exception ex)
                     {
-                        // Sharlayan throws Win32Exception(5) / UnauthorizedAccessException
-                        // when opening FFXIV's process memory without admin rights.
-                        // Normally AdminElevationHelper relaunches us as admin, but
-                        // that path is skipped under a debugger. Swallow and keep
-                        // trying so the UI/effects still work.
-                        if (_connectionAttempts <= 1)
-                            Logger.WriteConsole(LoggerTypes.FFXIV,
-                                $"Cannot attach to FFXIV memory: {ex.Message}. Run Chromatics as Administrator to enable game-state effects.");
+                        process.Dispose();
+                        if (_attachFailureLoggedFor == processId) return;
+
+                        // Once per start of the game, or the log fills up.
+                        _attachFailureLoggedFor = processId;
+                        bool denied = ex is UnauthorizedAccessException or System.ComponentModel.Win32Exception;
+                        Logger.WriteConsole(denied ? LoggerTypes.FFXIV : LoggerTypes.Error, denied
+                            ? $"Cannot read FFXIV: {ex.Message}. Run Chromatics as administrator to light your devices from the game."
+                            : $"Cannot attach to FFXIV: {ex}");
                         return;
                     }
 
-                    gameConnected = true;
-                    activeProcessId = _configuration.ProcessModel.ProcessID;
+                    lock (_shutdownLock)
+                    {
+                        if (_isShuttingDown)
+                        {
+                            SharlayanMemoryManager.Instance.RemoveHandler(processId);
+                            process.Dispose();
+                            return;
+                        }
+
+                        _configuration = configuration;
+                        _memoryHandler = memoryHandler;
+                        activeProcessId = processId;
+                        gameConnected = true;
+                    }
 
                 }
 
@@ -562,13 +570,7 @@ namespace Chromatics.Core
             }
             catch (Exception ex)
             {
-                Debug.WriteLine(@"Exception: " + ex.Message);
-
-                if (ex.Message == "Access is denied.")
-                {
-                    Logger.WriteConsole(LoggerTypes.Error, @"Unable to attach to FFXIV process. Are you running Chromatics as an administrator?");
-                    Logger.WriteConsole(LoggerTypes.Error, @"Please restart Chromatics and try again.");
-                }
+                Logger.WriteConsole(LoggerTypes.Error, $"Cannot connect to FFXIV: {ex}", forwardToSentry: _connectionAttempts <= 1);
             }
 
         }
@@ -613,7 +615,7 @@ namespace Chromatics.Core
 
                         //Game is on Main Menu or Character Screen (cold start
                         //or confirmed sustained title state).
-                        if (!_onTitle || wasPreviewed)
+                        if (!_onTitle)
                         {
                             RGBController.StopEffects();
                             RGBController.ResetLayerGroups();
@@ -626,7 +628,6 @@ namespace Chromatics.Core
                             GC.Collect();
 
                             _onTitle = true;
-                            wasPreviewed = false;
                         }
 
                         _isInGame = false;
@@ -722,17 +723,8 @@ namespace Chromatics.Core
                             }
                             dynamicProcessor.Process(layer);
 
-                            // Safety net for the "bleed off doesn't re-apply on re-enable"
-                            // path. When the user toggles a non-bleed dynamic layer off then
-                            // back on, the processor rebuilds its ledgroups and calls
-                            // Attach(surface). RGB.NET's RGBSurface.Attach is a no-op when
-                            // the group is already attached, so a group that wound up
-                            // attached at a stale ZIndex slot (or that another processor's
-                            // surface.Updating hook left detached for a frame) stays in the
-                            // wrong place and the base layer paints over it. Forcing a
-                            // Detach + Attach for every live group of an enabled dynamic
-                            // layer this tick re-inserts each group in the correct ZIndex
-                            // slot, so the dynamic always wins against the base.
+                            // A processor can keep a group that something else took off
+                            // the surface, for example while the layer was off.
                             if (layer.Enabled)
                             {
                                 var liveGroupsPost = RGBController.GetLiveLayerGroups();
@@ -742,8 +734,7 @@ namespace Chromatics.Core
                                     foreach (var g in postGrps)
                                     {
                                         if (g == null) continue;
-                                        g.Detach();
-                                        g.Attach(surfaceRef);
+                                        if (g.Surface == null) g.Attach(surfaceRef);
                                     }
                                 }
                             }
@@ -811,14 +802,6 @@ namespace Chromatics.Core
             }
 
 
-        }
-
-        private static void OnPreviewTriggered()
-        {
-            if (!gameConnected) return;
-
-            if (!wasPreviewed)
-                wasPreviewed = true;
         }
     }
 }

@@ -109,7 +109,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 var bridge = CreateBridge(definition.Ip, settings.deviceHueBridgeClientKey);
                 var modelIds = await ReadModelIdsAsync(bridge, cancellationToken).ConfigureAwait(false);
                 var lights = (await AskAsync(bridge.Light.GetAllAsync(), cancellationToken).ConfigureAwait(false)).Data;
-                Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.");
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"Registered with the Hue Bridge at {definition.Ip}.", forwardToSentry: false);
 
                 // An empty list is from before lights could be picked, and means all of them.
                 var adopted = (settings.deviceHueAdoptedDevices ?? []).Select(a => a.LightId).ToHashSet();

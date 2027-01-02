@@ -43,7 +43,7 @@ public class FileOperationsHelperTests
     [Fact]
     public void ValidateLayerJson_NewFormatWithSchemaVersionAndLayers_ReturnsValid()
     {
-        const string json = """{"schemaVersion":3,"layers":{},"deviceLayouts":{}}""";
+        const string json = """{"schemaVersion":3,"layers":{"0":{}},"deviceLayouts":{}}""";
 
         var (valid, _) = FileOperationsHelper.ValidateLayerJson(json);
 

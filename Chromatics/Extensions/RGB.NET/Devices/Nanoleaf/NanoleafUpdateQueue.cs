@@ -99,7 +99,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
             if (state == null)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: could not read state to capture; restore on close will be skipped.");
+                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: could not read state to capture; restore on close will be skipped.", forwardToSentry: false);
                 return;
             }
 
@@ -155,7 +155,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: failed to enter streaming mode ({ex.Message}).");
+                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: failed to enter streaming mode ({ex.Message}).", forwardToSentry: false);
             }
         }
 

@@ -96,7 +96,7 @@ namespace Chromatics.ViewModels
                 if (SelectedItem.Color == value) return;
 
                 SelectedItem.Color = value;
-                RGBController.SaveColorPalette();
+                RGBController.PaletteChanged();
             }
         }
 

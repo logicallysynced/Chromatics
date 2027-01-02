@@ -32,9 +32,14 @@ public class GameControllerTests
         Assert.Null(GameController.GetGameData());
     }
 
-    [Fact]
-    public void GetGameProcess_BeforeSetup_ReturnsNull()
+    [Theory]
+    [InlineData(1, 30)]
+    [InlineData(2, 60)]
+    [InlineData(4, 240)]
+    [InlineData(6, 600)]
+    [InlineData(5000, 600)]
+    public void RetryDelay_DoublesUpToTenMinutes(int giveUps, int seconds)
     {
-        Assert.Null(GameController.GetGameProcess());
+        Assert.Equal(seconds, GameController.RetryDelay(giveUps).TotalSeconds);
     }
 }

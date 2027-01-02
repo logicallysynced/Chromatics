@@ -280,13 +280,6 @@ namespace Chromatics.Views
 
         private async Task StartBackendCoreAsync()
         {
-            // Match Fm_MainWindow's bring-up order so backend subsystems initialize
-            // exactly as they did under WinForms. Settings are already loaded by
-            // Program.Main. Offload BOTH RGBController.Setup (device enumeration)
-            // AND KeyController.Setup to a background task — KeyController's
-            // SetWindowsHookEx path touches Process.MainModule, which blocks
-            // for hundreds of ms to seconds on Windows while the OS resolves
-            // the loaded-module list, freezing the UI and tab switching.
             // Version in the first console line so a user pasting their log
             // tells us which build they're on without being asked.
             Logger.WriteConsole(LoggerTypes.System, $"Chromatics {VersionHelper.DisplayVersion} is starting up..");
@@ -307,16 +300,9 @@ namespace Chromatics.Views
                         // from the UI thread are safe.
                         if (!Chromatics.Layers.MappingLayers.LoadMappings())
                         {
-                            Logger.WriteConsole(LoggerTypes.System, "No layer file found. Defaults will be created per device.");
+                            Logger.WriteConsole(LoggerTypes.System, "No saved layers to load. Defaults will be created per device.");
                         }
-                        // The blocking part (Process.MainModule) stays here, but
-                        // the install itself goes to the UI thread: a low-level
-                        // hook is invoked by posting a message to the thread that
-                        // installed it, so installing it on this background task
-                        // produced a valid handle that never once fired, and every
-                        // modifier keybind stayed dark.
-                        KeyController.PrepareModuleHandle();
-                        Dispatcher.UIThread.Post(KeyController.Setup);
+                        KeyController.Setup();
 
                         // Backstop for assembly-load faults that fire when
                         // Setup is JIT-compiled (a blocked DLL resolves at
@@ -327,6 +313,7 @@ namespace Chromatics.Views
                         try
                         {
                             RGBController.Setup();
+                            if (RGBController.IsLoaded()) Chromatics.Layers.MappingLayers.ImportWaitingLayers();
                         }
                         catch (Exception ex)
                         {
@@ -356,11 +343,18 @@ namespace Chromatics.Views
 
             _closing.Cancel();
             _updateNotice?.Dispose();
-            GameController.Exit();
-            KeyController.Stop();
-            RGBController.Unload();
+            // One that fails must not leave the lights on or the process running.
+            Attempt(GameController.Exit);
+            Attempt(KeyController.Stop);
+            Attempt(RGBController.Unload);
+            Attempt(() => (DataContext as MainWindowViewModel)?.Dispose());
+            Attempt(DelayedSave.FlushAll);
 
-            (DataContext as MainWindowViewModel)?.Dispose();
+            static void Attempt(Action step)
+            {
+                try { step(); }
+                catch (Exception ex) { Logger.WriteConsole(LoggerTypes.Error, $"Could not stop cleanly: {ex}"); }
+            }
         }
 
         /// <summary>Tells someone who started Chromatics in the tray about an update. Opening the window offers to install it.</summary>
@@ -446,31 +440,7 @@ namespace Chromatics.Views
         {
             StopBackend();
 
-            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
-
-            // desktop.Shutdown() ends Avalonia's loop but background threads
-            // (Sentry.Profiling EventPipe, RGB.NET update timer that wasn't
-            // fully torn down by RGBController.Unload, Sharlayan polling,
-            // Hue update trigger) keep the process alive — and Environment.Exit
-            // can stall on Sentry's AppDomain.ProcessExit flush handler. Without
-            // an explicit Process.Kill the "closed" Chromatics survives as a
-            // zombie that holds the single-instance mutex AND Sentry's envelope
-            // cache, causing both "Already running" prompts on the next launch
-            // AND silent crash-event drops. SentryService.Shutdown does a sync
-            // 3-second flush first so any pending events leave the wire before
-            // we kill the process.
-            //
-            // Flush the OLE clipboard first so anything the user copied via
-            // Ctrl+C in the Console (or the Copy All button) materialises
-            // into the system clipboard and survives Process.Kill. Avalonia
-            // uses OLE delayed rendering for its clipboard writes; without
-            // this, paste-after-close returns empty.
-            try { Chromatics.Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
-            try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-            try { Process.GetCurrentProcess().Kill(); } catch { }
+            App.Quit();
         }
 
         private void OnHelpClick(object sender, RoutedEventArgs e)

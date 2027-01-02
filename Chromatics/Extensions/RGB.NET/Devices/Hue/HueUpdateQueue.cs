@@ -116,7 +116,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 {
                     if (attempt == 2)
                     {
-                        Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to capture original state ({ex.Message}).");
+                        Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to capture original state ({ex.Message}).", forwardToSentry: false);
                         return;
                     }
                 }
@@ -175,7 +175,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to restore original state ({ex.Message}).");
+                Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to restore original state ({ex.Message}).", forwardToSentry: false);
             }
         }
 

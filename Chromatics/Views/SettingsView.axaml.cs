@@ -26,7 +26,8 @@ namespace Chromatics.Views
 
         private async void OnResetClick(object sender, RoutedEventArgs e)
         {
-            var message = "Are you sure you wish to reset Chromatics? All settings, color palettes and layers will be reset.";
+            var loc = LocalizationService.Instance;
+            var message = loc["Are you sure you wish to reset Chromatics? All settings, color palettes and layers will be reset."];
 
             // If Windows Dynamic Lighting is currently enabled, warn the user
             // that background control needs the sparse package re-registered
@@ -36,18 +37,24 @@ namespace Chromatics.Views
             var settings = AppSettings.GetSettings();
             if (settings.deviceDynamicLightingEnabled && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
             {
-                message += "\n\nWindows Dynamic Lighting is currently enabled. Reset will deregister Chromatics from Windows, so background lighting needs two launches to come back: the first launch re-registers Chromatics, the second picks up the new identity. Foreground lighting works on both launches.";
+                message += "\n\n" + loc["Dynamic Lighting is on. After a reset, lighting in the background comes back once you have turned Dynamic Lighting on again and restarted Chromatics."];
             }
 
-            var ok = await DialogService.ConfirmAsync("Reset Chromatics?", message);
+            var ok = await DialogService.ConfirmAsync(loc["Reset Chromatics?"], message, loc["OK"], loc["Cancel"]);
 
             if (!ok) return;
 
             if (DataContext is SettingsViewModel vm)
             {
-                vm.ResetChromatics();
-                await DialogService.ShowAsync("Chromatics Reset", "Chromatics has been reset. Chromatics will now close.");
-                ShutdownApp();
+                // The devices and the game loop use the settings, so they stop first.
+                var window = TopLevel.GetTopLevel(this) as MainWindow;
+                window?.Hide();
+                window?.StopBackend();
+                bool complete = vm.ResetChromatics();
+                await DialogService.ShowAsync(loc["Chromatics Reset"], complete
+                    ? loc["Chromatics has been reset. Chromatics will now close."]
+                    : loc["Chromatics could not delete every file. The log has details. Chromatics will now close."]);
+                App.Quit();
             }
         }
 
@@ -110,6 +117,7 @@ namespace Chromatics.Views
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
 
+            var loc = LocalizationService.Instance;
             LogCollectionHelper.CollectionResult result = null;
             try
             {
@@ -118,16 +126,16 @@ namespace Chromatics.Views
                     ? mwvm.Console.Entries.Select(x => x.Message).ToList()
                     : new List<string>();
 
-                result = await LogCollectionHelper.CollectAsync(consoleLines);
+                result = await Task.Run(() => LogCollectionHelper.CollectAsync(consoleLines));
 
                 var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
                 {
-                    Title = "Save Chromatics Logs",
+                    Title = loc["Save Chromatics Logs"],
                     SuggestedFileName = Path.GetFileNameWithoutExtension(result.ZipPath),
                     DefaultExtension = "zip",
                     FileTypeChoices = new List<FilePickerFileType>
                     {
-                        new("Zip archive") { Patterns = new[] { "*.zip" } }
+                        new(loc["Zip archive"]) { Patterns = new[] { "*.zip" } }
                     }
                 });
 
@@ -137,28 +145,16 @@ namespace Chromatics.Views
                 if (string.IsNullOrEmpty(destination)) return;
 
                 File.Copy(result.ZipPath, destination, overwrite: true);
-                await DialogService.ShowAsync("Logs Saved", $"Diagnostic bundle saved to:\n{destination}");
+                await DialogService.ShowAsync(loc["Logs Saved"], $"{loc["Your logs are saved in:"]}\n{destination}");
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(LoggerTypes.Error, $"Collect logs failed: {ex.Message}");
-                await DialogService.ShowAsync("Collect Logs Failed", $"Could not create the diagnostic bundle:\n{ex.Message}");
+                await DialogService.ShowAsync(loc["Collect Logs Failed"], $"{loc["Chromatics could not save the logs:"]}\n{ex.Message}");
             }
             finally
             {
                 if (result != null) LogCollectionHelper.Cleanup(result.TempDirectory);
-            }
-        }
-
-        private static void ShutdownApp()
-        {
-            if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
-            else
-            {
-                Environment.Exit(0);
             }
         }
     }

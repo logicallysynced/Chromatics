@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Chromatics.Core;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using Chromatics.Layers;
 using Chromatics.ViewModels.Mapping;
 using System;
@@ -99,10 +100,11 @@ namespace Chromatics.Views.Mapping
         {
             var topLevel = TopLevel.GetTopLevel(this);
             if (topLevel == null) return;
+            var loc = LocalizationService.Instance;
 
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Import Chromatics Layers",
+                Title = loc["Import Chromatics Layers"],
                 AllowMultiple = false,
                 FileTypeFilter = new List<FilePickerFileType> { ImportableLayerFileType }
             });
@@ -120,19 +122,24 @@ namespace Chromatics.Views.Mapping
             if (!valid)
             {
                 await ShowMessageDialog(owner,
-                    "Invalid File",
-                    $"The selected file cannot be imported.\n\n{reason}",
+                    loc["Invalid File"],
+                    $"{loc["The selected file cannot be imported."]}\n\n{loc[reason]}",
                     isError: true);
                 return;
             }
 
-            // Confirm before overwriting — import is destructive.
             bool confirmed = await ShowConfirmDialog(owner,
-                "Import Layers",
-                "Importing will overwrite all current layer mappings for every device.\n\nThis cannot be undone. Continue?");
+                loc["Import Layers"],
+                loc["This replaces the layers of every device in the file. Other devices keep theirs, and your current layers are backed up first. Continue?"]);
             if (!confirmed) return;
 
-            await Task.Run(() => MappingLayers.ImportMappingsFromPath(path));
+            if (!await Task.Run(() => MappingLayers.ImportMappingsFromPath(path)))
+            {
+                await ShowMessageDialog(owner, loc["Nothing imported"],
+                    loc["The file has no layers for the devices that are connected. Your layers have not changed. The Console tab has details."],
+                    isError: true);
+                return;
+            }
 
             if (DataContext is MappingViewModel vm)
                 vm.ReloadAfterImport();
@@ -171,8 +178,8 @@ namespace Chromatics.Views.Mapping
                 SizeToContent = SizeToContent.Height,
             };
 
-            var yesBtn = new Button { Content = "Continue", MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
-            var noBtn  = new Button { Content = "Cancel",   MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var yesBtn = new Button { Content = LocalizationService.Instance["Continue"], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var noBtn  = new Button { Content = LocalizationService.Instance["Cancel"], MinWidth = 90, HorizontalContentAlignment = HorizontalAlignment.Center };
 
             yesBtn.Click += (_, _) => { result = true;  dialog.Close(); };
             noBtn.Click  += (_, _) => { result = false; dialog.Close(); };
@@ -209,7 +216,7 @@ namespace Chromatics.Views.Mapping
                 SizeToContent = SizeToContent.Height,
             };
 
-            var okBtn = new Button { Content = "OK", MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
+            var okBtn = new Button { Content = LocalizationService.Instance["OK"], MinWidth = 80, HorizontalContentAlignment = HorizontalAlignment.Center };
             okBtn.Click += (_, _) => dialog.Close();
 
             dialog.Content = new StackPanel

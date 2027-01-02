@@ -8,7 +8,7 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 ## Files
 
 - `App.axaml`: theme colours, global styles and the tray menu. Code-behind opens the first-run wizard or main window and handles exit.
-- `Program.cs`: entry point. Runs Velopack, the single-instance check, crash hooks, Sentry, data migration, settings, elevation, the 7.0 palette migration and the Dynamic Lighting package registration, which restarts the app once. Then it starts Avalonia.
+- `Program.cs`: entry point. Runs Velopack, the single-instance check, crash hooks, the Visual C++ runtime check, Sentry, data migration, settings, elevation, the 7.0 palette migration and the Dynamic Lighting package registration, which restarts the app once. Then it starts Avalonia.
 
 ## Child guides
 
@@ -34,7 +34,7 @@ The Chromatics desktop app: its entry point, Avalonia application object and bui
 
 - The order in `Program.Main` matters. Velopack runs first. The log directory and Sentry come before settings load, so early failures are recorded.
 - Exit ends with `Process.Kill` because background threads do not stop on their own. Finish saves and flushes before it.
-- A new exit path must flush the clipboard and shut down Sentry before the kill, as the tray Close handler does.
+- Close the app with `App.Quit`. It restores the devices, saves what is waiting, flushes the clipboard and shuts down Sentry before the kill.
 - Wrap work that can throw during window construction and send the exception to `CrashHandler`. Otherwise the app can sit in the tray with no window.
 - Anything `Program` runs that names an RGB.NET type goes inside an `AssemblyLoadGuard.TryRun` lambda. See [Core](Core/AGENTS.md).
 - A new image for the UI needs an `AvaloniaResource` entry in `Chromatics.csproj`.

@@ -57,14 +57,7 @@ namespace Chromatics
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d)
-                            d.Shutdown();
-
-                        // Same rationale as OnTrayCloseClick: cooperative
-                        // shutdown leaves background threads alive, which
-                        // zombies the process and breaks the next launch.
-                        try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-                        try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
+                        Quit();
                     });
                 };
 
@@ -145,30 +138,34 @@ namespace Chromatics
 
         private void OnTrayCloseClick(object sender, EventArgs e)
         {
-            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            {
-                desktop.Shutdown();
-            }
+            Quit();
+        }
 
-            // desktop.Shutdown() ends the Avalonia message loop but leaves
-            // background threads (Sentry.Profiling EventPipe, RGB.NET update
-            // timer, Sharlayan polling, Hue update trigger) alive — none of
-            // them respect a cooperative shutdown signal. Without an explicit
-            // Process.Kill the "closed" Chromatics survives as a zombie that
-            // holds the single-instance mutex AND Sentry's envelope cache,
-            // making the next launch see "Already running" and silently
-            // dropping crash events. SentryService.Shutdown does a sync
-            // 3-second flush first so any pending events leave the wire
-            // before we kill the process.
-            //
-            // Flush the OLE clipboard first so anything the user copied via
-            // Ctrl+C in the Console (or the Copy All button) materialises
-            // into the system clipboard and survives Process.Kill. Avalonia
-            // uses OLE delayed rendering for its clipboard writes; without
-            // this, paste-after-close returns empty.
-            try { Chromatics.Helpers.ClipboardHelper.FlushOleClipboard(); } catch { }
-            try { Chromatics.Core.SentryService.Shutdown(); } catch { }
-            try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { }
+        private static bool _quitting;
+
+        /// <summary>
+        /// The one way out: puts the devices back, keeps copied text on the
+        /// clipboard, and ends the process. Call it on the UI thread.
+        /// </summary>
+        /// <remarks>
+        /// Background threads outlive Avalonia's shutdown and would keep the
+        /// process, and with it the single-instance mutex, alive.
+        /// </remarks>
+        public static void Quit()
+        {
+            // Closing the windows leads back here.
+            if (_quitting) return;
+            _quitting = true;
+
+            var desktop = Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+            (desktop?.MainWindow as MainWindow)?.StopBackend();
+            try { desktop?.Shutdown(); }
+            catch (Exception ex) { Logger.WriteVerbose($"[App] Shutdown: {ex.Message}"); }
+
+            DelayedSave.FlushAll();
+            try { ClipboardHelper.FlushOleClipboard(); } catch { }
+            try { SentryService.Shutdown(); } catch { }
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
         }
 
         // Avalonia shows whatever MainWindow holds when the lifetime starts,

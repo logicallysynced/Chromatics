@@ -241,7 +241,7 @@ namespace Chromatics.ViewModels
                     OnPropertyChanged(nameof(GlobalBrightnessLabel));
                     var s = AppSettings.GetSettings();
                     s.globalbrightness = value;
-                    AppSettings.SaveSettings(s);
+                    AppSettings.SaveSoon();
                     Chromatics.Extensions.RGB.NET.ColorCorrections.BrightnessCorrection.Global.BrightnessPercent = value;
                 }
             }
@@ -343,32 +343,25 @@ namespace Chromatics.ViewModels
             AppSettings.RaiseKeyboardLayoutChanged(from, to, remapLayers: remap);
         }
 
-        public void ResetChromatics()
+        /// <returns>False if a file could not be deleted.</returns>
+        public bool ResetChromatics()
         {
-            try
+            // A change that is still waiting to be saved would bring a file back.
+            DelayedSave.CancelAll();
+
+            bool complete = true;
+            var folder = FileOperationsHelper.GetConfigDirectory();
+            foreach (var name in new[] { "layers", "palette", "effects", "settings", "devices" })
             {
-                var env = FileOperationsHelper.GetConfigDirectory();
-
-                // Covers both the Chromatics-4 data files and any leftover
-                // .chromatics3 / .chromatics3.migrated files from a prior install
-                // so "Reset" truly clears everything.
-                var names = new[]
+                foreach (var extension in new[] { ".chromatics4", ".chromatics3", ".chromatics3.migrated" })
                 {
-                    "layers.chromatics4", "palette.chromatics4", "effects.chromatics4", "settings.chromatics4",
-                    "layers.chromatics3", "palette.chromatics3", "effects.chromatics3", "settings.chromatics3",
-                    "layers.chromatics3.migrated", "palette.chromatics3.migrated",
-                    "effects.chromatics3.migrated", "settings.chromatics3.migrated",
-                };
-
-                foreach (var f in names)
-                {
-                    var path = Path.Combine(env, f);
-                    if (File.Exists(path)) FileSystem.DeleteFile(path);
+                    try { File.Delete(Path.Combine(folder, name + extension)); }
+                    catch (Exception ex)
+                    {
+                        complete = false;
+                        Logger.WriteConsole(LoggerTypes.Error, $"Unable to reset {name}{extension}: {ex.Message}");
+                    }
                 }
-            }
-            catch (Exception ex)
-            {
-                Logger.WriteConsole(LoggerTypes.Error, $"Unable to reset Chromatics: {ex.Message}");
             }
 
             // Reset is the user's "nuke everything Chromatics-related" path, so
@@ -380,6 +373,8 @@ namespace Chromatics.ViewModels
             // completes the removal even if we exit before it finishes.
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
                 _ = SparsePackageRegistrar.DeregisterAsync();
+
+            return complete;
         }
 
         public sealed class ThemeOption

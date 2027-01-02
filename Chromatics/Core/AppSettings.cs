@@ -13,11 +13,6 @@ namespace Chromatics.Core
     {
         private static SettingsModel _settings = new SettingsModel();
 
-        // v3: adds deviceDynamicLightingEnabled, dynamicLightingHintShown,
-        // and dynamicLightingBypassConflictCheck (v4.2.6+).
-        public static readonly string currentSettingsVersion = "3";
-        public static readonly string currentEffectsVersion = "2";
-        public static readonly string currentPalettesVersion = "1";
         public static readonly string currentMappingLayerVersion = "2";
 
         // Fires after the keyboard layout setting changes so visuals (virtual
@@ -45,13 +40,7 @@ namespace Chromatics.Core
                 SaveSettings(_settings);
             }
 
-            // Any user-editable IP-shaped string fields in settings.chromatics4
-            // get validated here so a typo in the JSON doesn't blow up later
-            // inside a provider's connection logic with a less-helpful error.
-            // Validation runs against the in-memory _settings only - we don't
-            // overwrite the file, so the user still sees the same warning on
-            // every startup until they fix or remove the bad value.
-            ValidateIpFields(_settings);
+            WarnAboutAddresses(_settings);
 
             DedupeAdoptedDeviceLists(_settings);
 
@@ -97,30 +86,20 @@ namespace Chromatics.Core
                     .Select(g => g.Last()).ToList();
         }
 
-        // settings.chromatics4 fields that hold an IP address. Anything the
-        // user might hand-edit goes here; auto-populated nested lists (LIFX
-        // adopted devices etc.) are validated by their owning providers when
-        // the device gets re-attached, so they aren't in this list.
-        private static void ValidateIpFields(SettingsModel settings)
+        // These can only be wrong if someone edited the file. The value stays as
+        // it is, so the warning comes back until it is corrected.
+        private static void WarnAboutAddresses(SettingsModel settings)
         {
-            ValidateIp(nameof(settings.openRgbServerIp), settings.openRgbServerIp, "127.0.0.1",
-                v => settings.openRgbServerIp = v);
-            ValidateIp(nameof(settings.deviceHueBridgeIP), settings.deviceHueBridgeIP, "127.0.0.1",
-                v => settings.deviceHueBridgeIP = v);
-        }
-
-        // Logs + falls back when an IP-shaped settings field doesn't parse.
-        // Empty / whitespace is treated as "unset" and left alone - that's
-        // the legitimate state for fields like deviceHueBridgeIP before the
-        // user has paired a bridge. Only a non-empty value that fails
-        // IPAddress.TryParse triggers the warning.
-        private static void ValidateIp(string fieldName, string current, string defaultValue, Action<string> setter)
-        {
-            if (string.IsNullOrWhiteSpace(current)) return;
-            if (System.Net.IPAddress.TryParse(current.Trim(), out _)) return;
-            Logger.WriteConsole(LoggerTypes.Error,
-                $"[Settings] Invalid IP address in settings.chromatics4 for {fieldName}: '{current}'. Falling back to default '{defaultValue}' for this session. Edit the file to fix the value.");
-            setter(defaultValue);
+            foreach (var (name, value) in new[]
+            {
+                (nameof(settings.openRgbServerIp), settings.openRgbServerIp),
+                (nameof(settings.deviceHueBridgeIP), settings.deviceHueBridgeIP),
+            })
+            {
+                if (string.IsNullOrWhiteSpace(value) || System.Net.IPAddress.TryParse(value.Trim(), out _)) continue;
+                Logger.WriteConsole(LoggerTypes.Error,
+                    $"[Settings] The address '{value}' for {name} in settings.chromatics4 is not valid. Edit the file to correct it.", forwardToSentry: false);
+            }
         }
 
         public static SettingsModel GetSettings()
@@ -130,15 +109,27 @@ namespace Chromatics.Core
 
         public static bool LoadSettings()
         {
-            if (FileOperationsHelper.CheckSettingsExist())
-            {
-                _settings = FileOperationsHelper.LoadSettings();
-
-                return true;
-            }
-
-            return false;
+            if (FileOperationsHelper.LoadSettings() is not { } settings) return false;
+            ResetUnknownValues(settings);
+            _settings = settings;
+            return true;
         }
+
+        // A newer version can save a language or theme this one does not have.
+        private static void ResetUnknownValues(SettingsModel settings)
+        {
+            var defaults = new SettingsModel();
+            foreach (var property in typeof(SettingsModel).GetProperties().Where(p => p.PropertyType.IsEnum))
+            {
+                if (!Enum.IsDefined(property.PropertyType, property.GetValue(settings)))
+                    property.SetValue(settings, property.GetValue(defaults));
+            }
+        }
+
+        private static readonly DelayedSave _delayedSave = new(() => SaveSettings(_settings));
+
+        /// <summary>Saves shortly, once the user stops changing things.</summary>
+        public static void SaveSoon() => _delayedSave.Request();
 
         public static bool SaveSettings(SettingsModel settings)
         {

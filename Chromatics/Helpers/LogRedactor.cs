@@ -16,7 +16,7 @@ namespace Chromatics.Helpers
 
         // Matched as text, not parsed, so a damaged settings file is covered too.
         private static readonly Regex _secretFields = new(
-            @"(""(?:deviceHueBridgeClientKey|AuthToken|hardwareId)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
+            @"(""(?:deviceHueBridgeClientKey|AuthToken|hardwareId|Mac|Id|LightId|DevicePath)""\s*:\s*"")((?:[^""\\]|\\.)+)("")",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // Builds up to 4.5.1 wrote the bridge key to the log.
@@ -49,12 +49,14 @@ namespace Chromatics.Helpers
         private static IEnumerable<string> Secrets(Match match)
         {
             var written = match.Groups[2].Value;
-            if (!match.Groups[1].Value.Contains("hardwareId", StringComparison.OrdinalIgnoreCase)) return [written];
-
+            IEnumerable<string> secrets = [written];
             // A Hue id is the bridge and then the light, so the bridge counts on its own too.
-            return _hardwareId.Matches(written).Select(id => id.Groups["id"].Value)
-                .SelectMany(id => id.Split(':', 2).Prepend(id))
-                .Where(secret => secret.Length >= ShortestId)
+            if (match.Groups[1].Value.Contains("hardwareId", StringComparison.OrdinalIgnoreCase))
+                secrets = _hardwareId.Matches(written).Select(id => id.Groups["id"].Value)
+                    .SelectMany(id => id.Split(':', 2).Prepend(id));
+
+            // A path is escaped in the file and plain in the log.
+            return secrets.Where(secret => secret.Length >= ShortestId)
                 .SelectMany(secret => new[] { secret, secret.Replace(@"\\", @"\") });
         }
 

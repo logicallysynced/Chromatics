@@ -23,6 +23,23 @@ public class KeyControllerTests
     }
 
     [Fact]
+    public void LettingGoOfOneShiftLeavesTheOtherHeld()
+    {
+        const int left = 0xA0, right = 0xA1, leftControl = 0xA2, rightControl = 0xA3;
+
+        var held = KeyController.Update(0, left, true);
+        held = KeyController.Update(held, right, true);
+        held = KeyController.Update(held, left, false);
+
+        Assert.True(KeyController.IsHeld(held, left, right));
+        Assert.False(KeyController.IsHeld(held, leftControl, rightControl));
+        Assert.False(KeyController.IsHeld(KeyController.Update(held, right, false), left, right));
+    }
+
+    [Fact]
+    public void OtherKeysAreNotKept() => Assert.Equal(0, KeyController.Update(0, 0x41, true));
+
+    [Fact]
     public void ModifierFlags_DefaultToFalse()
     {
         Assert.False(KeyController.IsCtrlPressed());

@@ -9,19 +9,15 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Formats.Asn1;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Serialization;
 using Chromatics.Helpers.SavedDevices;
-using static System.Net.WebRequestMethods;
-using File = System.IO.File;
 
 namespace Chromatics.Helpers
 {
@@ -48,7 +44,6 @@ namespace Chromatics.Helpers
         // clobber the user's real .chromatics4 files when `dotnet test` runs.
         private static string _configDirectoryOverride;
 
-        //
         // There is no way back to the real folder. A test that went back while
         // another one was still saving replaced the developer's own settings.
         public static void SetConfigDirectoryOverride(string path)
@@ -236,7 +231,45 @@ namespace Chromatics.Helpers
         // write-then-File.Replace pair atomic from the caller's perspective.
         private static readonly System.Threading.Lock _layerSaveLock = new();
 
-        public static void SaveLayerMappings(ConcurrentDictionary<int, Layer> mappings,
+        /// <summary>
+        /// Renames a file that cannot be read, so the defaults that replace it do
+        /// not destroy it. Throws if that fails, because the next save would.
+        /// </summary>
+        private static void SetAside(string path)
+        {
+            var name = $"{Path.GetFileNameWithoutExtension(path)}_unreadable_{DateTime.Now:yyyyMMdd_HHmmss}";
+            var target = FreeName(Path.GetDirectoryName(path), name, Path.GetExtension(path));
+            File.Move(path, target);
+            Logger.WriteConsole(Enums.LoggerTypes.Error,
+                $"{Path.GetFileName(path)} is damaged and could not be read. Chromatics uses default values instead and kept the damaged file as {Path.GetFileName(target)}.", forwardToSentry: false);
+        }
+
+        private static string FreeName(string folder, string name, string extension)
+        {
+            var path = Path.Combine(folder, name + extension);
+            for (var i = 2; File.Exists(path); i++) path = Path.Combine(folder, $"{name}_{i}{extension}");
+            return path;
+        }
+
+        /// <summary>Null if there is no usable file. A damaged one is set aside.</summary>
+        private static T LoadOrSetAside<T>(string fileName) where T : class
+        {
+            var path = Path.Combine(GetConfigDirectory(), fileName);
+            if (!File.Exists(path)) return null;
+            try
+            {
+                if (JsonConvert.DeserializeObject<T>(File.ReadAllText(path)) is { } loaded) return loaded;
+            }
+            catch (JsonException ex)
+            {
+                Logger.WriteVerbose($"Could not read {fileName}: {ex.Message}");
+            }
+            SetAside(path);
+            return null;
+        }
+
+        /// <returns>False if the file could not be written. The reason is in the console.</returns>
+        public static bool SaveLayerMappings(ConcurrentDictionary<int, Layer> mappings,
             IDictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts = null,
             IDictionary<Guid, int> deviceBrightness = null,
             IEnumerable<Guid> disabledDevices = null,
@@ -300,10 +333,12 @@ namespace Chromatics.Helpers
                 };
 
                 WriteJsonAtomic(path, wrapper);
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Saving Layers: {ex.Message}");
+                return false;
             }
         }
 
@@ -321,7 +356,8 @@ namespace Chromatics.Helpers
             var tmp = path + ".tmp";
             lock (_layerSaveLock)
             {
-                using (var sw = new StreamWriter(tmp, false))
+                using (var file = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var sw = new StreamWriter(file))
                 {
                     var serializer = new JsonSerializer();
                     serializer.Converters.Add(new DictionaryConverter());
@@ -329,6 +365,8 @@ namespace Chromatics.Helpers
                     serializer.Serialize(sw, payload);
                     sw.WriteLine();
                     sw.Flush();
+                    // Without this a power cut after the rename can leave an empty file.
+                    file.Flush(flushToDisk: true);
                 }
 
                 // File.Replace can throw "Unable to remove the file to be
@@ -388,26 +426,16 @@ namespace Chromatics.Helpers
                 using (var sr = new StreamReader(path))
                     json = sr.ReadToEnd();
 
-                return ParseMappingFile(json);
+                var parsed = ParseMappingFile(json);
+                if (parsed.layers == null) SetAside(path);
+                return parsed;
             }
             catch (Exception ex)
             {
-                // Log + rethrow — see LoadEffectSettings for rationale.
+                // Rethrown, because carrying on would save defaults over the file.
                 Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Loading Layers: {ex.Message}");
                 throw;
             }
-        }
-
-        // Older callers (Tests, ImportLayerMappingsFromPath) want the
-        // backwards-compatible 3-tuple shape. Drop the disabledDevices payload
-        // and forward.
-        internal static (ConcurrentDictionary<int, Layer> layers,
-                        Dictionary<Guid, Dictionary<RGB.NET.Core.LedId, DeviceKeyPosition>> deviceLayouts,
-                        Dictionary<Guid, int> deviceBrightness)
-            LoadLayerMappings_LegacyTriple()
-        {
-            var (l, ly, b, _, _, _) = LoadLayerMappings();
-            return (l, ly, b);
         }
 
         // Validates a raw JSON string as a Chromatics layer file.
@@ -427,8 +455,11 @@ namespace Chromatics.Helpers
                 return (false, "The file does not contain a JSON object.");
 
             // Current format: top-level object has schemaVersion + layers.
-            if (obj["schemaVersion"] != null && obj["layers"] != null)
-                return (true, null);
+            if (obj["schemaVersion"] != null && obj["layers"] is JObject layers)
+                return layers.HasValues ? (true, null) : (false, "The file has no layers in it.");
+
+            if (!obj.HasValues)
+                return (false, "The file has no layers in it.");
 
             // Legacy format: every top-level key is an integer layer ID.
             if (obj.Properties().All(p => int.TryParse(p.Name, out _)))
@@ -674,10 +705,11 @@ namespace Chromatics.Helpers
             try
             {
                 var layersCopy = new ConcurrentDictionary<int, Layer>();
-                foreach (var key in layers.Keys)
+                foreach (var (key, layer) in layers)
                 {
-                    layersCopy[key] = CloneLayerWithoutDeviceGuid(layers[key]);
-                    if (convertedDevices?.Contains(layers[key].deviceGuid) == true) layersCopy[key].lightIds = MappingFileV3.LightIds40;
+                    layersCopy[key] = CloneLayerWithoutDeviceGuid(layer);
+                    layersCopy[key].sourceDevice = layer.deviceGuid;
+                    if (convertedDevices?.Contains(layer.deviceGuid) == true) layersCopy[key].lightIds = MappingFileV3.LightIds40;
                 }
 
                 var wrapper = new MappingFileV3
@@ -728,7 +760,7 @@ namespace Chromatics.Helpers
         {
             var enviroment = GetConfigDirectory();
             var path = Path.Combine(enviroment, LayersFile);
-            var backupFilePath = Path.Combine(Path.GetDirectoryName(path), $"backup_layers_{DateTime.Now:yyyyMMdd_HHmmss}.chromatics4");
+            var backupFilePath = FreeName(enviroment, $"backup_layers_{DateTime.Now:yyyyMMdd_HHmmss}", ".chromatics4");
 
             try
             {
@@ -818,37 +850,22 @@ namespace Chromatics.Helpers
             }
         }
 
+        /// <summary>Null if there is no usable palette file.</summary>
         public static PaletteColorModel LoadColorMappings()
         {
-            var enviroment = GetConfigDirectory();
-            var path = Path.Combine(enviroment, PaletteFile);
-            var result = new PaletteColorModel();
+            if (LoadOrSetAside<PaletteColorModel>(PaletteFile) is not { } result) return null;
 
-            try
-            {
-                using (var sr = new StreamReader(path))
-                {
-                    result = JsonConvert.DeserializeObject<PaletteColorModel>(sr.ReadToEnd());
-                    sr.Close();
-                }
+            // A newer version can hold colours this one does not know. Saving now would drop them.
+            var isNewer = IsNewerPalette(result);
+            var changed = !isNewer && MigratePaletteIfNeeded(result);
+            changed |= NormalizePaletteDisplayNames(result);
+            if (changed && !isNewer) SaveColorMappings(result);
 
-                if (result == null)
-                    return null;
-
-                var migrated   = MigratePaletteIfNeeded(result);
-                var normalized = NormalizePaletteDisplayNames(result);
-                if (migrated || normalized)
-                    SaveColorMappings(result);
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                // Log + rethrow — see LoadEffectSettings for rationale.
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Loading Color Palette: {ex.Message}");
-                throw;
-            }
+            return result;
         }
+
+        private static bool IsNewerPalette(PaletteColorModel palette) =>
+            int.TryParse(palette.version, out var version) && version > int.Parse(PaletteColorModel.CurrentVersion);
 
         // Upgrades older palette files in-place to the current schema. Fields added in later
         // versions are auto-populated by their C# initialisers during deserialisation, so the
@@ -876,47 +893,28 @@ namespace Chromatics.Helpers
             return true;
         }
 
-        // Corrects display names that were renamed in a later version of Chromatics.
-        // ColorMapping.Name is serialised, so stale palette files will restore old names even after
-        // the C# initialiser has been updated. This runs on every load (version-independent) so
-        // palettes that skipped migration still get corrected names.
-        // Public so the test suite can pin the rename corrections against
-        // simulated old palette files.
+        // Names and categories come from the file, so an old one brings back old
+        // names, and a newer or edited one can hold a category or an empty entry
+        // that the Palette tab cannot show. Only the colours belong to the user.
+        // Returns true if anything was corrected.
         public static bool NormalizePaletteDisplayNames(PaletteColorModel palette)
         {
+            var defaults = new PaletteColorModel();
             var changed = false;
-
-            // Dawntrail: NIN Huton replaced by Kazematoi in the same gauge-A slot.
-            if (palette.JobNINHuton != null && palette.JobNINHuton.Name != "NIN: Kazematoi")
+            foreach (var field in typeof(PaletteColorModel).GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
-                palette.JobNINHuton.Name = "NIN: Kazematoi";
-                changed = true;
+                if (field.GetValue(defaults) is not ColorMapping expected) continue;
+                if (field.GetValue(palette) is not ColorMapping mapping)
+                {
+                    field.SetValue(palette, expected);
+                    changed = true;
+                }
+                else if (mapping.Name != expected.Name || mapping.Type != expected.Type)
+                {
+                    (mapping.Name, mapping.Type) = (expected.Name, expected.Type);
+                    changed = true;
+                }
             }
-
-            // 4.3.x status catalogue: two legacy entries renamed to match the
-            // in-game status names now that the Status Effects category is
-            // visible in the Palette tab.
-            if (palette.Bleed != null && palette.Bleed.Name != "Bleeding")
-            {
-                palette.Bleed.Name = "Bleeding";
-                changed = true;
-            }
-
-            if (palette.Infirmary != null && palette.Infirmary.Name != "Infirmity")
-            {
-                palette.Infirmary.Name = "Infirmity";
-                changed = true;
-            }
-
-            // Up to 4.5.39 the M11 colours carried the names of the M10 ones.
-            ColorMapping[] m11 = [palette.RaidEffectM11Base, palette.RaidEffectM11KeyHighlight, palette.RaidEffectM11KeyHighlight1,
-                palette.RaidEffectM11KeyHighlight2, palette.RaidEffectM11KeyHighlight3, palette.RaidEffectM11KeyHighlight4];
-            foreach (var mapping in m11.Where(m => m?.Name?.StartsWith("Arcadion M10 ", StringComparison.Ordinal) == true))
-            {
-                mapping.Name = mapping.Name.Replace("Arcadion M10 ", "Arcadion M11 ");
-                changed = true;
-            }
-
             return changed;
         }
 
@@ -1005,10 +1003,7 @@ namespace Chromatics.Helpers
             Logger.WriteConsole(Enums.LoggerTypes.System, @"Exporting Color Palette..");
             try
             {
-                using var sw = new StreamWriter(path, false);
-                var serializer = new JsonSerializer { NullValueHandling = NullValueHandling.Ignore };
-                serializer.Serialize(sw, palette);
-                sw.WriteLine();
+                WriteJsonAtomic(path, palette);
                 Logger.WriteConsole(Enums.LoggerTypes.System, $"Successfully exported color palette to {path}.");
             }
             catch (Exception ex)
@@ -1032,29 +1027,8 @@ namespace Chromatics.Helpers
             }
         }
 
-        public static EffectTypesModel LoadEffectSettings()
-        {
-            var enviroment = GetConfigDirectory();
-            var path = Path.Combine(enviroment, EffectsFile);
-
-            try
-            {
-                using var sr = new StreamReader(path);
-                return JsonConvert.DeserializeObject<EffectTypesModel>(sr.ReadToEnd());
-            }
-            catch (Exception ex)
-            {
-                // Log + rethrow. The previous "log + return null" form caused
-                // the app to silently continue with broken/missing effect data
-                // when effects.chromatics4 was corrupted — no exception
-                // reached the crash handler, so the user saw "no dialog, just
-                // a zombie process". Letting it propagate routes through
-                // App.OnFrameworkInitializationCompleted's try/catch into
-                // CrashHandler, which shows the themed dialog and force-kills.
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Loading Effects: {ex.Message}");
-                throw;
-            }
-        }
+        /// <summary>Null if there is no usable effects file.</summary>
+        public static EffectTypesModel LoadEffectSettings() => LoadOrSetAside<EffectTypesModel>(EffectsFile);
 
         public static bool CheckEffectSettingsExist()
         {
@@ -1082,23 +1056,8 @@ namespace Chromatics.Helpers
             }
         }
 
-        public static SettingsModel LoadSettings()
-        {
-            var enviroment = GetConfigDirectory();
-            var path = Path.Combine(enviroment, SettingsFile);
-
-            try
-            {
-                using var sr = new StreamReader(path);
-                return JsonConvert.DeserializeObject<SettingsModel>(sr.ReadToEnd());
-            }
-            catch (Exception ex)
-            {
-                // Log + rethrow — see LoadEffectSettings for rationale.
-                Logger.WriteConsole(Enums.LoggerTypes.Error, $"Error Loading Settings: {ex.Message}");
-                throw;
-            }
-        }
+        /// <summary>Null if there is no usable settings file.</summary>
+        public static SettingsModel LoadSettings() => LoadOrSetAside<SettingsModel>(SettingsFile);
 
         public static bool CheckSettingsExist()
         {

@@ -3,7 +3,6 @@ using Chromatics.Enums;
 using Chromatics.Helpers;
 using Chromatics.Helpers.SavedDevices;
 using Chromatics.Interfaces;
-using HidSharp;
 using RGB.NET.Core;
 using System;
 using System.Collections.Concurrent;
@@ -12,17 +11,12 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Text;
-using System.Timers;
-using System.Runtime.Serialization;
-using Org.BouncyCastle.Utilities.Collections;
 
 namespace Chromatics.Layers
 {
     public static class MappingLayers
     {
         private static int _layerAutoID = 0;
-
-        private static System.Timers.Timer _timer;
 
         private static bool _preview;
 
@@ -74,9 +68,9 @@ namespace Chromatics.Layers
             _layerAutoID++;
             var id = _layerAutoID;
             var layer = new Layer(AppSettings.currentMappingLayerVersion, id, index, rootLayerType, deviceGuid, deviceType, layerTypeIndex, zindex, enabled, deviceLeds, allowBleed, layerModes);
+            // Without a request an empty bar would not be painted until its value changes.
+            layer.requestUpdate = true;
             _layers.GetOrAdd(id, layer);
-
-
             return id;
         }
 
@@ -302,7 +296,6 @@ namespace Chromatics.Layers
 
         // Persists the per-device brightness and pushes the new value to the
         // active correction so the next render frame reflects the change.
-        // Save is fire-and-forget so the slider stays responsive during drag.
         public static void SetDeviceBrightness(Guid deviceId, int value)
         {
             if (value < 0) value = 0;
@@ -311,7 +304,7 @@ namespace Chromatics.Layers
             _deviceBrightness[deviceId] = value;
 
             RGBController.SetDeviceBrightness(deviceId, value);
-            System.Threading.Tasks.Task.Run(() => SaveMappings());
+            SaveSoon();
         }
 
         public static void ReplaceDeviceBrightness(IDictionary<Guid, int> fresh)
@@ -511,7 +504,14 @@ namespace Chromatics.Layers
             }
         }
 
-        public static bool LoadMappings(bool over = false)
+        // Layers from older files that need the connected devices to find out
+        // where they belong. They stay here until the devices are known.
+        private static (ConcurrentDictionary<int, Layer> Layers, HashSet<Guid> Converted)? _waiting;
+
+        /// <summary>Whether saved layers still have to be given to their devices. Until then no device gets default layers.</summary>
+        public static bool IsWaitingForDevices => _waiting != null;
+
+        public static bool LoadMappings()
         {
             if (!FileOperationsHelper.CheckLayerMappingsExist()) return false;
 
@@ -530,32 +530,16 @@ namespace Chromatics.Layers
             ReplaceConvertedDevices(tempConvertedDevices);
             ReplacePanelOrders(tempPanelOrders);
 
-            var flag = false;
-            var empty = false;
-
-            foreach (var mapping in tempLayers)
+            if (tempLayers.Values.Any(layer => layer.layerVersion != AppSettings.currentMappingLayerVersion || layer.deviceGuid == Guid.Empty))
             {
-                if (mapping.Value.layerVersion != AppSettings.currentMappingLayerVersion || mapping.Value.layerVersion == null || mapping.Value.deviceGuid == Guid.Empty)
-                {
-                    flag = true;
-                    if (mapping.Value.deviceGuid == Guid.Empty) empty = true;
-                }
-            }
-
-            if (flag || over)
-            {
-                if (!empty)
-                {
-                    FileOperationsHelper.CreateLayersBackup();
-                }
-
-                QueueImportMappings(tempLayers, empty);
-            }
-            else
-            {
+                FileOperationsHelper.CreateLayersBackup();
                 _layers.Clear();
-                _layers = tempLayers;
+                _waiting = (tempLayers, tempConvertedDevices.ToHashSet());
+                if (RGBController.IsLoaded()) ImportWaitingLayers();
+                return true;
             }
+
+            _layers = tempLayers;
 
             // ConcurrentDictionary isn't ordered — LastOrDefault returns an
             // arbitrary entry, which lets the next AddLayer collide with an
@@ -566,49 +550,25 @@ namespace Chromatics.Layers
             return true;
         }
 
-        private static void QueueImportMappings(ConcurrentDictionary<int, Layer> importedLayer, bool empty = false)
+        /// <summary>Gives layers from older files to their devices. Call it once the providers have loaded.</summary>
+        public static void ImportWaitingLayers()
         {
-            // When RGBController is already loaded (the normal Avalonia path,
-            // where LoadMappings is called after Setup), migrate inline. The
-            // old 1-second timer raced with any VM-side default-seeding: the
-            // VM would wrap freshly-seeded Layer objects just before the timer
-            // fired ImportMappings, which clears _layers and breaks those
-            // wrappers mid-flight. Inline migration eliminates the race.
-            if (RGBController.IsLoaded())
+            lock (_convertLock)
             {
-                ImportMappings(importedLayer, empty);
-                return;
-            }
-
-            _timer = new System.Timers.Timer(1000);
-            _timer.Elapsed += (sender, e) => CheckRGBControllerLoaded(importedLayer, empty);
-            _timer.AutoReset = false;
-            _timer.Start();
-        }
-
-        private static void CheckRGBControllerLoaded(object state, bool empty)
-        {
-            try
-            {
-                if (RGBController.IsLoaded())
-                {
-                    ImportMappings(state as ConcurrentDictionary<int, Layer>, empty);
-                    // The Avalonia Mapping VM picks up device-type changes via
-                    // RGBController.DeviceConnectionChanged, so nothing to invoke here.
-                }
-            }
-            finally
-            {
-                // Ensure the timer is disposed of regardless of the outcome
-                _timer?.Dispose();
+                if (_waiting is not { } waiting) return;
+                _waiting = null;
+                ImportLocked(waiting.Layers, waiting.Converted, null);
             }
         }
 
         public static bool SaveMappings()
         {
             lock (_convertLock)
-                FileOperationsHelper.SaveLayerMappings(_layers, _deviceLayouts, _deviceBrightness, GetAllDisabledDevices(), GetAllConvertedDevices(), _panelOrders);
-            return true;
+            {
+                // The layers in memory are not complete yet.
+                if (_waiting != null) return false;
+                return FileOperationsHelper.SaveLayerMappings(_layers, _deviceLayouts, _deviceBrightness, GetAllDisabledDevices(), GetAllConvertedDevices(), _panelOrders);
+            }
         }
 
         // For files from before MappingFileV3.MovementKeysByPlace. Only the
@@ -677,141 +637,143 @@ namespace Chromatics.Layers
             layer.lightIds = null;
         }
 
-        public static bool ImportMappings(ConcurrentDictionary<int, Layer> importedLayer = null, bool empty = false)
+        // Devices the file says nothing about keep their layers.
+        private static bool ImportLocked(ConcurrentDictionary<int, Layer> layers, HashSet<Guid> convertedInFile, Action applyRest)
         {
-            lock (_convertLock) return ImportMappingsLocked(importedLayer, empty);
-        }
+            SanitizeLayerTypeIndexes(layers);
 
-        private static bool ImportMappingsLocked(ConcurrentDictionary<int, Layer> importedLayer, bool empty)
-        {
-            var layers = importedLayer;
+            var devices = LiveDeviceTypes();
+            var inOrder = layers.OrderBy(layer => layer.Key).Select(layer => layer.Value).ToList();
+            var oldLayers = inOrder.Where(layer => layer.layerVersion == "1").ToList();
+            var withoutDevice = inOrder.Except(oldLayers).Where(layer => layer.deviceGuid == Guid.Empty).ToList();
+            var withDevice = inOrder.Except(oldLayers).Except(withoutDevice).ToList();
+            var imported = new List<Layer>();
 
-            if (layers != null)
+            foreach (var group in oldLayers.GroupBy(layer => (layer.deviceType, Has40Lights(layer))))
             {
-                SanitizeLayerTypeIndexes(layers);
-
-                var migratedLayers = new Dictionary<int, Layer>();
-                var layersToMigrate = layers.Where(l => l.Value.layerVersion == "1").GroupBy(l => (l.Value.deviceType, Has40Lights(l.Value)));
-
-                if (importedLayer != null && !empty)
+                var fitting = DevicesFor(group.Key.deviceType, group.Key.Item2, devices);
+                if (fitting.Count == 0)
                 {
-                    Logger.WriteConsole(Enums.LoggerTypes.System, $"Detected version 1 layers to migrate. Count: {layersToMigrate.Count()}.");
+                    Logger.WriteConsole(Enums.LoggerTypes.System, $"No available devices of type {group.Key.deviceType} to migrate layers.");
+                    continue;
                 }
 
-                var currentDevices = LiveDeviceTypes();
-
-                foreach (var group in layersToMigrate)
+                foreach (var layer in group)
                 {
-                    var (deviceType, has40Lights) = group.Key;
-                    var deviceLayers = group.ToList();
-
-                    var availableDevices = DevicesFor(deviceType, has40Lights, currentDevices);
-                    if (availableDevices.Count == 0)
-                    {
-                        Logger.WriteConsole(Enums.LoggerTypes.System, $"No available devices of type {deviceType} to migrate layers.");
-                        continue;
-                    }
-
-                    var selectedDeviceGuid = availableDevices.First(); // Automatically select the first available device
-
-                    foreach (var layer in deviceLayers)
-                    {
-                        GiveTo(layer.Value, selectedDeviceGuid);
-                        layer.Value.layerVersion = AppSettings.currentMappingLayerVersion;
-                        migratedLayers[layer.Key] = layer.Value;
-                    }
+                    GiveTo(layer, fitting[0]);
+                    layer.layerVersion = AppSettings.currentMappingLayerVersion;
+                    imported.Add(layer);
                 }
-
-                // Process layers with blank deviceGuid
-                var layersWithBlankGuid = layers.Where(l => l.Value.deviceGuid == Guid.Empty).GroupBy(l => (l.Value.deviceType, Has40Lights(l.Value)));
-
-                foreach (var group in layersWithBlankGuid)
-                {
-                    var (deviceType, has40Lights) = group.Key;
-                    var deviceLayers = group.ToList();
-
-                    var availableDevices = DevicesFor(deviceType, has40Lights, currentDevices);
-                    if (availableDevices.Count == 0)
-                    {
-                        //Logger.WriteConsole(Enums.LoggerTypes.System, $"No available devices of type {deviceType} to assign layers with blank GUID.");
-                        continue;
-                    }
-
-                    foreach (var device in availableDevices)
-                    {
-                        foreach (var layer in deviceLayers)
-                        {
-                            var newLayer = new Layer(
-                                layer.Value.layerVersion,
-                                _layerAutoID++,
-                                layer.Value.layerIndex,
-                                layer.Value.rootLayerType,
-                                device, // Assign to current device
-                                layer.Value.deviceType,
-                                layer.Value.layerTypeindex,
-                                layer.Value.zindex,
-                                layer.Value.Enabled,
-                                new Dictionary<int, LedId>(layer.Value.deviceLeds),
-                                layer.Value.allowBleed,
-                                layer.Value.layerModes
-                            ) { lightIds = layer.Value.lightIds };
-                            GiveTo(newLayer, device);
-                            migratedLayers[newLayer.layerID] = newLayer;
-                        }
-                    }
-                }
-
-                // Clear out version 1 layers and add non-migrated layers (layerVersion != "1")
-                _layers.Clear();
-                foreach (var layer in layers.Where(l => l.Value.layerVersion != "1" && l.Value.deviceGuid != Guid.Empty))
-                {
-                    if (!IsConverted(layer.Value.deviceGuid)) GiveTo(layer.Value, layer.Value.deviceGuid);
-                    layer.Value.lightIds = null;
-                    _layers[layer.Key] = layer.Value;
-                }
-
-                // Every layer of a connected device now has 4.0 lights. Its key
-                // positions came with the file and may still need converting.
-                foreach (var (deviceId, change) in _deviceChanges)
-                {
-                    if (!IsConverted(deviceId)) MoveKeyPositions(deviceId, change);
-                    _convertedDevices[deviceId] = 0;
-                }
-
-                // Add migrated layers
-                foreach (var layer in migratedLayers)
-                {
-                    _layers[layer.Key] = layer.Value;
-                }
-
-                foreach (var deviceId in _newLights.Keys) AddNewLights(deviceId);
-
-                _layerAutoID = _layers.Keys.DefaultIfEmpty(0).Max();
-
-                SaveMappings();
-
-                return true;
             }
 
-            return false;
+            foreach (var group in withoutDevice.GroupBy(layer => (layer.deviceType, Has40Lights(layer))))
+            {
+                foreach (var (device, layersOfOne) in ShareOut(group, DevicesFor(group.Key.deviceType, group.Key.Item2, devices)))
+                {
+                    foreach (var layer in layersOfOne)
+                    {
+                        var copy = new Layer(layer.layerVersion, 0, layer.layerIndex, layer.rootLayerType, device, layer.deviceType,
+                            layer.layerTypeindex, layer.zindex, layer.Enabled, new Dictionary<int, LedId>(layer.deviceLeds ?? []),
+                            layer.allowBleed, layer.layerModes) { lightIds = layer.lightIds };
+                        GiveTo(copy, device);
+                        imported.Add(copy);
+                    }
+                }
+            }
+
+            foreach (var layer in withDevice)
+            {
+                if (!convertedInFile.Contains(layer.deviceGuid)) GiveTo(layer, layer.deviceGuid);
+                layer.lightIds = null;
+                imported.Add(layer);
+            }
+
+            if (imported.Count == 0) return false;
+            applyRest?.Invoke();
+
+            var covered = imported.Select(layer => layer.deviceGuid).ToHashSet();
+            foreach (var layer in _layers.Values.Where(layer => covered.Contains(layer.deviceGuid)).ToList())
+                _layers.TryRemove(layer.layerID, out _);
+
+            // New ids, so the game loop clears what the replaced layers left on the devices.
+            foreach (var layer in imported)
+            {
+                layer.sourceDevice = null;
+                layer.layerID = ++_layerAutoID;
+                layer.requestUpdate = true;
+                _layers[layer.layerID] = layer;
+            }
+
+            // Every layer of a connected device now has 4.0 lights. Its key
+            // positions came with the file and may still need converting.
+            foreach (var (deviceId, change) in _deviceChanges)
+            {
+                if (!IsConverted(deviceId)) MoveKeyPositions(deviceId, change);
+                _convertedDevices[deviceId] = 0;
+            }
+
+            foreach (var deviceId in _newLights.Keys) AddNewLights(deviceId);
+
+            SaveMappings();
+            return true;
         }
 
+        // An export from two keyboards holds two sets of layers, and each
+        // keyboard here gets one of them: its own if it is in the file.
+        private static IEnumerable<(Guid Device, List<Layer> Layers)> ShareOut(IEnumerable<Layer> layers, List<Guid> devices)
+        {
+            var sets = layers.GroupBy(layer => layer.sourceDevice).ToDictionary(set => set.Key ?? Guid.Empty, set => OneOfEachPin(set));
+            var others = sets.Where(set => !devices.Contains(set.Key)).Select(set => set.Value).ToList();
+            if (others.Count == 0) others = [.. sets.Values];
+            var next = 0;
+            foreach (var device in devices)
+                yield return (device, sets.TryGetValue(device, out var own) ? own : others[next++ % others.Count]);
+        }
 
-        // Path-driven methods for Avalonia StorageProvider callers
-        // themselves (Avalonia StorageProvider). Import re-runs the full migration
-        // pipeline by funnelling through ImportMappings(imported, empty: false).
+        // Exports from before schema 11 do not say which device a layer came
+        // from, and a device can only have one base and one effect layer.
+        private static List<Layer> OneOfEachPin(IEnumerable<Layer> layers)
+        {
+            var pinned = new HashSet<LayerType>();
+            return layers.Where(layer => layer.rootLayerType == LayerType.DynamicLayer || pinned.Add(layer.rootLayerType)).ToList();
+        }
+
+        /// <summary>Imports layers and saves a backup of the current ones first.</summary>
+        /// <returns>False if the file could not be read, has nothing for the connected devices, or the backup failed.</returns>
         public static bool ImportMappingsFromPath(string path)
         {
             var (loaded, loadedLayouts, loadedBrightness, loadedConverted) = FileOperationsHelper.ImportLayerMappingsFromPath(path);
-            if (loaded == null) return false;
+            if (loaded is not { Count: > 0 }) return false;
+            if (FileOperationsHelper.CheckLayerMappingsExist() && !FileOperationsHelper.CreateLayersBackup()) return false;
+
             lock (_convertLock)
             {
-                ReplaceDeviceLayouts(loadedLayouts);
-                ReplaceDeviceBrightness(loadedBrightness);
-                ReplaceConvertedDevices(loadedConverted);
-                return ImportMappings(loaded);
+                var converted = loadedConverted.ToHashSet();
+                return ImportLocked(loaded, converted, () =>
+                {
+                    // A connected device without positions in the file keeps its own.
+                    var fromFile = loaded.Values.Select(layer => layer.deviceGuid)
+                        .Where(id => id != Guid.Empty && !_deviceChanges.ContainsKey(id)).Union(loadedLayouts.Keys);
+                    foreach (var id in fromFile)
+                    {
+                        if (loadedLayouts.TryGetValue(id, out var positions)) _deviceLayouts[id] = positions;
+                        else _deviceLayouts.TryRemove(id, out _);
+                        if (converted.Contains(id)) _convertedDevices[id] = 0;
+                        else _convertedDevices.TryRemove(id, out _);
+                    }
+                    foreach (var (id, brightness) in loadedBrightness)
+                    {
+                        _deviceBrightness[id] = brightness;
+                        RGBController.SetDeviceBrightness(id, brightness);
+                    }
+                });
             }
         }
+
+        private static readonly DelayedSave _delayedSave = new(() => SaveMappings());
+
+        /// <summary>Saves shortly, once the user stops changing things.</summary>
+        public static void SaveSoon() => _delayedSave.Request();
 
         public static bool ExportMappingsToPath(string path)
         {
@@ -876,9 +838,11 @@ namespace Chromatics.Layers
     //   v10: no shape change. In older files the default keys of a Reactive
     //       Weather layer on AZERTY are the letters W, A, S and D. From here
     //       on they are the movement keys, so loading leaves them alone.
+    //   v11: + sourceDevice on exported layers, so an import can tell two
+    //       devices of the same type apart. layers.chromatics4 never has it.
     public class MappingFileV3
     {
-        public const int CurrentSchema = 10;
+        public const int CurrentSchema = 11;
 
         /// <summary>The first schema whose movement keys are right on every keyboard layout.</summary>
         public const int MovementKeysByPlace = 10;
@@ -936,6 +900,9 @@ namespace Chromatics.Layers
 
         /// <summary>Only set in exported files, which leave out the device a layer belongs to.</summary>
         public int? lightIds { get; set; }
+
+        /// <summary>Only set in exported files, to tell the layers of two keyboards apart.</summary>
+        public Guid? sourceDevice { get; set; }
 
         public Layer(string _layerVersion, int _id, int _index, LayerType _rootLayerType, Guid _deviceGuid, RGBDeviceType _deviceType, int _layerTypeIndex, int _zindex, bool _enabled, Dictionary<int, LedId> _deviceLeds, bool _allowBleed, LayerModes _mode)
         {

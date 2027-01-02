@@ -344,7 +344,8 @@ public sealed class DeviceHost
         try { _prepare(device); }
         catch (Exception ex)
         {
-            Logger.WriteConsole(LoggerTypes.Error, $"Could not set up {device.DeviceInfo.DeviceName}: {ex.Message}");
+            Logger.WriteConsole(LoggerTypes.Error, $"Could not set up {device.DeviceInfo.DeviceName}: {ex.Message}",
+                sentryMessage: $"Could not set up a {Kind(device)}: {ex.Message}");
         }
 
         if (!IsDisabled(device)) return true;
@@ -358,7 +359,8 @@ public sealed class DeviceHost
         try { return _isDisabled(device); }
         catch (Exception ex)
         {
-            Logger.WriteConsole(LoggerTypes.Error, $"Could not read whether {device.DeviceInfo.DeviceName} is turned off: {ex.Message}");
+            Logger.WriteConsole(LoggerTypes.Error, $"Could not read whether {device.DeviceInfo.DeviceName} is turned off: {ex.Message}",
+                sentryMessage: $"Could not read whether a {Kind(device)} is turned off: {ex.Message}");
             return false;
         }
     }
@@ -374,7 +376,7 @@ public sealed class DeviceHost
         lock (_lock)
             if (!_announced.Add(device)) return;
 
-        Logger.WriteConsole(LoggerTypes.Devices, $"Found {Describe(device)}.");
+        Logger.WriteConsole(LoggerTypes.Devices, $"Found {Describe(device)}.", sentryMessage: $"Found a {Kind(device)}.");
         Raise(Added, device);
     }
 
@@ -387,7 +389,8 @@ public sealed class DeviceHost
             try { handler(device); }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Error, $"Could not handle a change to {device.DeviceInfo.DeviceName}: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"Could not handle a change to {device.DeviceInfo.DeviceName}: {ex.Message}",
+                    sentryMessage: $"Could not handle a change to a {Kind(device)}: {ex.Message}");
             }
         }
     }
@@ -406,7 +409,7 @@ public sealed class DeviceHost
                 unexplained = !slot.ReportedLost.Remove(device) && !slot.IsEnding && !slot.IsStopped;
             }
 
-            if (unexplained) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(device)}.");
+            if (unexplained) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(device)}.", sentryMessage: $"Lost a {Kind(device)}.");
 
             // The surface hears about it after us and would still list the device.
             _surface.Detach(device);
@@ -423,7 +426,7 @@ public sealed class DeviceHost
             var explained = e.Reason == ConnectionChangeReason.SessionLost;
             lock (_lock) (explained ? slot.Missing : slot.ReportedLost).Add(e.Device);
 
-            if (!explained) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(e.Device)}.");
+            if (!explained) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(e.Device)}.", sentryMessage: $"Lost a {Kind(e.Device)}.");
             Raise(Lost, e.Device);
         }
         else if (e.OldState == DeviceConnectionState.Disconnected && e.NewState is DeviceConnectionState.Connected or DeviceConnectionState.Suspended)
@@ -436,7 +439,7 @@ public sealed class DeviceHost
             }
 
             ConfirmConnected(slot);
-            if (reportedLost) Logger.WriteConsole(LoggerTypes.Devices, $"Reconnected {Describe(e.Device)}.");
+            if (reportedLost) Logger.WriteConsole(LoggerTypes.Devices, $"Reconnected {Describe(e.Device)}.", sentryMessage: $"Reconnected a {Kind(e.Device)}.");
             Raise(Returned, e.Device);
         }
     }
@@ -487,7 +490,7 @@ public sealed class DeviceHost
         }
 
         ConfirmConnected(slot);
-        foreach (var device in gone) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(device)}.");
+        foreach (var device in gone) Logger.WriteConsole(LoggerTypes.Devices, $"Lost {Describe(device)}.", sentryMessage: $"Lost a {Kind(device)}.");
     }
 
     private void ConfirmConnected(Slot slot)
@@ -505,6 +508,9 @@ public sealed class DeviceHost
         var message = problem?.Message ?? "";
         return problem?.Exception is { } ex && !message.Contains(ex.Message) ? $"{message} {ex.Message}" : message;
     }
+
+    // Smart lights carry the names people give their rooms, so Sentry only gets this.
+    private static string Kind(IRGBDevice device) => $"{device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}";
 
     private static string Describe(IRGBDevice device) =>
         $"{device.DeviceInfo.Manufacturer} {device.DeviceInfo.DeviceType}: {device.DeviceInfo.DeviceName}";

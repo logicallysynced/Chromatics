@@ -68,7 +68,7 @@ To build Chromatics yourself, clone the active branch and open it in Visual Stud
 ### Open Source Libraries ### 
 * [RGB.NET](https://github.com/DarthAffe/RGB.NET) - used for RGB device integration
 * [Sharlayan](https://github.com/FFXIVAPP/sharlayan) - used for FFXIV memory reading
-* [Sentry](https://sentry.io/) - error monitoring, logs, metrics, tracing, and profiling
+* [Sentry](https://sentry.io/) - error monitoring and performance data
 <br><br>
 
 ### Privacy / Telemetry ###
@@ -76,15 +76,16 @@ Chromatics uses [Sentry](https://sentry.io/) for two independent reporting paths
 
 **Background telemetry (toggleable):**
 * Error-tier log lines only - other log types are kept local
-* Performance transactions and profiling samples
+* Startup time
 * Anonymous session counts used to compute crash-free release-health statistics
-* Process metrics: working-set / private memory, managed heap size, CPU percent, GC counts, thread count, stamped on a 60-second heartbeat
+* Process metrics: working-set / private memory, managed heap size, CPU percent, GC counts, thread count, sent every five minutes
 
 **Crash reports (always opt-in per event):**
 * When Chromatics crashes, a dialog appears showing the error type, a Sentry reference id, and an optional free-text comment box
 * Nothing is sent until you click **Send**. Clicking **Don't Send** discards the report
 * The crash report contains the exception stack trace and the ~100 preceding log lines as breadcrumbs, plus the version/OS/runtime fields described above
-* Comments you type are sent as-is - do not include personal information
+* Your Windows user folder, IP addresses and MAC addresses are removed before anything is sent
+* Comments you type are sent too - do not include personal information
 
 **What we do NOT collect:**
 * Your name, email, or any other personally identifying information - the crash dialog asks only for free-text comments

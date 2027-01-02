@@ -278,13 +278,17 @@ namespace Chromatics.ViewModels.Mapping
                 if (Devices.FirstOrDefault(d => d.DeviceId == kvp.Key) is { } listed)
                 {
                     listed.IsConnected = isConnected;
-                    continue;
+                }
+                else
+                {
+                    var option = new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected };
+                    Devices.Insert(Devices.Count(d => CompareDevices(d, option) < 0), option);
+
+                    VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
                 }
 
-                var option = new DeviceOptionItem(kvp.Key, kvp.Value.DeviceInfo.DeviceName, kvp.Value.DeviceInfo.DeviceType) { IsConnected = isConnected };
-                Devices.Insert(Devices.Count(d => CompareDevices(d, option) < 0), option);
-
-                VirtualDevices.Add(BuildVirtualDevice(kvp.Key, kvp.Value));
+                // The saved layers of an older file are not with their devices yet.
+                if (MappingLayers.IsWaitingForDevices) continue;
 
                 // Only seed defaults if the device has NO layers at all. If any
                 // were restored from persistence we leave them alone and just
@@ -536,20 +540,13 @@ namespace Chromatics.ViewModels.Mapping
             AddDynamicLayer();
         }
 
-        // Pops visual state back to a known-clean baseline. Used after import or
-        // a device-set change where existing LayerItemViewModel wrappers may point
-        // at stale Layer records.
+        // Shows imported layers, positions and brightness, and gives a device
+        // the base and effect layer that the file did not have.
         public void ReloadAfterImport()
         {
-            MappingLayers.SaveMappings();
-            RefreshVirtualDevicePositions();
-            RefreshLayers();
-        }
-
-        // After an import, so the new positions show without rebuilding the devices.
-        private void RefreshVirtualDevicePositions()
-        {
-            foreach (var device in VirtualDevices) device.ApplySavedPositions();
+            foreach (var device in VirtualDevices) device.ApplySaved();
+            if (_connectedDevices != null) RefreshDevices(_connectedDevices);
+            else RefreshLayers();
         }
 
         private void OnKeyboardLayoutChanged(object sender, KeyboardLayoutChangedEventArgs e)

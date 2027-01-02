@@ -171,7 +171,7 @@ public class SavedFilesTests : IDisposable
         void SetSchema(string path)
         {
             var json = JObject.Parse(File.ReadAllText(path));
-            Assert.Equal(10, (int)json["schemaVersion"]!);
+            Assert.Equal(11, (int)json["schemaVersion"]!);
             json["schemaVersion"] = schema;
             File.WriteAllText(path, json.ToString());
         }
@@ -231,7 +231,7 @@ public class SavedFilesTests : IDisposable
 
         Import("backup.chromatics4", _device, OldNames.Art);
 
-        Assert.Equal([LedId.Custom2, LedId.Custom1, LedId.Custom9], LightsOf(MappingLayers.GetLayer(_layer)));
+        Assert.Equal([LedId.Custom2, LedId.Custom1, LedId.Custom9], LightsOf(Assert.Single(MappingLayers.GetLayers().Values)));
         Assert.Equal(1, MappingLayers.GetDeviceLayoutOverrides(_device)[LedId.Custom2].X);
     }
 

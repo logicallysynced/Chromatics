@@ -50,16 +50,18 @@ namespace Chromatics.Core
         // Synchronous wrapper safe to call from STAThread Main. Wraps the async
         // call in Task.Run to dispatch to the thread pool and avoid the
         // sync-over-async deadlock that bites WinRT calls on the STA.
-        public static void EnsureRegistered()
+        // Returns true when it registered the package just now.
+        public static bool EnsureRegistered()
         {
             try
             {
-                Task.Run(EnsureRegisteredAsync).GetAwaiter().GetResult();
+                return Task.Run(EnsureRegisteredAsync).GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
                 Logger.WriteVerbose($"[SparsePackage] EnsureRegistered failed at top level: {ex.GetType().Name} — {ex.Message}");
                 Debug.WriteLine(ex);
+                return false;
             }
         }
 
@@ -218,7 +220,7 @@ namespace Chromatics.Core
             return false;
         }
 
-        public static async Task EnsureRegisteredAsync()
+        public static async Task<bool> EnsureRegisteredAsync()
         {
             try
             {
@@ -226,14 +228,14 @@ namespace Chromatics.Core
                 if (string.IsNullOrEmpty(exeDir))
                 {
                     Logger.WriteVerbose("[SparsePackage] Skipped: Environment.ProcessPath is empty");
-                    return;
+                    return false;
                 }
 
                 var appxPath = Path.Combine(exeDir, AppxFileName);
                 if (!File.Exists(appxPath))
                 {
                     Logger.WriteVerbose($"[SparsePackage] Skipped: {AppxFileName} not bundled with this install (debug/unsigned build)");
-                    return;
+                    return false;
                 }
 
                 var currentAppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version
@@ -247,7 +249,7 @@ namespace Chromatics.Core
                 catch (PlatformNotSupportedException ex)
                 {
                     Logger.WriteVerbose($"[SparsePackage] Skipped: PackageManager unsupported on this OS — {ex.Message}");
-                    return;
+                    return false;
                 }
 
                 // External location must cover Velopack's full launch chain.
@@ -290,7 +292,7 @@ namespace Chromatics.Core
                     if (versionMatch && pathMatch)
                     {
                         Logger.WriteVerbose($"[SparsePackage] Already registered at {installed} for {externalLocationDir}; no action needed");
-                        return;
+                        return false;
                     }
                     if (!versionMatch)
                         Logger.WriteVerbose($"[SparsePackage] Re-registering: installed version {installed} differs from app {currentAppVersion}");
@@ -314,9 +316,10 @@ namespace Chromatics.Core
                 if (result.ExtendedErrorCode != null)
                 {
                     Logger.WriteVerbose($"[SparsePackage] Registration failed: {result.ErrorText} (HRESULT 0x{result.ExtendedErrorCode.HResult:X8})");
-                    return;
+                    return false;
                 }
                 Logger.WriteVerbose("[SparsePackage] Registered successfully");
+                return true;
             }
             catch (COMException ex)
             {
@@ -327,6 +330,7 @@ namespace Chromatics.Core
                 Logger.WriteVerbose($"[SparsePackage] Registration failed: {ex.GetType().Name} — {ex.Message}");
                 Debug.WriteLine(ex);
             }
+            return false;
         }
 
         // Called from Velopack's OnBeforeUninstallFastCallback — must run sync

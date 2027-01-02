@@ -13,6 +13,7 @@ Parent: [tests guide](../AGENTS.md). Child guide: [Saved devices](SavedDevices/A
 - `BackgroundFaultPolicyTests.cs`: which background errors are harmless and which still count as crashes.
 - `ColorHelperTests.cs`: colour conversion round trips and interpolation end points.
 - `CustomComparersTests.cs`: layer order comparer.
+- `DelayedSaveTests.cs`: a burst of changes is saved once, and waiting changes are saved on exit.
 - `EnumExtensionsTests.cs`: display names and attribute lookup on enums.
 - `FileOperationsHelperTests.cs`: which JSON counts as a layer file.
 - `FileOperationsMigrationTests.cs`: renaming version 3 files and moving data from the exe folder to AppData.

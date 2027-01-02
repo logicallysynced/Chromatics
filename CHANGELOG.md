@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.51
+## 4.5.52
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -70,6 +70,21 @@ All notable changes to Chromatics are documented here.
 - Fixed the cutscene animation and the Duty Finder Bell stopping early when you changed a layer.
 - Fixed Vegas Mode stopping the background of devices that have effects turned off.
 - Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
+- Crash reports are now only sent when you click "Send Report". Before, closing the crash window with "Don't Send" still sent the error.
+- Chromatics now removes your Windows user name, IP addresses and device addresses from everything it sends, and no longer names your lights.
+- Chromatics no longer sends performance profiles, which also lowers its CPU and memory use.
+- Importing layers now only changes the devices in the file, and saves a backup of your current layers first. Chromatics tells you when a file has nothing to import.
+- Fixed importing layers from two keyboards giving each keyboard the layers of both.
+- Fixed Chromatics not starting, or going back to defaults, when one of its saved files was damaged. The damaged file is now kept in the settings folder under a new name.
+- Fixed your color palette going back to default after an upgrade from an old version, or after the settings file was deleted.
+- Fixed layers from very old versions being replaced with defaults when a device was slow to connect.
+- Fixed the sliders in the Mappings, Palette and Settings tabs stuttering while you drag them.
+- Fixed "Reset Chromatics" leaving some saved device information behind.
+- Fixed smart lights keeping their Chromatics colour after you installed an update.
+- Fixed Chromatics closing without a message when another copy was running as administrator.
+- Fixed key presses in the game being delayed while the Chromatics window was busy.
+- Fixed Chromatics staying connected to a closed game when a second copy of FFXIV was open.
+- The Console now tells you why Chromatics can't read the game, even when you start the game later.
 - The console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.
 - Added support for FFXIV patch 7.58.

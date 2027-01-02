@@ -29,29 +29,37 @@ namespace Chromatics.Helpers
             var tempDir = Path.Combine(Path.GetTempPath(), "chromatics-logs-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(tempDir);
 
-            var stagingDir = Path.Combine(tempDir, "staging");
-            Directory.CreateDirectory(stagingDir);
+            try
+            {
+                var stagingDir = Path.Combine(tempDir, "staging");
+                Directory.CreateDirectory(stagingDir);
 
-            var redactor = CreateRedactor();
+                var redactor = CreateRedactor();
 
-            await File.WriteAllTextAsync(
-                Path.Combine(stagingDir, "console.log"),
-                redactor.Redact(string.Join(Environment.NewLine, consoleLines ?? Array.Empty<string>())),
-                Encoding.UTF8);
+                await File.WriteAllTextAsync(
+                    Path.Combine(stagingDir, "console.log"),
+                    redactor.Redact(string.Join(Environment.NewLine, consoleLines ?? Array.Empty<string>())),
+                    Encoding.UTF8);
 
-            await File.WriteAllTextAsync(
-                Path.Combine(stagingDir, "system-info.txt"),
-                redactor.Redact(BuildSystemInfo()),
-                Encoding.UTF8);
+                await File.WriteAllTextAsync(
+                    Path.Combine(stagingDir, "system-info.txt"),
+                    redactor.Redact(BuildSystemInfo()),
+                    Encoding.UTF8);
 
-            CopyConfigFiles(stagingDir, redactor);
+                CopyConfigFiles(stagingDir, redactor);
 
-            var zipPath = Path.Combine(tempDir, $"chromatics-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-            ZipFile.CreateFromDirectory(stagingDir, zipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
+                var zipPath = Path.Combine(tempDir, $"chromatics-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+                ZipFile.CreateFromDirectory(stagingDir, zipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
 
-            Directory.Delete(stagingDir, recursive: true);
+                Directory.Delete(stagingDir, recursive: true);
 
-            return new CollectionResult { ZipPath = zipPath, TempDirectory = tempDir };
+                return new CollectionResult { ZipPath = zipPath, TempDirectory = tempDir };
+            }
+            catch
+            {
+                Cleanup(tempDir);
+                throw;
+            }
         }
 
         public static void Cleanup(string tempDirectory)

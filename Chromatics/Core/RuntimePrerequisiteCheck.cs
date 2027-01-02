@@ -51,19 +51,21 @@ namespace Chromatics.Core
             }
         }
 
+        // A PC that never had the runtime has no key at all.
+        internal static bool IsInstalled(object installed) => installed is 1;
+
         private static bool IsVcRedistInstalled()
         {
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey(VcRedistRegPath);
-                if (key?.GetValue("Installed") is int installed)
-                    return installed == 1;
+                return IsInstalled(key?.GetValue("Installed"));
             }
             catch
             {
-                // Registry unavailable — assume present rather than nagging on every launch.
+                // The registry cannot be read, so nothing is known.
+                return true;
             }
-            return true;
         }
     }
 }

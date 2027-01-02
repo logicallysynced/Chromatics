@@ -174,7 +174,7 @@ namespace Chromatics.ViewModels.Mapping
             mutate(_layer);
             _layer.requestUpdate = true;
             MappingLayers.UpdateLayer(_layer);
-            MappingLayers.SaveMappings();
+            MappingLayers.SaveSoon();
         }
 
         public string HelpText

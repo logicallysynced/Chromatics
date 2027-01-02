@@ -163,16 +163,16 @@ public class VirtualDeviceViewModelLayoutTests : IDisposable
         var start = Places(vm);
 
         MappingLayers.SetDeviceKeyPosition(id, LedId.Mouse1, 0, 92);
-        vm.ApplySavedPositions();
+        vm.ApplySaved();
         Assert.Equal(Places(Draw(id, (10, 0), (0, 20), (10, 10))), Places(vm));
         AssertNoOverlap(vm);
 
         MappingLayers.SetDeviceKeyPosition(id, LedId.Mouse1, 1200, 700);
-        vm.ApplySavedPositions();
+        vm.ApplySaved();
         Assert.Equal((1264.0, 738.0), (vm.Width, vm.Height));
 
         MappingLayers.ClearDeviceLayoutOverrides(id);
-        vm.ApplySavedPositions();
+        vm.ApplySaved();
         Assert.Equal(start, Places(vm));
         Assert.Equal((960.0, 520.0), (vm.Width, vm.Height));
 

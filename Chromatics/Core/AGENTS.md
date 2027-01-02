@@ -17,8 +17,9 @@ The long-lived services behind the app: the game connection and loop, the device
 - `Logger.cs`: Console tab lines and `verbose.log`. Buffers messages logged before the console view subscribes.
 - `RGBController.cs`: owns the RGB.NET surface, gives each device its saved id, layout and brightness, and holds the active palette, effect settings and running effect groups.
 - `RuntimePrerequisiteCheck.cs`: warns at startup when the Visual C++ runtime is missing.
-- `SentryService.cs`: crash reporting and telemetry setup, consent filtering and heartbeat. Not started under a debugger.
+- `SentryService.cs`: starts Sentry, follows the user's consent, sends crash reports and a heartbeat. Not started under a debugger.
 - `SparsePackageRegistrar.cs`: registers the sparse package that lets Dynamic Lighting run in the background.
+- `TelemetryFilter.cs`: decides what may go to Sentry and takes the user folder, IP and MAC addresses out of it.
 - `TrayNotice.cs`: a Windows notification with a click action, which also works when Chromatics runs as administrator.
 - `TrayUpdateCheck.cs`: looks for an update after a start in the tray, and again while there is no network.
 
@@ -36,7 +37,7 @@ The long-lived services behind the app: the game connection and loop, the device
 ## Game loop
 
 - `GameLoop` runs on the thread pool. Let processor exceptions reach it, since it alone decides between retry and reconnect.
-- Change the cancellation sources and tear down the memory handler only under `_shutdownLock`.
+- Change the cancellation sources and the memory handler only under `_shutdownLock`.
 - `GetGameData()` returns null until the game is attached. Check it.
 
 ## Blocked assemblies
@@ -46,17 +47,17 @@ Windows App Control can block unsigned vendor DLLs. The failure happens when .NE
 ## Keyboard hook
 
 - The hook sees keys while the game has focus and Chromatics sits in the tray.
-- Install it on the UI thread. It needs a message loop.
+- It runs on its own thread with a message loop. Every key press on the PC waits for the callback, so keep it short.
 - Keep the callback in a static field. The garbage collector frees it otherwise and the hook dies.
 
 ## Logging, crashes and startup
 
-- `Logger.WriteConsole` sends error lines to Sentry as events and attaches them to later reports. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app.
+- `Logger.WriteConsole` sends error lines to Sentry as events and attaches every line to later reports. Pass `forwardToSentry: false` for problems on the user's side, such as a sleeping bulb or a closed vendor app, and `sentryMessage` when the line names a light or another thing of the user's.
 - `Logger.WriteVerbose` writes to the log file only.
 - `OnConsoleLogged` fires on the caller's thread inside the logger's lock. A subscriber posts to the UI thread and returns.
 - Add harmless background errors to `BackgroundFaultPolicy` in Helpers, with a test. The crash dialog and the Sentry filter both use it.
-- Sentry follows the user's telemetry setting. A crash report the user sends from the dialog goes out regardless.
-- Sentry starts before settings load. Start sessions from `ApplyConsent`, never automatically, or users who opted out are counted.
+- Sentry follows the user's telemetry setting. A crash report leaves only when the user clicks "Send Report", whatever the setting.
+- Sentry starts before settings load and sends nothing until `ApplySettings`. Start sessions from `ApplyConsent`, never automatically, or users who opted out are counted.
 - `VelopackApp.Build().Run()` must run on every launch, including debug. The updater depends on it.
 - The administrator prompt is skipped while a debugger is attached. Without administrator rights the app cannot read the game.
 - `PackagePublisher` in `SparsePackageRegistrar` is a placeholder that publishing replaces. Commit only the placeholder.

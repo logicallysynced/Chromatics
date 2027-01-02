@@ -15,7 +15,7 @@ using Velopack;
 
 namespace Chromatics
 {
-    static class Program
+    internal static class Program
     {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
@@ -44,12 +44,12 @@ namespace Chromatics
         [STAThread]
         static void Main(string[] args)
         {
-            // Must be the very first call — Velopack intercepts lifecycle args
-            // (--velopack-firstrun, --velopack-updated, etc.) and exits early
-            // when acting on them. Also registers the global VelopackLocator
-            // that UpdateService depends on, so this must run even under a
-            // debugger. Lifecycle args are never passed during debug sessions,
-            // so Run() just registers the locator and returns cleanly.
+            // First, so that the Velopack callbacks below can log too.
+            Logger.SetLogDirectory(FileOperationsHelper.GetConfigDirectory());
+
+            // Runs on every launch, under a debugger too: UpdateService needs what
+            // it registers. Exits here when Velopack started Chromatics to install,
+            // update or uninstall.
             //
             // OnBeforeUninstallFastCallback removes the Dynamic Lighting sparse
             // package registration before Velopack kills the process, so the
@@ -99,11 +99,6 @@ namespace Chromatics
             // probe catches the gap so devices don't fail later with a cryptic DLL error.
             RuntimePrerequisiteCheck.WarnIfMissing();
 
-            // Point the verbose log at the AppData directory before anything
-            // else logs — this ensures startup messages (including migrations
-            // below) are captured even if they never reach the Console tab.
-            Logger.SetLogDirectory(FileOperationsHelper.GetConfigDirectory());
-
             // Initialize Sentry BEFORE settings load and admin elevation so
             // early-startup crashes (malformed settings.chromatics4, missing
             // dependencies, etc.) get captured. The non-admin parent and the
@@ -149,7 +144,7 @@ namespace Chromatics
             // pass on subsequent launches.
             if (appSettings.deviceDynamicLightingEnabled && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
             {
-                SparsePackageRegistrar.EnsureRegistered();
+                bool registeredNow = SparsePackageRegistrar.EnsureRegistered();
 
                 // Gate the identity check + relaunch path on a bundled
                 // Chromatics.appx. Debug builds and IDE F5 runs don't ship
@@ -165,10 +160,9 @@ namespace Chromatics
                 // the binding without the user having to close-and-reopen.
                 if (SparsePackageRegistrar.HasBundledAppx())
                 {
-                    if (!args.Contains(PostRegisterRestartArg) && !SparsePackageRegistrar.HasPackageIdentity())
+                    if (registeredNow && !args.Contains(PostRegisterRestartArg) && !SparsePackageRegistrar.HasPackageIdentity()
+                        && RestartForPackageIdentity(args))
                     {
-                        Logger.WriteVerbose("[SparsePackage] Process started before package was registered; relaunching once to bind identity");
-                        RestartForPackageIdentity(args);
                         return;
                     }
 
@@ -198,14 +192,7 @@ namespace Chromatics
                 SentryService.Shutdown();
             }
 
-            // Normal exit path: Avalonia lifetime ended cleanly. Force-terminate
-            // anyway because Sentry.Profiling's EventPipe session, the RGB.NET
-            // update timer, the Sharlayan polling thread, and the Hue device
-            // update trigger don't all exit when desktop.Shutdown() returns.
-            // Without this, a "closed" Chromatics stays as a zombie process —
-            // holding the single-instance mutex AND Sentry's envelope cache
-            // lock, which manifests as both "Already running" prompts on the
-            // next launch AND no events ever leaving subsequent Sentry inits.
+            // Background threads would keep the process alive otherwise.
             ForceTerminate(0);
         }
 
@@ -216,19 +203,18 @@ namespace Chromatics
         // CreateProcess can pick up the new binding. Releases the single-instance
         // mutex first so the new process doesn't have to wait through the
         // ThereCanOnlyBeOne 3-second grace window before claiming it.
-        private static void RestartForPackageIdentity(string[] originalArgs)
+        private static bool RestartForPackageIdentity(string[] originalArgs)
         {
             var psi = new ProcessStartInfo
             {
                 FileName = Environment.ProcessPath,
                 UseShellExecute = false,
             };
+            Logger.WriteVerbose("[SparsePackage] Process started before package was registered; relaunching once to bind identity");
             foreach (var arg in originalArgs) psi.ArgumentList.Add(arg);
             psi.ArgumentList.Add(PostRegisterRestartArg);
 
-            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
-            try { _singleInstanceMutex?.Dispose();   } catch { }
-            _singleInstanceMutex = null;
+            ReleaseSingleInstance();
 
             try
             {
@@ -241,11 +227,20 @@ namespace Chromatics
                 // single-instance checks downstream. Best-effort; if it fails
                 // we soldier on rather than killing the surviving instance.
                 try { _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out _); } catch { }
-                return;
+                return false;
             }
 
             try { SentryService.Shutdown(); } catch { }
             Environment.Exit(0);
+            return true;
+        }
+
+        /// <summary>Lets a copy that is taking over start. Only works on the main thread, which holds the mutex.</summary>
+        internal static void ReleaseSingleInstance()
+        {
+            try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+            try { _singleInstanceMutex?.Dispose(); } catch { }
+            _singleInstanceMutex = null;
         }
 
         // Hard process termination via OS TerminateProcess. SentryService.Shutdown
@@ -275,7 +270,7 @@ namespace Chromatics
         // Carried over from the old Fm_MainWindow ctor: users upgrading from a build
         // prior to the 7.0 palette refresh need their menu-animation colours migrated
         // to the new PaletteColorModel defaults.
-        private static void RunExpansionMigrationIfNeeded(SettingsModel appSettings)
+        internal static void RunExpansionMigrationIfNeeded(SettingsModel appSettings)
         {
             if (appSettings.ffxivExpansion.HasValue && appSettings.ffxivExpansion >= 7.0)
                 return;
@@ -290,19 +285,14 @@ namespace Chromatics
             // user allows the library.
             bool migrated = AssemblyLoadGuard.TryRun("Palette migration", () =>
             {
+                // Nobody has loaded the palette yet. Without a saved one the
+                // defaults already have the new colours.
+                if (!RGBController.LoadColorPalette()) return;
+
                 var active = RGBController.GetActivePalette();
                 var defaults = new PaletteColorModel();
-
-                foreach (var p in typeof(PaletteColorModel).GetFields(BindingFlags.Public | BindingFlags.Instance))
-                {
-                    if (p.Name != "MenuBase" && p.Name != "MenuHighlight1" &&
-                        p.Name != "MenuHighlight2" && p.Name != "MenuHighlight3") continue;
-
-                    var mapping = (ColorMapping)p.GetValue(defaults);
-                    var newMapping = new ColorMapping(mapping.Name, mapping.Type, mapping.Color);
-                    p.SetValue(active, newMapping);
-                }
-
+                (active.MenuBase, active.MenuHighlight1, active.MenuHighlight2, active.MenuHighlight3) =
+                    (defaults.MenuBase, defaults.MenuHighlight1, defaults.MenuHighlight2, defaults.MenuHighlight3);
                 RGBController.SaveColorPalette();
             });
 
@@ -324,16 +314,8 @@ namespace Chromatics
 
         private static void UnobservedTaskExceptionHandler(object sender, UnobservedTaskExceptionEventArgs e)
         {
-            // .NET 5+ no longer terminates the process for unobserved task
-            // exceptions, but for Chromatics these almost always represent
-            // a fatal failure in a core background task (RGB.NET update tick,
-            // Sharlayan polling, Hue update queue, etc.) that the user can't
-            // recover from. Treat them as fatal: capture, show the dialog,
-            // force-kill — same as any other unhandled exception. Without
-            // this, the user previously saw "no dialog, but a zombie
-            // Chromatics.exe in task manager" because Sentry's automatic
-            // UnobservedTaskExceptionIntegration captured the event but our
-            // code did nothing to surface or terminate.
+            // .NET would carry on, but these nearly always mean that a core task such
+            // as the device updates has died.
             e.SetObserved();
 
             // Exception to that rule: socket aborts during shutdown (Hue
@@ -410,11 +392,19 @@ namespace Chromatics
                 catch { /* may not have rights to kill an elevated sibling */ }
             }
 
-            // Drop the previous handle and re-acquire — the OS only releases
-            // the prior holder's mutex once that process has fully exited.
-            _singleInstanceMutex.Dispose();
-            _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out createdNew);
-            return createdNew;
+            try
+            {
+                if (_singleInstanceMutex.WaitOne(TimeSpan.FromSeconds(2))) return true;
+            }
+            catch (AbandonedMutexException)
+            {
+                return true;
+            }
+
+            MessageBoxW(IntPtr.Zero,
+                "Chromatics could not close the other copy. Right-click its icon in the system tray, choose \"Close\" and start Chromatics again.",
+                "Already running", MB_ICONERROR);
+            return false;
         }
     }
 }

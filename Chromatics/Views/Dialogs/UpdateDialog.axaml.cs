@@ -3,10 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Chromatics.Helpers;
+using Chromatics.Localization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Chromatics.Views.Dialogs
@@ -15,6 +17,7 @@ namespace Chromatics.Views.Dialogs
     {
         private readonly UpdateResult _result = null!;
         private bool _installing;
+        private readonly CancellationTokenSource _closed = new();
 
         public UpdateDialog() => InitializeComponent();
 
@@ -89,23 +92,24 @@ namespace Chromatics.Views.Dialogs
         {
             if (_installing) return;
             _installing = true;
+            var loc = LocalizationService.Instance;
 
             InstallButton.IsEnabled = false;
             LaterButton.IsEnabled   = false;
             DownloadProgress.IsVisible = true;
             StatusText.IsVisible = true;
-            StatusText.Text = "Downloading…";
+            StatusText.Text = loc["Downloading…"];
 
             try
             {
-                await UpdateService.DownloadAndApplyAsync(_result, pct =>
-                    Dispatcher.UIThread.Post(() => DownloadProgress.Value = pct));
-
-                // ApplyUpdatesAndRestart exits the process — this line is never reached.
+                await UpdateService.DownloadAndPrepareAsync(_result, pct =>
+                    Dispatcher.UIThread.Post(() => DownloadProgress.Value = pct), _closed.Token);
+                App.Quit();
             }
+            catch (OperationCanceledException) when (_closed.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                StatusText.Text = $"Update failed: {ex.Message}";
+                StatusText.Text = $"{loc["The update failed:"]} {ex.Message}";
                 InstallButton.IsEnabled = true;
                 LaterButton.IsEnabled   = true;
                 DownloadProgress.IsVisible = false;
@@ -114,5 +118,12 @@ namespace Chromatics.Views.Dialogs
         }
 
         private void OnLater(object sender, RoutedEventArgs e) => Close();
+
+        protected override void OnClosed(EventArgs e)
+        {
+            // Closing the window means the user changed their mind.
+            _closed.Cancel();
+            base.OnClosed(e);
+        }
     }
 }

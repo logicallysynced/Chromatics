@@ -246,7 +246,7 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
         catch (TimeoutException)
         {
             restore.OnLateFailure(ex => Core.Logger.WriteVerbose($"[{Name}] {device.DeviceInfo.DeviceName} could not go back to how it was: {ex.Message}"));
-            Core.Logger.WriteConsole(LoggerTypes.Devices, $"[{Name}] {device.DeviceInfo.DeviceName} took too long to go back to how it was.");
+            Core.Logger.WriteConsole(LoggerTypes.Devices, $"[{Name}] {device.DeviceInfo.DeviceName} took too long to go back to how it was.", forwardToSentry: false);
         }
         catch (Exception ex)
         {

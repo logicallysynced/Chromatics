@@ -22,7 +22,8 @@ namespace Chromatics.Helpers
                     case SocketException:
                     case TimeoutException:
                     case HttpRequestException:
-                    case IOException:
+                    case HttpIOException:
+                    case EndOfStreamException:
                     case OperationCanceledException:
                         return true;
                 }

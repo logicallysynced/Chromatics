@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
@@ -162,12 +163,17 @@ namespace Chromatics.Helpers
         public static bool IsEmptyFeed(Exception ex) =>
             ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
 
-        public static async Task DownloadAndApplyAsync(UpdateResult result, Action<int>? progress = null)
+        /// <summary>
+        /// Downloads the update and starts the installer, which waits for
+        /// Chromatics to close. The caller closes it.
+        /// </summary>
+        public static async Task DownloadAndPrepareAsync(UpdateResult result, Action<int>? progress, CancellationToken cancel)
         {
             var feedUrl = result.IsBeta ? BetaFeedUrl : StableFeedUrl;
             var mgr = new UpdateManager(new SimpleWebSource(feedUrl));
-            await mgr.DownloadUpdatesAsync(result.Info, progress);
-            mgr.ApplyUpdatesAndRestart(result.Info);
+            await mgr.DownloadUpdatesAsync(result.Info, progress, cancel);
+            cancel.ThrowIfCancellationRequested();
+            mgr.WaitExitThenApplyUpdates(result.Info.TargetFullRelease, silent: false, restart: true);
         }
 
         private static string FormatResult(UpdateResult? r) =>
