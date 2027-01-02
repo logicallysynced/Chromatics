@@ -9,7 +9,7 @@ Parent: [extension tests guide](../AGENTS.md). Code under test: [LIFX](../../../
 
 ## Files
 
-- `HueProviderTests.cs`: painting, restoring, a busy or missing bridge, and a bulb that lost its power.
+- `HueProviderTests.cs`: painting, restoring, a busy or missing bridge, replies with errors, and a bulb that lost its power.
 - `HueSimulator.cs`: a bridge with one bulb, in place of the HTTP connection.
 - `LifxDiscoveryTests.cs`: a search that ends while it is still listening. Uses this PC only.
 - `LifxProviderTests.cs`: bulbs and strips, lost packets, lost power and a light that starts late.

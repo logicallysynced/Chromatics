@@ -56,6 +56,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // changes since the fade completes between frames.
         private const int FadeDurationMs = 150;
 
+        // A bulb without power answers every write with an error. After this many
+        // in a row each colour is sent once, so it stays connected and does not
+        // use up the requests of the other bulbs.
+        private const int MaxRefusals = 3;
+        private int _refusals;
+
         #endregion
 
         #region Constructors
@@ -179,8 +185,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             {
                 try
                 {
-                    await _client.Light.UpdateAsync(_light.Id, update).ConfigureAwait(false);
-                    return;
+                    var response = await _client.Light.UpdateAsync(_light.Id, update).ConfigureAwait(false);
+
+                    // One more try is enough here. A bulb without power would only hold up closing.
+                    if (!response.HasErrors || attempt > 0) return;
+                    await Task.Delay(250, ct).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -202,8 +211,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             var (_, color) = changed[0];
             try
             {
-                _client.Light.UpdateAsync(_light.Id, CreateUpdate(color)).GetAwaiter().GetResult();
-                return true;
+                var response = _client.Light.UpdateAsync(_light.Id, CreateUpdate(color)).GetAwaiter().GetResult();
+                if (!response.HasErrors)
+                {
+                    _refusals = 0;
+                    return true;
+                }
+
+                if (_refusals >= MaxRefusals) return true;
+                if (++_refusals == 1)
+                    Logger.WriteVerbose($"[Hue] {_light.Metadata?.Name}: the bridge refused a colour ({string.Join(", ", response.Errors.Select(error => error.Description))}).");
+                return _refusals >= MaxRefusals;
             }
             catch (JsonException ex)
             {

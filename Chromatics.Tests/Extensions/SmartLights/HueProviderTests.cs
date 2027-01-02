@@ -58,6 +58,42 @@ public sealed class HueProviderTests : ProviderTest
     }
 
     [Fact]
+    public async Task AReplyWithErrors_IsSentAgain()
+    {
+        var provider = await StartAsync();
+        _bridge.WritesWithErrors = 2;
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+
+        _bridge.WritesWithErrors = 1;
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal((40.0, 0.5), (_bridge.Brightness, _bridge.X));
+    }
+
+    [Fact]
+    public async Task ABulbThatRefusesEverything_StaysConnectedAndGetsEachColourOnce()
+    {
+        await StartAsync();
+        _bridge.WritesWithErrors = int.MaxValue;
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.Errors >= 3);
+
+        for (var i = 1; i <= 12; i++)
+        {
+            Paint(i % 2 == 0 ? Rgb.Of(255, 0, 0) : Rgb.Of(0, 0, 255));
+            await Wait.UntilAsync(() => _bridge.Errors >= 3 + i);
+        }
+
+        await Task.Delay(500, Cancel);
+        Assert.Equal(15, _bridge.Errors);
+
+        _bridge.WritesWithErrors = 0;
+        Paint(Rgb.Of(0, 255, 0));
+        await Wait.UntilAsync(() => _bridge.X < 0.3);
+    }
+
+    [Fact]
     public async Task ABridgeThatIsAwayAtTheStart_IsFoundLater()
     {
         _bridge.IsAway = true;

@@ -2,7 +2,7 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.49
+## 4.5.50
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
@@ -23,6 +23,7 @@ All notable changes to Chromatics are documented here.
 - Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%.
 - Fixed Nanoleaf panels going dark when only some of them changed colour.
 - Fixed a Yeelight background light showing the colour of the main light.
+- Fixed Philips Hue lights keeping an old colour when the bridge couldn't pass on the new one.
 - Fixed Yeelight lights not responding after many colour changes when they can't use Music Mode. Colours now change less often on these lights.
 - Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
 - Dynamic Lighting devices now go dark when you turn them off in Chromatics, instead of keeping their last colours.

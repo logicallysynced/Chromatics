@@ -25,6 +25,11 @@ internal sealed class HueSimulator : HttpMessageHandler
     /// <summary>How many of the next writes the bridge refuses.</summary>
     public int WritesToRefuse;
 
+    /// <summary>How many of the next writes the bridge accepts, but answers with an error and does not apply.</summary>
+    public volatile int WritesWithErrors;
+
+    public volatile int Errors;
+
     public ConcurrentQueue<string> Writes { get; } = new();
 
     public bool IsOn
@@ -54,6 +59,13 @@ internal sealed class HueSimulator : HttpMessageHandler
             {
                 WritesToRefuse--;
                 return Answer(HttpStatusCode.ServiceUnavailable, "<html>busy</html>");
+            }
+
+            if (WritesWithErrors > 0)
+            {
+                WritesWithErrors--;
+                Errors++;
+                return Answer(HttpStatusCode.OK, """{"errors":[{"description":"device (light) has communication issues, command may not have effect"}],"data":[]}""");
             }
 
             lock (_state) _state.Merge(JObject.Parse(body));
