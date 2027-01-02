@@ -30,7 +30,7 @@ Chromatics itself is under the [MIT licence](https://github.com/logicallysynced/
 | [BCnEncoder.NET](#bcnencodernet) | Unlicense | <https://github.com/Nominom/BCnEncoder.NET> |
 | [Lumina](#lumina) | WTFPL | <https://github.com/NotAdam/Lumina> |
 
-Some of these libraries contain code from others: [code inside SkiaSharp and HarfBuzzSharp](#code-inside-skiasharp-and-harfbuzzsharp) and [code inside the .NET libraries](#code-inside-the-net-libraries). Chromatics also ships [files from device makers](#vendor-sdks).
+Some of these libraries contain code from others: [code inside SkiaSharp and HarfBuzzSharp](#code-inside-skiasharp-and-harfbuzzsharp) and [code inside the .NET libraries](#code-inside-the-net-libraries). Chromatics also ships [files from device makers](#vendor-sdks-used-by-rgbnet) that RGB.NET needs.
 
 ## RGB.NET and HPPH
 
@@ -1765,7 +1765,7 @@ SOFTWARE.
 - Files: `wooting-rgb-sdk64.dll`, in the x64 folder
 - Source: <https://github.com/WootingKb/wooting-rgb-sdk>
 
-The source code is at the address above.
+RGB.NET uses this file to control Wooting keyboards. It is not part of the RGB.NET packages, so Chromatics includes it. The source code is at the address above.
 
 ```text
 Mozilla Public License Version 2.0
@@ -2182,8 +2182,10 @@ For more information, please refer to <http://unlicense.org/>
 - Files: `Lumina`, `Lumina.Excel`
 - Source: <https://github.com/NotAdam/Lumina>
 
+One word in the licence below is censored.
+
 ```text
-            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+            DO WHAT THE F*** YOU WANT TO PUBLIC LICENSE
                     Version 2, December 2004
 
  Copyright (C) 2004 Sam Hocevar <sam@hocevar.net>
@@ -2192,20 +2194,20 @@ For more information, please refer to <http://unlicense.org/>
  copies of this license document, and changing it is allowed as long
  as the name is changed.
 
-            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+            DO WHAT THE F*** YOU WANT TO PUBLIC LICENSE
    TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
 
-  0. You just DO WHAT THE FUCK YOU WANT TO.
+  0. You just DO WHAT THE F*** YOU WANT TO.
 ```
 
-## Vendor SDKs
+## Vendor SDKs used by RGB.NET
 
 - Files: `CUESDK.dll`, `LogitechLedEnginesWrapper.dll`, `MysticLight_SDK.dll` and `CMSDK.dll`, in the x64 folder
 - Source: <https://github.com/CorsairOfficial/cue-sdk>
 - Source: <https://www.logitechg.com/en-us/innovation/developer-lab.html>
 - Source: <https://www.msi.com/Landing/mystic-light-rgb-gaming-pc>
 - Source: <https://templates.coolermaster.com>
-These files are not open source. They belong to Corsair, Logitech, MSI and Cooler Master, who offer them for apps that control their devices. Chromatics includes them unchanged.
+RGB.NET uses these files to control Corsair, Logitech, MSI and Cooler Master devices. They are not part of the RGB.NET packages, so Chromatics includes them. They are not open source and belong to those companies, who offer them for apps that control their devices.
 
 ## Code inside SkiaSharp and HarfBuzzSharp
 
