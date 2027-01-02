@@ -1105,5 +1105,8 @@
   "Logo": "로고",
   "Left {0}": "왼쪽 {0}",
   "Right {0}": "오른쪽 {0}",
-  "Bottom {0}": "하단 {0}"
+  "Bottom {0}": "하단 {0}",
+  "Search the selected category by name": "선택한 카테고리를 이름으로 검색",
+  "Search palettes": "팔레트 검색",
+  "No palettes match your search.": "검색과 일치하는 팔레트가 없습니다."
 }

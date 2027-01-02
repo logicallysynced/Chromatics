@@ -1104,5 +1104,8 @@
   "Logo": "Logotipo",
   "Left {0}": "Izquierda {0}",
   "Right {0}": "Derecha {0}",
-  "Bottom {0}": "Abajo {0}"
+  "Bottom {0}": "Abajo {0}",
+  "Search the selected category by name": "Buscar en la categoría seleccionada por nombre",
+  "Search palettes": "Buscar paletas",
+  "No palettes match your search.": "Ninguna paleta coincide con tu búsqueda."
 }

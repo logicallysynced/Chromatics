@@ -334,8 +334,18 @@ public class DeviceIdentityTests : IAsyncLifetime
             Assert.Equal((40, 40), Shown());
             Assert.DoesNotContain(drawn.Keycaps, k => k.IsBlinking);
 
-            drawn.InvokePickKey(leds[1].Id);
-            Assert.Equal((40, 255), Shown());
+            var flash = RGBController.GetActivePalette().IdentifyFlash;
+            var before = flash.Color;
+            try
+            {
+                flash.Color = System.Drawing.Color.FromArgb(90, 0, 200);
+                drawn.InvokePickKey(leds[1].Id);
+                Assert.Equal((40, 90), Shown());
+            }
+            finally
+            {
+                flash.Color = before;
+            }
             drawn.IsIdentifying = false;
             Assert.Equal((40, 40), Shown());
         }

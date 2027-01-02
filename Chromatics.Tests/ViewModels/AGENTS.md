@@ -13,6 +13,7 @@ Parent: [tests guide](../AGENTS.md). Code under test: [view models](../../Chroma
 - `DeviceToggleListTests.cs`: every provider has one tile, what turning one on and off saves and loads, and which messages it shows.
 - `GameVersionNoticeTests.cs`: picking Chinese or Korean shows the message about those versions of FFXIV.
 - `MatchDevicesDialogViewModelTests.cs`: preselected, unanswered and repeated choices in the device matching window.
+- `PaletteViewModelTests.cs`: the search looks inside the chosen category and keeps the selection.
 
 ## Rules
 

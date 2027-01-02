@@ -1,4 +1,5 @@
 using Chromatics.Extensions.RGB.NET;
+using Chromatics.Helpers;
 using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
@@ -6,7 +7,7 @@ using System.Threading;
 
 namespace Chromatics.Core
 {
-    // Blinks one light white, above every layer and effect. They keep running
+    // Blinks one light, above every layer and effect. They keep running
     // underneath, so taking the group away shows them again.
     public sealed class LightIdentifier : IDisposable
     {
@@ -34,7 +35,7 @@ namespace Chromatics.Core
                 if (led == null) return false;
 
                 _isLit = true;
-                _brush = new SolidColorBrush(Rgb.Of(255, 255, 255));
+                _brush = new SolidColorBrush(FlashColor());
                 _group = new EffectLedGroup(_surface, [led]) { ZIndex = int.MaxValue, Brush = _brush };
                 _timer.Change(HalfBlink, HalfBlink);
                 return true;
@@ -58,9 +59,11 @@ namespace Chromatics.Core
             {
                 if (_brush == null) return;
                 _isLit = !_isLit;
-                _brush.Color = _isLit ? Rgb.Of(255, 255, 255) : Rgb.Of(0, 0, 0);
+                _brush.Color = _isLit ? FlashColor() : Rgb.Of(0, 0, 0);
             }
         }
+
+        private static Color FlashColor() => ColorHelper.ColorToRGBColor(RGBController.GetActivePalette().IdentifyFlash.Color);
 
         public void Dispose()
         {

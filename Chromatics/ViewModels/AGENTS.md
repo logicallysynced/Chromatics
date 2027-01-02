@@ -22,7 +22,7 @@ Parent: [app guide](../AGENTS.md). Child guide: [Mapping view models](Mapping/AG
 - `MatchDevicesDialogViewModel.cs`: saved layers without a device, and the device picked for each.
 - `NanoleafAdoptionDialogViewModel.cs`: discovery, button-press pairing and removal, with its controller row type.
 - `PaletteMappingItem.cs`: one palette row. Setting its colour writes into the active palette.
-- `PaletteViewModel.cs`: category filter, colour editor, import, export and restore default. Some unused entries are hidden.
+- `PaletteViewModel.cs`: category filter, name search, colour editor, import, export and restore default. Some unused entries are hidden.
 - `SettingsViewModel.cs`: settings that save as soon as they change, and reset.
 - `ViewModelBase.cs`: shared base class over `ObservableObject`.
 - `YeelightAdoptionDialogViewModel.cs`: merges discovered Yeelight devices with adopted ones that are offline.

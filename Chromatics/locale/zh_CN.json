@@ -1104,5 +1104,8 @@
   "Logo": "徽标",
   "Left {0}": "左侧 {0}",
   "Right {0}": "右侧 {0}",
-  "Bottom {0}": "底部 {0}"
+  "Bottom {0}": "底部 {0}",
+  "Search the selected category by name": "按名称搜索所选类别",
+  "Search palettes": "搜索调色板",
+  "No palettes match your search.": "没有与你的搜索匹配的调色板。"
 }

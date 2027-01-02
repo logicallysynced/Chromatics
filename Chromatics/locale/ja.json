@@ -1105,5 +1105,8 @@
   "Logo": "ロゴ",
   "Left {0}": "左 {0}",
   "Right {0}": "右 {0}",
-  "Bottom {0}": "下部 {0}"
+  "Bottom {0}": "下部 {0}",
+  "Search the selected category by name": "選択したカテゴリを名前で検索",
+  "Search palettes": "パレットを検索",
+  "No palettes match your search.": "検索に一致するパレットはありません。"
 }

@@ -18,6 +18,7 @@ namespace Chromatics.Models
         //      NIN Kazematoi, PLD Confiteor, RDM Mana Stacks, SAM Kaeshi, SCH Dismissed Fairy,
         //      AST Astral/Umbral Draw, VPR Reawakened + Serpent Combo). NIN Huton display renamed to Kazematoi.
         // v3 = full detrimental status catalogue, focus-target HP / castbar entries, Casting Success.
+        // v4 = Identify flash. Removed an unused status with a Japanese name.
         //
         // A version mismatch on load makes MigratePaletteIfNeeded re-save the
         // file, which persists every field added since the file was written
@@ -26,13 +27,14 @@ namespace Chromatics.Models
         // older build still load - unknown JSON members are ignored - the old
         // build just drops the extra entries on its next save and a newer
         // build restores them from the initialisers again.
-        public const string CurrentVersion = "3";
+        public const string CurrentVersion = "4";
         public string version { get; set; } = CurrentVersion;
 
         //Chromatics
         public ColorMapping BaseColor = new("Base Color", PaletteTypes.Chromatics, Color.DodgerBlue);
         public ColorMapping HighlightColor = new("Highlight Color", PaletteTypes.Chromatics, Color.Magenta);
         public ColorMapping DeviceDisabled = new("Device Disabled Color", PaletteTypes.Chromatics, Color.Black);
+        public ColorMapping IdentifyFlash = new("Identify Flash Color", PaletteTypes.Chromatics, Color.White);
         public ColorMapping MenuBase = new("Main Menu Base Color", PaletteTypes.Chromatics, Color.FromArgb(255, 0, 206, 209));
         public ColorMapping MenuHighlight1 = new("Main Menu Animation Color 1", PaletteTypes.Chromatics, Color.Gold);
         public ColorMapping MenuHighlight2 = new("Main Menu Animation Color 2", PaletteTypes.Chromatics, Color.Yellow);
@@ -859,7 +861,6 @@ namespace Chromatics.Models
         public ColorMapping StatusBiolytic = new("Biolytic", PaletteTypes.StatusEffects, Color.FromArgb(17, 0, 17));
         public ColorMapping StatusCelestialTide = new("Celestial Tide", PaletteTypes.StatusEffects, Color.FromArgb(85, 34, 34));
         public ColorMapping StatusToxikon = new("Toxikon", PaletteTypes.StatusEffects, Color.FromArgb(170, 34, 85));
-        public ColorMapping StatusII = new("●トキシコンII", PaletteTypes.StatusEffects, Color.LightSlateGray);
         public ColorMapping StatusLype = new("Lype", PaletteTypes.StatusEffects, Color.FromArgb(238, 153, 0));
         public ColorMapping StatusFeatherbrained = new("Featherbrained", PaletteTypes.StatusEffects, Color.FromArgb(85, 51, 51));
         public ColorMapping StatusDevouringDark = new("Devouring Dark", PaletteTypes.StatusEffects, Color.FromArgb(255, 255, 255));

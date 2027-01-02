@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using static Chromatics.Enums.Palette;
@@ -35,6 +36,18 @@ namespace Chromatics.ViewModels
                 }
             }
         }
+
+        private string _searchText = string.Empty;
+        public string SearchText
+        {
+            get => _searchText;
+            set
+            {
+                if (SetProperty(ref _searchText, value ?? string.Empty)) ApplyFilter();
+            }
+        }
+
+        public bool HasNoMatches => Items.Count == 0;
 
         private PaletteMappingItem _selectedItem;
         public PaletteMappingItem SelectedItem
@@ -157,18 +170,26 @@ namespace Chromatics.ViewModels
 
         private void ApplyFilter()
         {
+            // The list drops its selection when it is cleared.
+            var selected = SelectedItem;
+            var words = _searchText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            bool isAll = _selectedCategory == null || _selectedCategory.Value == PaletteTypes.All;
+
             Items.Clear();
-            if (_selectedCategory == null || _selectedCategory.Value == PaletteTypes.All)
+            foreach (var item in _allItems)
             {
-                foreach (var it in _allItems.Where(i => !_hiddenCategories.Contains(i.Category)))
-                    Items.Add(it);
+                if (isAll ? _hiddenCategories.Contains(item.Category) : item.Category != _selectedCategory.Value) continue;
+                if (words.All(word => Contains(item.DisplayName, word))) Items.Add(item);
             }
-            else
-            {
-                foreach (var it in _allItems.Where(i => i.Category == _selectedCategory.Value))
-                    Items.Add(it);
-            }
+
+            SelectedItem = Items.Contains(selected) ? selected : null;
+            OnPropertyChanged(nameof(HasNoMatches));
         }
+
+        // Ignores case and accents, and finds "ae" in names such as Pandæmonium.
+        private static bool Contains(string name, string word) =>
+            CultureInfo.InvariantCulture.CompareInfo.IndexOf(name.Replace("æ", "ae"), word.Replace("æ", "ae"),
+                CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
 
         public void ImportFromPath(string path)
         {

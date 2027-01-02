@@ -2,11 +2,12 @@
 
 All notable changes to Chromatics are documented here.
 
-## 4.5.45
+## 4.5.46
 
 - **New:** Chromatics can let other lighting apps control your devices while FFXIV isn't running, and take them back when the game starts. Turn it on under General in Settings.
 - **New:** Implements RGB.NET v4 which is a major upgrade to the RGB.NET integration. Chromatics will migrate your saved devices and layers to the new version. Chromatics also saves a backup in its settings folder before it changes them.
-- **New:** Added an "Identify" button to the Mappings tab. Turn it on and click a key to blink its light on your device.
+- **New:** Added an "Identify" button to the Mappings tab. Turn it on and click a key to blink its light on your device. You can change the blink colour with "Identify Flash Color" in the Palette tab.
+- **New:** Added a search box to the Palette tab. It searches the category you picked in the filter.
 - If Chromatics can't detect which devices or layers to migrate, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
 - The Mappings tab now lists devices by name and shows which ones are not connected.
 - The keyboard in the Mappings tab now has the proportions of a real keyboard, and European (ISO) keyboards show their tall Enter key and both extra keys.
@@ -28,6 +29,7 @@ All notable changes to Chromatics are documented here.
 - Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
 - Fixed every device being set up again each time you opened Chromatics from the tray.
 - Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf device information, your Windows user name or your PC name.
+- Fixed a colour with a Japanese name showing in the Palette tab.
 - Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - Fixed the Audio Visualizer layer staying dark.
 - Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony unintentionally.

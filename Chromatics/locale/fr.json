@@ -1104,5 +1104,8 @@
   "Logo": "Logo",
   "Left {0}": "Gauche {0}",
   "Right {0}": "Droite {0}",
-  "Bottom {0}": "Bas {0}"
+  "Bottom {0}": "Bas {0}",
+  "Search the selected category by name": "Rechercher dans la catégorie sélectionnée par nom",
+  "Search palettes": "Rechercher des palettes",
+  "No palettes match your search.": "Aucune palette ne correspond à votre recherche."
 }
