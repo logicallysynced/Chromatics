@@ -59,6 +59,15 @@ public abstract class ProviderTest : IDisposable
         await device.RestoreAsync();
     }
 
+    /// <summary>Two quick clicks. What they start runs in the background, so it overlaps.</summary>
+    protected static async Task TurnOffAndRightBackOnAsync(ISwitchableDevice device)
+    {
+        device.Pause();
+        var restore = device.RestoreAsync();
+        device.Resume();
+        await Task.WhenAll(restore, device.WakeAsync());
+    }
+
     protected async Task TurnOnAsync(ISwitchableDevice device)
     {
         device.Resume();

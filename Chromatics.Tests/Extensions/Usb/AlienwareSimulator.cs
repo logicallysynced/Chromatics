@@ -3,7 +3,7 @@ using Chromatics.Helpers;
 
 namespace Chromatics.Tests.Extensions.Usb;
 
-/// <summary>Takes the packets that alienfx-tools sends, from AlienRGB_SDK.cpp and alienrgb-controls.h.</summary>
+/// <summary>Takes the packets that alienfx-tools sends, from AlienFX_SDK.cpp and alienfx-controls.h.</summary>
 internal abstract class AlienwareSimulator(string path, int vendorId, int productId, string product, int lights)
     : FakeUsbDevice(path, vendorId, productId, "Alienware", product)
 {
@@ -61,7 +61,7 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
     protected override byte[]? Receive(byte[] report)
     {
         Assert.Equal((34, 0x00, 0x03), (report.Length, report[0], report[1]));
-        if (report[2] == 0x21) Assert.Equal((0xFF, 0xFF), (report[5], report[6]));
+        if (report[2] == 0x21) Assert.Equal((0x00, 0xFF), (report[5], report[6]));
         switch (report[2], report[4])
         {
             case (0x21, 4): _sequence = null; break;
@@ -86,7 +86,7 @@ internal sealed class AlienwareZones(string path = "zones", int productId = 0x05
 
 /// <summary>The keyboard of a laptop. Lights are numbered from 1.</summary>
 /// <param name="productId">The default is a keyboard that Chromatics has no table for.</param>
-internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC, int productId = 0x0001, int lights = 100) : AlienwareSimulator(path, 0x0D62, productId, Name("Notebook Keys", productId), lights)
+internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usage = 0xCC, int productId = 0x0001, int lights = 100, int featureLength = 65) : AlienwareSimulator(path, 0x0D62, productId, Name("Notebook Keys", productId), lights)
 {
     private readonly List<(int, (byte, byte, byte))> _sent = [];
     private bool _isLooped;
@@ -98,14 +98,14 @@ internal sealed class AlienwareNotebookKeys(string path = "notebook", ushort usa
     protected override byte[]? ReadFeature()
     {
         Assert.Equal(2, _ready);
-        return IsMute ? null : new byte[65];
+        return IsMute ? null : new byte[featureLength];
     }
 
-    public override HidCapabilities.HIDP_CAPS Capabilities => new() { Usage = usage, FeatureReportByteLength = 65 };
+    public override HidCapabilities.HIDP_CAPS Capabilities => new() { Usage = usage, FeatureReportByteLength = (ushort)featureLength };
 
     protected override void ReceiveFeature(byte[] report)
     {
-        Assert.Equal((65, 0xCC), (report.Length, report[0]));
+        Assert.Equal((featureLength, 0xCC), (report.Length, report[0]));
         switch (report[1], report[2])
         {
             case (0x94, 0): _ready = 1; break;

@@ -19,6 +19,8 @@ Drives paired Nanoleaf controllers: REST for control and UDP for colour frames. 
 
 - Panel slots are append-only. A removed panel keeps its slot so later LED ids do not move.
 - Do not power on or start streaming on a disabled device. Streaming stops the user's scene.
+- A plain colour or temperature is put back as one, and an effect by its name.
+- UDP frames get no answer. `KeepAlive` asks over REST whether the panels still stream, and that is how a lost controller shows.
 - Every re-enable must start streaming again, because restore leaves it.
 - Retry REST writes. Never retry UDP frames.
 - `_lock` guards only the socket and endpoint. Reuse the scratch arrays on the hot path.

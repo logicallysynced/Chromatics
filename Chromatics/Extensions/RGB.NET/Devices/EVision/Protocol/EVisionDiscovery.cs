@@ -13,9 +13,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
         // 0 is for typing and 2 for the media keys. Both reject lighting commands.
         private const int ControlInterface = 1;
 
-        public static IReadOnlyList<(HidDevice Hid, EVisionKeyboardModel Model)> Discover(UsbBus bus) =>
+        public static IReadOnlyList<(HidDevice Hid, EVisionKeyboardModel Model)> Discover(UsbBus bus, Action onUnreadable = null) =>
         [
-            .. bus.FindLighting(hid => ModelOf(hid) != EVisionKeyboardModel.Unknown, ControlInterface, UsagePage, caps => caps.OutputReportByteLength)
+            .. bus.FindLighting(hid => ModelOf(hid) != EVisionKeyboardModel.Unknown, ControlInterface, UsagePage, caps => caps.OutputReportByteLength, onUnreadable)
                 .Select(hid => (hid, ModelOf(hid))),
         ];
 

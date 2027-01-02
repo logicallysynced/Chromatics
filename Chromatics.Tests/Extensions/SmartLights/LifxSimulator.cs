@@ -33,6 +33,9 @@ internal sealed class LifxSimulator : IDisposable
     /// <summary>Old strips do not know the message that asks for every zone.</summary>
     public bool TellsZones { get; init; } = true;
 
+    /// <summary>A grid of lights. Its zones are the cells, row by row.</summary>
+    public bool IsMatrix { get; init; }
+
     /// <summary>Message types of which the next packet gets lost.</summary>
     public ConcurrentQueue<int> ToLose { get; init; } = [];
 
@@ -85,7 +88,10 @@ internal sealed class LifxSimulator : IDisposable
                     int first = BinaryPrimitives.ReadUInt16LittleEndian(payload[5..]);
                     for (var i = 0; i < payload[7]; i++) _zones[first + i] = Hsbk.Read(payload[(8 + i * 8)..]);
                     break;
-                case 511 when TellsZones && _zones.Length > 1: // GetExtendedColorZones
+                case 715 when IsMatrix: // Set64
+                    for (var i = 0; i < _zones.Length; i++) _zones[i] = Hsbk.Read(payload[(10 + i * 8)..]);
+                    break;
+                case 511 when TellsZones && !IsMatrix && _zones.Length > 1: // GetExtendedColorZones
                     var zones = new byte[5 + 82 * 8];
                     BinaryPrimitives.WriteUInt16LittleEndian(zones, (ushort)_zones.Length);
                     zones[4] = (byte)_zones.Length;

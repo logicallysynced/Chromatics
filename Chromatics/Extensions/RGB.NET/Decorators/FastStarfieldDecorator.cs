@@ -3,7 +3,6 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -110,7 +109,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                             currentBrightness.Add(led.Key, minBrightness);
                         }
 
-                        currentBrightness[led.Key] += (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                        currentBrightness[led.Key] += (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                         if (currentBrightness[led.Key] >= maxBrightness)
                         {
@@ -133,7 +132,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         currentBrightness.Add(led.Key, maxBrightness);
                     }
 
-                    currentBrightness[led.Key] -= (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                    currentBrightness[led.Key] -= (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                     if (currentBrightness[led.Key] <= minBrightness)
                     {
@@ -168,7 +167,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 

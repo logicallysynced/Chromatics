@@ -37,6 +37,7 @@ public class DeviceToggleListTests : IDisposable
     [Theory]
     [InlineData("Logitech", true)]
     [InlineData("Razer", true)]
+    [InlineData("Alienware (Beta)", true)]
     [InlineData("Corsair", false)]
     [InlineData("QMK (Beta)", false)]
     public void VendorTile_WarnsOnlyWhenDynamicLightingCanDriveTheSameDevices(string label, bool warns)

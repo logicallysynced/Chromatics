@@ -38,7 +38,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
         private UdpClient _udp;
         private IPEndPoint _streamEndpoint;
-        private NanoleafOriginalState _original;
+        private readonly NanoleafState _original;
         // Hot-path scratch, allocated once: Update runs at up to 20Hz per
         // controller, so per-tick Dictionary/List/byte[] churn adds up.
         // _lastInput doubles as the dirty check; _lastFrame is the encoded
@@ -50,12 +50,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         private readonly (int panelId, byte r, byte g, byte b)[] _frameLive;
         private volatile bool _hasLastInput;
         private byte[] _lastFrame;
-        private long _lastWatchdogMs;
+        private long _lastWatchdogMs = Environment.TickCount64;
 
-        public NanoleafUpdateQueue(DeviceUpdateLoop loop, NanoleafClientDefinition def, IReadOnlyList<int> panelOrder, IReadOnlyCollection<int> livePanelIds, Func<UdpClient> udpFactory = null)
+        /// <summary>How often to ask the controller whether it still takes frames.</summary>
+        public TimeSpan CheckEvery { get; init; } = TimeSpan.FromSeconds(30);
+
+        /// <param name="original">What the panels showed before Chromatics.</param>
+        public NanoleafUpdateQueue(DeviceUpdateLoop loop, NanoleafClientDefinition def, NanoleafState original, IReadOnlyList<int> panelOrder, IReadOnlyCollection<int> livePanelIds, Func<UdpClient> udpFactory = null)
             : base(loop)
         {
             _def = def;
+            _original = original;
             _panelOrder = panelOrder;
             _rest = new NanoleafRestClient(def.Endpoint.Address.ToString(), def.Endpoint.Port, def.AuthToken);
             _udpFactory = udpFactory ?? (() => new UdpClient(0));
@@ -82,52 +87,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             _lastFrame = null;
         }
 
-        // Capture device-owned state, then enter streaming mode. A
-        // persisted-disabled device gets its state captured for a later
-        // enable but is otherwise left alone: no power-on AND no streaming
-        // handshake, because entering extControl stops whatever scene the
-        // controller is showing - exactly the "never touch it" contract the
-        // Mapping-tab disable promises.
-        public async Task CaptureAndStartAsync(bool turnOnIfOff = true, CancellationToken ct = default)
+        // Putting the panels back leaves streaming mode, and until they enter it
+        // they ignore our frames. It also stops the scene they show, so panels
+        // the user disabled never get here.
+        protected override async Task SwitchOnAsync()
         {
-            NanoleafState state = null;
-            for (int attempt = 0; attempt < 3 && state == null; attempt++)
-            {
-                state = await _rest.GetStateAsync(ct).ConfigureAwait(false);
-                if (state == null && attempt < 2) await Task.Delay(300 * (attempt + 1), ct).ConfigureAwait(false);
-            }
-
-            if (state == null)
-            {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: could not read state to capture; restore on close will be skipped.", forwardToSentry: false);
-                return;
-            }
-
-            _original = new NanoleafOriginalState
-            {
-                On = state.On,
-                Brightness = state.Brightness,
-                SelectedEffect = state.SelectedEffect,
-            };
-
-            if (!turnOnIfOff) return;
-
-            if (!state.On)
-                await _rest.SetOnAsync(true, ct).ConfigureAwait(false);
-
-            await EnterStreamingAsync(ct).ConfigureAwait(false);
-        }
-
-        // Re-enable path (Mapping tab): power the controller on and
-        // re-negotiate extControl. Always re-runs the handshake - after a
-        // disable the restore re-selected the user's scene, which exits
-        // streaming, so a stale _streamEndpoint would mean UDP frames the
-        // firmware ignores.
-        public async Task EnsureStreamingAsync(CancellationToken ct = default)
-        {
-            if (IsSilent) return;
-            await _rest.SetOnAsync(true, ct).ConfigureAwait(false);
-            await EnterStreamingAsync(ct).ConfigureAwait(false);
+            await _rest.SetOnAsync(true).ConfigureAwait(false);
+            await EnterStreamingAsync(default).ConfigureAwait(false);
         }
 
         private async Task EnterStreamingAsync(CancellationToken ct)
@@ -150,8 +116,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                 }
 
                 // Frames from before this went nowhere.
-                ResetCache();
-                RequestResend();
+                Repaint();
             }
             catch (Exception ex)
             {
@@ -161,6 +126,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
+            CheckStreamNowAndThen();
             if (!TryGetStream(out var udp, out var endpoint)) return true;
 
             // A frame carries every panel, so the others keep their last colour here.
@@ -187,12 +153,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
             if (isNew)
             {
-                _lastFrame = NanoleafStreamProtocol.EncodeFrame(_frameLive);
-                udp.Send(_lastFrame, _lastFrame.Length, endpoint);
+                var frame = NanoleafStreamProtocol.EncodeFrame(_frameLive);
+                udp.Send(frame, frame.Length, endpoint);
+                _lastFrame = frame;
                 _hasLastInput = true;
             }
-
-            CheckStreamNowAndThen();
             return true;
         }
 
@@ -221,7 +186,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
         private void CheckStreamNowAndThen()
         {
             long nowMs = Environment.TickCount64;
-            if (nowMs - _lastWatchdogMs < 30_000 || _watchdogInFlight) return;
+            if (nowMs - _lastWatchdogMs < CheckEvery.TotalMilliseconds || _watchdogInFlight) return;
 
             _lastWatchdogMs = nowMs;
             _watchdogInFlight = true;
@@ -233,8 +198,21 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             try
             {
                 if (IsSilent) return;
-                bool streaming = await _rest.IsStreamingAsync().ConfigureAwait(false);
-                if (!streaming && !IsSilent)
+                var streaming = await _rest.IsStreamingAsync().ConfigureAwait(false);
+                if (streaming == null)
+                {
+                    await Task.Delay(CheckEvery / 6).ConfigureAwait(false);
+                    streaming = await _rest.IsStreamingAsync().ConfigureAwait(false);
+                }
+                if (IsSilent) return;
+
+                // The next frame fails, so the provider closes the panels and looks for them again.
+                if (streaming == null)
+                {
+                    LoseConnection();
+                    RequestResend();
+                }
+                else if (streaming == false)
                 {
                     Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: streaming stopped (reboot or app conflict); re-entering.", forwardToSentry: false);
                     await EnterStreamingAsync(default).ConfigureAwait(false);
@@ -247,42 +225,45 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             }
         }
 
-        // Restore device-owned state on close / disable. Re-selecting the
-        // captured scene by name exits extControl; brightness and power are
-        // re-asserted with retry, then the power state is verify-repaired
-        // (the Hue shape). Two capture shapes can't fully restore: a scene
-        // name of "*ExtControl*" means another app owned the panels when we
-        // captured (their live stream is unrecoverable), and an empty name
-        // has no scene to select back - both fall through to the
-        // brightness/power re-assert, which is the best available.
-        public async Task RestoreOriginalStateAsync(CancellationToken ct = default)
+        protected override async Task<bool> ShowOriginalAsync()
         {
-            if (_original == null) return;
             try
             {
-                if (!string.IsNullOrEmpty(_original.SelectedEffect) &&
-                    !string.Equals(_original.SelectedEffect, "*ExtControl*", StringComparison.OrdinalIgnoreCase))
-                {
-                    await _rest.SelectEffectAsync(_original.SelectedEffect, ct).ConfigureAwait(false);
-                }
+                await ShowOriginalColoursAsync().ConfigureAwait(false);
 
-                await Task.Delay(100, ct).ConfigureAwait(false);
-                await _rest.SetBrightnessAsync(_original.Brightness, ct).ConfigureAwait(false);
+                await Task.Delay(100).ConfigureAwait(false);
+                if (!IsSilent) return false;
+                await _rest.SetBrightnessAsync(_original.Brightness).ConfigureAwait(false);
 
-                await Task.Delay(100, ct).ConfigureAwait(false);
-                await _rest.SetOnAsync(_original.On, ct).ConfigureAwait(false);
+                await Task.Delay(100).ConfigureAwait(false);
+                if (!IsSilent) return false;
+                await _rest.SetOnAsync(_original.On).ConfigureAwait(false);
 
-                // Verify + repair: re-assert power if the controller
-                // acknowledged without applying.
-                await Task.Delay(250, ct).ConfigureAwait(false);
-                var live = await _rest.GetOnAsync(ct).ConfigureAwait(false);
-                if (live != null && live != _original.On)
-                    await _rest.SetOnAsync(_original.On, ct).ConfigureAwait(false);
+                // A controller can accept this and not act on it.
+                await Task.Delay(250).ConfigureAwait(false);
+                if (!IsSilent) return false;
+                if (await _rest.GetOnAsync().ConfigureAwait(false) is { } isOn && isOn != _original.On)
+                    await _rest.SetOnAsync(_original.On).ConfigureAwait(false);
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {_def.Label}: failed to restore original state ({ex.Message}).", forwardToSentry: false);
+                return false;
             }
+        }
+
+        // Either one ends streaming mode. A name between stars is no scene, and
+        // the controller refuses to select it. "*ExtControl*" means that another
+        // app was painting, and only that app can do so again.
+        private async Task ShowOriginalColoursAsync()
+        {
+            var effect = _original.SelectedEffect ?? "";
+            if (effect.Equals("*ExtControl*", StringComparison.OrdinalIgnoreCase)) return;
+
+            if (effect.Length > 0 && effect[0] != '*') await _rest.SelectEffectAsync(effect).ConfigureAwait(false);
+            else if (_original.ColorMode == "ct") await _rest.SetColorTemperatureAsync(_original.ColorTemperature).ConfigureAwait(false);
+            else await _rest.SetColorAsync(_original.Hue, _original.Saturation).ConfigureAwait(false);
         }
 
         public void CloseStream()

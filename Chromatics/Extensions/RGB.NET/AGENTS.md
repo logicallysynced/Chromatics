@@ -14,11 +14,12 @@ What Chromatics adds to RGB.NET. Parent: [Extensions](../AGENTS.md).
 - `IGroupDecorator.cs`: marks an effect that paints its group's LEDs itself.
 - `LedPainting.cs`: draws a colour over the one an LED has.
 - `Rgb.cs`: builds colours and clamps channels.
-- `SurfaceDecorator.cs`: base class that steps an effect before any group draws.
+- `SurfaceDecorator.cs`: base class that steps an effect before any group draws, and logs the first failure of each.
 
 ## Rules
 
 - `DeviceHost` owns the providers, not the surface. Call `CloseAsync` before disposing the surface, or smart lights are not put back.
+- Device names and network errors can hold personal details. Give Sentry only the exception type, through `sentryMessage`.
 - Add and remove providers through `DeviceHost`. RGB.NET throws on the blocking calls inside provider events.
 - When devices change hands, no provider may wait for another without a limit. Vendor code can hang, and the other lights would stay dark.
 - `SetReleasedAsync` gives devices back to their own apps. Providers without `SupportsControlHandoff` close their connection for it, so their devices are removed and come back as new objects.

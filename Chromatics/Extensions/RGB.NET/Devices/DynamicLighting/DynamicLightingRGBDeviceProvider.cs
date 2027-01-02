@@ -24,6 +24,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
 
         // So that searches do not have to open a device to know whose it is.
         private readonly Dictionary<string, int> _vendorIds = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _withoutLamps = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _skipped = new(StringComparer.OrdinalIgnoreCase);
         private IReadOnlyList<(string Id, string Name)> _present = [];
 
@@ -53,6 +54,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (OpenDevices.Any(d => string.Equals(d.DevicePath, id, StringComparison.OrdinalIgnoreCase))) continue;
+                if (_withoutLamps.Contains(id)) continue;
                 if (_vendorIds.TryGetValue(id, out var vendor) && IsOwned(id, name, vendor)) continue;
 
                 if (await OpenAsync(id, name).ConfigureAwait(false) is { } device) yield return device;
@@ -71,9 +73,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
                     TryAgainLater();
                     return null;
                 }
-                if (lamps.Count <= 0) return null;
-
                 _vendorIds[path] = lamps.VendorId;
+                if (lamps.Count <= 0)
+                {
+                    _withoutLamps.Add(path);
+                    return null;
+                }
                 if (IsOwned(path, name, lamps.VendorId)) return null;
 
                 // Every Dynamic Lighting device on sale takes 30 frames a second.

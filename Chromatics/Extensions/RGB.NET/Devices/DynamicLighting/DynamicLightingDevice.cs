@@ -16,8 +16,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
         // Windows cannot say what the lamps showed before. Most devices keep the last
         // frame, and setting LampArray.IsEnabled to false broke turning them on again
         // in the same session.
-        public override Task RestoreAsync() => updateQueue.TurnDarkAsync();
-
         // Layout pulls per-lamp metadata from the WinRT LampArray:
         //
         //   - For keyboard-kind devices, LampInfo.GetPurposes() identifies

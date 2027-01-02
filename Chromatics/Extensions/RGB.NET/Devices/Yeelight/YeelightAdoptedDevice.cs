@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
-    // Persisted (settings.json) record of a user-adopted Yeelight bulb /
+    // Persisted (settings.chromatics4) record of a user-adopted Yeelight bulb /
     // strip / lamp. Identity is the bulb's stable hex Id from SSDP, which
     // survives IP changes; LastIp / Label / Model / Support are hints we
     // re-verify on every provider start (DHCP renewals are common, users

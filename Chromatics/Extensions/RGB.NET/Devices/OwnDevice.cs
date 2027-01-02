@@ -27,7 +27,7 @@ public abstract class OwnDevice<TInfo>(DeviceId id, TInfo info, OwnUpdateQueue q
 
     public void Pause() => queue.Pause();
 
-    public virtual Task RestoreAsync() => Task.CompletedTask;
+    public virtual Task RestoreAsync() => queue.PutBackAsync();
 
     public void Resume()
     {
@@ -35,7 +35,7 @@ public abstract class OwnDevice<TInfo>(DeviceId id, TInfo info, OwnUpdateQueue q
         RequestFlush();
     }
 
-    public virtual Task WakeAsync() => Task.CompletedTask;
+    public virtual Task WakeAsync() => queue.WakeAsync();
 
     protected override bool TryResolveKey(LedId id, out LedId key)
     {

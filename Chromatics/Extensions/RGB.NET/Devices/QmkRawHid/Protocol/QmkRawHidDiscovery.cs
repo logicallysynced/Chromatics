@@ -20,7 +20,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             OpenRgbQmk,
         }
 
-        public sealed record Candidate(HidDevice Hid, ProtocolSupport Protocol, int LedCount, byte MatrixColumns, byte MatrixRows,
+        public sealed record Candidate(HidDevice Hid, ProtocolSupport Protocol, int LedCount, byte MatrixColumns,
             string FirmwareDeviceName, int InputReportByteLength, int OutputReportByteLength);
 
         /// <param name="wanted">Which devices to ask. Asking opens a keyboard for a moment, so leave out the ones in use.</param>
@@ -92,7 +92,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
                     if (version[^1] != OpenRgbQmkProtocol.Response_EndOfMessage || OpenRgbQmkProtocol.TryParseProtocolVersion(version) == 0)
                     {
                         if (ViaProtocol.TryParseProtocolVersion(version) > 0)
-                            return new Candidate(hid, ProtocolSupport.ViaOnly, 1, 0, 0, "", inputLength, outputLength);
+                            return new Candidate(hid, ProtocolSupport.ViaOnly, 1, 0, "", inputLength, outputLength);
                         problem = "Its version is missing.";
                         return null;
                     }
@@ -104,8 +104,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
 
                     // The firmware only gives columns times rows.
                     var columns = (byte)Math.Round(Math.Sqrt(matrixSize));
-                    var rows = columns == 0 ? (byte)0 : (byte)((matrixSize + columns - 1) / columns);
-                    return new Candidate(hid, ProtocolSupport.OpenRgbQmk, ledCount, columns, rows, product, inputLength, outputLength);
+                    return new Candidate(hid, ProtocolSupport.OpenRgbQmk, ledCount, columns, product, inputLength, outputLength);
                 }
             }
             catch (Exception ex)

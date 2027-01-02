@@ -4,7 +4,6 @@ using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -132,7 +131,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMRippleDecorator: {ex.Message}");
+                Report(ex);
             }
         }
 

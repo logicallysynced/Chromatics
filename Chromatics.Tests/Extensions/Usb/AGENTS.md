@@ -13,8 +13,8 @@ Parent: [extension tests guide](../AGENTS.md). Code under test: [Devices](../../
 - `AlienwareSimulator.cs`: zones, notebook keys and desk keys, written from alienfx-tools.
 - `EVisionProviderTests.cs`: painting, flash writes, frames that fail or are cut short, and picking the interface.
 - `EVisionSimulator.cs`: the keyboard and its flash, written from OpenRGB.
-- `FakeUsb.cs`: USB ports in memory. Plugging, unplugging, blocked devices and failed writes.
-- `QmkProviderTests.cs`: painting, restoring, replugging, lost answers and searching again for VIA and OpenRGB keyboards.
+- `FakeUsb.cs`: USB ports in memory. Plugging, unplugging, blocked or unreadable devices and failed writes.
+- `QmkProviderTests.cs`: painting, restoring, replugging, lost or late answers and searching again for VIA and OpenRGB keyboards.
 - `QmkSimulator.cs`: both QMK protocols, written from the firmware source.
 - `RedragonProviderTests.cs`: painting, reports that fail, replugging and picking the interface.
 - `RedragonSimulator.cs`: the addresses in the mouse, written from OpenRGB.

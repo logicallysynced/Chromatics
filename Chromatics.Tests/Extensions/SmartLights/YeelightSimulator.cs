@@ -41,6 +41,11 @@ internal sealed class YeelightSimulator : IDisposable
 
     public int MusicConnections;
 
+    /// <summary>Another device on the network connects before the lamp does.</summary>
+    public bool HasStranger { get; init; }
+
+    public volatile bool WasStrangerRefused;
+
     /// <summary>How many more commands it takes outside of Music Mode. It ignores the rest.</summary>
     public int CommandsLeft = 60;
 
@@ -134,6 +139,18 @@ internal sealed class YeelightSimulator : IDisposable
 
     private async Task CallBackAsync(string host, int port)
     {
+        if (HasStranger)
+        {
+            var stranger = new TcpClient(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+            await stranger.ConnectAsync(host, port);
+            _connections.Add(stranger);
+            _ = Task.Run(async () =>
+            {
+                try { WasStrangerRefused = await stranger.GetStream().ReadAsync(new byte[1]) == 0; }
+                catch (IOException) { WasStrangerRefused = true; }
+            });
+        }
+
         var connection = new TcpClient();
         await connection.ConnectAsync(host, port);
         Interlocked.Increment(ref MusicConnections);

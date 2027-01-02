@@ -4,7 +4,6 @@ using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -53,7 +52,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         public LaserEffect(EffectLedGroup _ledGroup, double speed, double width, double interval, Color[] colors, RGBSurface surface, LaserDirection direction = LaserDirection.RandomAll, Color baseColor = default) : base(surface, updateIfDisabled: false)
         {
             this.ledGroup = _ledGroup;
-            this.speed = speed;
+            this.speed = Math.Max(0.1, speed); // at 0 no beam would ever leave
             this.width = Math.Max(0.3, width);
             this.interval = Math.Max(0.05, interval);
             this.colors = colors.Length > 0 ? colors : [Rgb.Of(0, 255, 255)];
@@ -172,7 +171,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"LaserEffect: {ex.Message}");
+                Report(ex);
             }
         }
 

@@ -68,6 +68,7 @@ jobs:
           command: dotnet restore Chromatics.sln
 
       - name: Build (Release, no restore)
+        timeout-minutes: 10
         run: dotnet build Chromatics.sln --configuration Release --no-restore --nologo
 
       - name: Test (Release, no build)
@@ -100,12 +101,13 @@ jobs:
           if (Test-Path $work) { Remove-Item $work -Recurse -Force }
           Copy-Item $src $work -Recurse
 
-          # Substitute the {{VERSION}} placeholder so the manifest parses.
-          $manifest = Join-Path $work 'AppxManifest.xml'
-          (Get-Content $manifest -Raw) -replace '\{\{VERSION\}\}', '0.0.0.0' `
-              | Set-Content $manifest -NoNewline
+          # Portable builds register the second manifest under the name of the first.
+          foreach ($name in 'AppxManifest.xml', 'AppxManifest.Portable.xml') {
+            (Get-Content (Join-Path $src $name) -Raw) -replace '\{\{VERSION\}\}', '0.0.0.0' `
+                | Set-Content (Join-Path $work 'AppxManifest.xml') -NoNewline
 
-          $out = Join-Path $env:RUNNER_TEMP 'Chromatics.test.appx'
-          & $makeappx pack /d $work /p $out /o /nv
-          if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITCODE" }
-          Write-Host "Sparse package validated: $out"
+            $out = Join-Path $env:RUNNER_TEMP 'Chromatics.test.appx'
+            & $makeappx pack /d $work /p $out /o /nv
+            if ($LASTEXITCODE -ne 0) { throw "makeappx pack of $name failed with exit code $LASTEXITCODE" }
+            Write-Host "Sparse package validated: $name"
+          }

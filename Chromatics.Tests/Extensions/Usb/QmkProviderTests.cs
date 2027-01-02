@@ -255,6 +255,20 @@ public class QmkProviderTests : ProviderTest
         Assert.Contains(LedId.Keyboard_Escape, Devices[0].Leds.Select(led => (LedId)led.Id));
     }
 
+    // It starts like every other page, so it would pass for the next one.
+    [Fact]
+    public async Task LayoutPageThatIsLate_DoesNotMoveTheKeys()
+    {
+        await StartAsync(_perKey);
+        var keys = Devices[0].Leds.Select(led => (led.Id, led.Location)).ToList();
+        var late = new OpenRgbQmkSimulator("late", keys: _keys) { IsNextPageLate = true };
+
+        _usb.Plug(late);
+        await Wait.UntilAsync(() => Devices.Count == 2);
+
+        Assert.Equal(keys, Devices[1].Leds.Select(led => (led.Id, led.Location)));
+    }
+
     [Fact]
     public async Task FirmwareThatRefusesTheDirectEffect_TellsTheUser()
     {

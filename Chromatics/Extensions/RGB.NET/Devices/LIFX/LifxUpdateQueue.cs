@@ -57,27 +57,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         #region Methods
 
-        // Send a stand-alone SetLightPower(on=true) without touching
-        // _original. Used by RGBController.AddDevice on per-device re-enable
-        // so a bulb that was left powered-off (e.g. honoured at startup
-        // via CaptureOriginalStateAsync(turnOnIfOff: false)) actually
-        // shows the freshly-painted layers. The previous code path piggy-
-        // backed on the recapture's auto-on branch, which had the side
-        // effect of overwriting _original.Zones with whatever paint
-        // frames had reached the bulb between AddDevice and the
-        // recapture query — poisoning the next disable's restore target.
-        // Sending power-on directly keeps _original intact.
-        public void EnsurePoweredOn(uint durationMs = 300)
+        // Painting does not switch a light on. Capturing its state again would,
+        // but would also save our own colours as the ones to put back.
+        protected override Task SwitchOnAsync()
         {
-            try
-            {
-                lock (_lock)
-                {
-                    if (IsSilent) return;
-                    SendSetLightPower(on: true, durationMs: durationMs);
-                }
-            }
-            catch { /* best-effort */ }
+            lock (_lock) SendSetLightPower(on: true, durationMs: 300);
+            Repaint();
+            return Task.CompletedTask;
         }
 
         // Drop the diff caches so the next Update sends every zone (or every
@@ -101,7 +87,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // Reads what the bulb shows, so it can be put back later. False if the
         // bulb does not answer. Three attempts, because a single lost datagram
         // used to cost the whole restore.
-        public async Task<bool> CaptureOriginalStateAsync(bool turnOnIfOff = true, CancellationToken ct = default)
+        public async Task<bool> CaptureOriginalStateAsync(CancellationToken ct = default)
         {
             int[] timeoutsMs = [500, 750, 1000];
             foreach (var timeoutMs in timeoutsMs)
@@ -112,12 +98,15 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 _original = state;
                 if (state.Zones != null || _def.ZoneCount <= 1) break;
             }
-            if (_original == null) return false;
+            return _original != null;
+        }
 
-            // A bulb that is off takes a colour without switching on. One the
-            // user disabled in the Mappings tab has to stay off.
-            if (turnOnIfOff && !_original.Powered) SendSetLightPower(on: true, durationMs: 300);
-            return true;
+        /// <summary>Whether the light answers at its address.</summary>
+        public async Task<bool> IsReachableAsync(CancellationToken ct)
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+                if (await AskAsync(_def.Endpoint, _target, LifxMessageTypes.GetColor, LifxMessageTypes.LightState, TimeSpan.FromMilliseconds(500), ct).ConfigureAwait(false) != null) return true;
+            return false;
         }
 
         // Discovery can lose the zone count, and it has to be known before the
@@ -128,70 +117,44 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             return reply is { Length: >= 2 } ? BinaryPrimitives.ReadUInt16LittleEndian(reply) : (ushort)0;
         }
 
-        public async Task RestoreOriginalStateAsync(CancellationToken ct = default)
+        protected override async Task<bool> ShowOriginalAsync()
         {
-            if (_original == null) return;
-            try
+            if (_original == null) return true;
+
+            // Lights send no confirmation, and one lost packet would cost the restore.
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                // The whole colour + power sequence repeats three times.
-                // Every restore packet is a single fire-and-forget UDP
-                // datagram, so a one-shot send loses the restore whenever
-                // one datagram drops - the dominant cause of bulbs keeping
-                // the last effect colour after Chromatics closes. The sets
-                // are idempotent, so repeats are harmless, and three sends
-                // turn a per-packet loss rate of a few percent into
-                // effectively zero.
-                for (int attempt = 0; attempt < 3; attempt++)
+                if (!IsSilent) return false;
+
+                // A frame in several chunks can still be on its way, and then half
+                // the strip would keep our colours.
+                lock (_lock)
                 {
-                    // Take _lock so the colour send can't interleave with an
-                    // in-flight Update from the update thread. RemoveDevice
-                    // pauses the queue before invoking us, so any
-                    // queued decorator data that races surface.Detach gets
-                    // dropped (no-op Update); the lock here covers the case
-                    // where Update was already inside its critical section,
-                    // mid-chunk, when the disable fired. Without this, the
-                    // restore's per-chunk SetExtendedColorZones packets
-                    // interleaved with the decorator's late chunks and
-                    // produced "half the strip restored, half left at the
-                    // last decorator colour" on chained Beam setups.
-                    lock (_lock)
+                    if (IsMultizone && _original.Zones != null && _original.Zones.Length > 0)
                     {
-                        if (IsMultizone && _original.Zones != null && _original.Zones.Length > 0)
-                        {
-                            SendExtendedColorZones(_original.Zones, _original.Zones.Length, durationMs: 200);
-                        }
-                        else
-                        {
-                            SendSetColor(_original.Hue, _original.Saturation, _original.Brightness, _original.Kelvin, durationMs: 200);
-                        }
+                        SendExtendedColorZones(_original.Zones, _original.Zones.Length, durationMs: 200);
                     }
-
-                    // Brief gap so the bulb finishes the colour transition
-                    // before we toggle power. Done outside the lock so
-                    // shorter-running calls (a one-shot SetColor on a single
-                    // bulb) can release the queue between the colour and
-                    // power packets.
-                    await Task.Delay(50, ct).ConfigureAwait(false);
-
-                    lock (_lock)
+                    else
                     {
-                        SendSetLightPower(_original.Powered, durationMs: 200);
+                        SendSetColor(_original.Hue, _original.Saturation, _original.Brightness, _original.Kelvin, durationMs: 200);
                     }
-
-                    if (attempt < 2)
-                        await Task.Delay(120, ct).ConfigureAwait(false);
                 }
+
+                // The colour change has to be over before the power changes.
+                await Task.Delay(50).ConfigureAwait(false);
+
+                if (!IsSilent) return false;
+                lock (_lock) SendSetLightPower(_original.Powered, durationMs: 200);
+
+                if (attempt < 2)
+                    await Task.Delay(120).ConfigureAwait(false);
             }
-            catch { /* swallow — best-effort during teardown */ }
+            return true;
         }
 
         // A bulb that lost a packet, or its power, shows an old colour until we
         // send another one. So the whole frame goes out again now and then.
-        protected override void KeepAlive()
-        {
-            ResetCache();
-            RequestResend();
-        }
+        protected override void KeepAlive() => Repaint();
 
         // A strip that never said how many zones it has gets one LED, and then
         // the whole strip shows that colour.
@@ -291,9 +254,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         // Builds the per-chunk packets for a multizone frame and returns them
         // for deferred sending outside _lock. The _strip state is patched
         // here (inside the lock) so the persistent zone cache stays consistent.
-        // Returns null when the legacy (non-extended) path is used — legacy
-        // packets are sent immediately inside the lock because that path has
-        // no inter-chunk sleep.
         private List<byte[]> CollectMultizoneChunks(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
             int zones = _def.ZoneCount > 0 ? _def.ZoneCount : 1;
@@ -326,18 +286,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 BinaryPrimitives.WriteUInt16LittleEndian(_strip.AsSpan(off + 6, 2), k);
 
                 chunkDirty[idx / ChunkSize] = true;
-            }
-
-            // Devices flagged as non-extended in the catalog use legacy
-            // SetColorZones (run-length-encoded over the full strip). That
-            // path sends multiple small packets without any inter-packet
-            // sleep so it can stay inside the lock.
-            if (_product.IsMultizone && !_product.IsExtendedMultizone)
-            {
-                bool anyDirty = false;
-                foreach (var d in chunkDirty) if (d) { anyDirty = true; break; }
-                if (anyDirty) SendLegacyMultizoneFrame(_strip, zones);
-                return null;
             }
 
             // Build each dirty chunk's packet while we still hold _lock
@@ -375,45 +323,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             SendPacket(BuildExtendedChunkPacket(frame, start, count, durationMs));
         }
 
-        // Legacy SetColorZones path: one packet per run of consecutive
-        // same-coloured zones. Most decorator output has spatial coherence
-        // (gradients, solid blocks, repeating patterns), so this typically
-        // collapses 70 zones into a handful of packets. Safe on any LIFX
-        // multizone firmware.
-        //
-        // SetColorZones payload:
-        //   start_index (u8) | end_index (u8) | hsbk (8 bytes) | duration (u32) | apply (u8)
-        private void SendLegacyMultizoneFrame(byte[] frame, int zones)
-        {
-            int runStart = 0;
-            for (int i = 1; i <= zones; i++)
-            {
-                bool sameAsPrev = i < zones && SpanEquals(frame.AsSpan(i * 8, 8), frame.AsSpan((i - 1) * 8, 8));
-                if (sameAsPrev) continue;
-
-                int runEnd = i - 1;
-
-                byte[] payload = new byte[15];
-                payload[0] = (byte)runStart;
-                payload[1] = (byte)runEnd;
-                Array.Copy(frame, runStart * 8, payload, 2, 8);
-                BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(10, 4), 150);
-                payload[14] = ApplyAndCommit;
-
-                byte[] packet = BuildPacket(LifxMessageTypes.SetColorZones, payload);
-                SendPacket(packet);
-
-                runStart = i;
-            }
-        }
-
-        private static bool SpanEquals(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
-        {
-            if (a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
-            return true;
-        }
-
         // Persistent matrix state, same indexing as multizone: changed
         // contains only changed cells, and we patch them into the saved
         // grid by LedId rather than packing them into the first N cells.
@@ -421,8 +330,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
         private void SendMatrixFrame(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
-            int width = _product.HintMatrixWidth > 0 ? _product.HintMatrixWidth : 8;
-            int height = _product.HintMatrixHeight > 0 ? _product.HintMatrixHeight : 8;
+            int width = _product.MatrixWidth;
+            int height = _product.MatrixHeight;
             int cells = Math.Min(64, width * height);
 
             if (_matrixCells == null) _matrixCells = new byte[64 * 8];
@@ -542,10 +451,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             SendPacket(packet);
         }
 
-        // Restore-time multizone send: chunked SetExtendedColorZones for
-        // extended-capable products, run-length-encoded SetColorZones for
-        // legacy. Mirrors the active-frame path so a Beam restored on
-        // disable behaves the same as a Beam being painted live.
         private void SendExtendedColorZones(HSBK[] zones, int zoneCount, uint durationMs)
         {
             byte[] frame = new byte[zoneCount * 8];
@@ -558,17 +463,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
                 BinaryPrimitives.WriteUInt16LittleEndian(frame.AsSpan(off + 6, 2), zones[i].K);
             }
 
-            if (_product.IsMultizone && !_product.IsExtendedMultizone)
-            {
-                SendLegacyMultizoneFrame(frame, zoneCount);
-                return;
-            }
-
-            // Restore is a one-shot during Dispose — pace chunks generously
-            // (60ms apart) so the LIFX firmware processes each before the
-            // next arrives. Total restore time scales linearly with zone
-            // count: 61 zones = 3 chunks ≈ 120ms, comfortably within the
-            // 1.5s per-device timeout in LifxRGBDeviceProvider.Dispose.
+            // Slower than while painting, so the firmware keeps up. 61 zones take
+            // about 120 ms, well within the provider's restore limit.
             int chunks = (zoneCount + ChunkSize - 1) / ChunkSize;
             for (int c = 0; c < chunks; c++)
             {

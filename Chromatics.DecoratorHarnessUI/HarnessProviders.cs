@@ -61,10 +61,16 @@ public static class HarnessProviders
         const string name = "settings.chromatics4";
         var (source, target) = (Path.Combine(real, name), Path.Combine(copy, name));
         if (!File.Exists(source)) return;
-        File.Copy(source, target);
-        AppSettings.LoadSettings();
-        // It holds the keys of smart lights.
-        File.Delete(target);
+        try
+        {
+            File.Copy(source, target);
+            AppSettings.LoadSettings();
+        }
+        finally
+        {
+            // It holds the keys of smart lights.
+            File.Delete(target);
+        }
     }
 
     /// <summary>Lets the user pick lights if the provider cannot start without. False if they cancel.</summary>

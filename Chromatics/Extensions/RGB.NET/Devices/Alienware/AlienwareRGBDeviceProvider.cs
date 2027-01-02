@@ -165,18 +165,19 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         private bool IsOlderAlienFx(HidDevice hid, AlienwareClientDefinition def) =>
             def.ApiVersion == AlienwareApiVersion.ZoneV4
             && Bus.TryReadCapabilities(hid, out var caps)
-            && caps.OutputReportByteLength is > 0 and < AlienwareZoneV4Protocol.ReportLength;
+            && AlienwareInterfaceCheck.IsOlderAlienFx(caps.OutputReportByteLength);
 
         private AlienwareDeviceMatcher.HidInterface Describe(HidDevice hid)
         {
             try
             {
-                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(Bus, hid));
+                return new(hid.VendorID, hid.ProductID, hid.DevicePath, AlienwareDiscovery.IsLightingInterface(Bus, hid, TryAgainLater));
             }
             catch { return default; }
         }
 
-        // Asked once, because opening an interface can disturb the app that uses it.
+        // Opening an interface can disturb the app that uses it, so a success is
+        // remembered. One that is blocked now can open later, and then it counts.
         private bool CanOpen(HidDevice hid)
         {
             if (_openable.Contains(hid.DevicePath)) return true;

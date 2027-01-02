@@ -33,15 +33,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         public const byte Response_Success       = 50;
         public const byte Response_EndOfMessage  = 100;
 
-        // The firmware encodes LED info as a 7-byte record per LED:
-        //   x | y | flags | r | g | b | keycode
+        /// <summary>x, y, flags, red, green, blue and keycode of one LED.</summary>
         public const int LedInfoRecordBytes = 7;
-        // Budget = payloadBytes - 1 (cmd echo at [0]) - 1 (END_OF_MESSAGE
-        // terminator at [payloadBytes-1]). The firmware writes the terminator
-        // *after* the LED records, so a record whose 7th byte (keycode)
-        // lands on [payloadBytes-1] gets clobbered — every 9th LED would
-        // come back with keycode 0x64 if we asked for 9 records per packet.
-        public const int MaxLedRecordsPerGetLedInfo_RawEpSize64 = (64 - 2) / LedInfoRecordBytes;
 
         // ── Frame builders ────────────────────────────────────────────
 
@@ -177,6 +170,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             return budget > 0 ? budget / 3 : 0;
         }
 
+        // The last byte is the end mark, which would replace the keycode of a record that reaches it.
         public static int MaxLedRecordsPerGetLedInfo(int payloadBytes)
         {
             int budget = payloadBytes - 2;

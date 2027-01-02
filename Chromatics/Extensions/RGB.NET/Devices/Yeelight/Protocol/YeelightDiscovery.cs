@@ -137,7 +137,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
         // Parse one SSDP response into a DiscoveredBulb. Returns null on
         // a clearly-malformed payload. Tolerant of header order and case
         // — Yeelight firmware versions vary on both.
-        private static DiscoveredBulb ParseResponse(byte[] buffer)
+        internal static DiscoveredBulb ParseResponse(byte[] buffer)
         {
             string text;
             try { text = Encoding.UTF8.GetString(buffer); }
@@ -200,7 +200,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             string ipPart = body.Substring(0, colon);
             string portPart = body.Substring(colon + 1);
             if (!IPAddress.TryParse(ipPart, out var ip)) return null;
-            if (!int.TryParse(portPart, out int port)) return null;
+            if (!ushort.TryParse(portPart, out ushort port)) return null;
             return new IPEndPoint(ip, port);
         }
     }

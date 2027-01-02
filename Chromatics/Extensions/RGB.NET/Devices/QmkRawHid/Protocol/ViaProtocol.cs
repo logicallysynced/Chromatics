@@ -66,12 +66,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         // (no allocation). Caller is responsible for the leading report-id
         // byte the HidSharp output buffer needs.
 
-        public static void BuildGetProtocolVersion(Span<byte> payload)
-        {
-            payload.Clear();
-            payload[0] = Id_GetProtocolVersion;
-        }
-
         public static void BuildSetRgbMatrixEffect(Span<byte> payload, byte effectIndex)
         {
             payload.Clear();
@@ -119,16 +113,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
             payload[1] = Channel_QmkRgbMatrix;
             payload[2] = ValueId_RgbMatrixEffectSpeed;
             payload[3] = speed;
-        }
-
-        // Persist the current RGB matrix settings to EEPROM so they
-        // survive a reboot. Not needed every frame — call sparingly
-        // when the user explicitly wants their config saved.
-        public static void BuildLightingSave(Span<byte> payload)
-        {
-            payload.Clear();
-            payload[0] = Id_CustomSave;
-            payload[1] = Channel_QmkRgbMatrix;
         }
 
         // Reply parser for GetProtocolVersion. Returns 0 if the reply

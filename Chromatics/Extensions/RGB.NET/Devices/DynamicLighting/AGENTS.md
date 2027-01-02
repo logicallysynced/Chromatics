@@ -23,4 +23,6 @@ Drives any device Windows exposes as a `LampArray`. General provider rules and t
 - Do not release a device by setting `LampArray.IsEnabled = false`. It broke re-enabling in the same session.
 - `Show` gets the whole buffers. Keep padding the unused tail, or stale entries repaint lamps with old colours.
 - Windows drops our colours while another app has the lights. The queue paints everything again once they are ours.
+- Razer, Logitech, ASUS, MSI, SteelSeries and Alienware win while they are on. Corsair and Cooler Master do not, because they are on by default and would take working devices away from users who only use Dynamic Lighting.
+- Windows cannot say what the lamps showed, so they go dark.
 - Vendor providers win unless the user sets `dynamicLightingBypassConflictCheck`. Call `DeviceProviders.ShareDevicesAgain` after a change to that choice, because Windows does not report one.

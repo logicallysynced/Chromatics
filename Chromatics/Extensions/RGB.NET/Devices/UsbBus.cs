@@ -45,7 +45,8 @@ public partial class UsbBus(DeviceList devices)
     /// </summary>
     /// <param name="isKnown">Which vendor and product ids to look at.</param>
     /// <param name="reportLength">Windows can split one interface into several. The one with the longest report takes the commands.</param>
-    public IReadOnlyList<HidDevice> FindLighting(Func<HidDevice, bool> isKnown, int interfaceNumber, ushort usagePage, Func<HidCapabilities.HIDP_CAPS, int> reportLength)
+    /// <param name="onUnreadable">Called for each interface that does not say what it is for. It is left out, because commands for the lights can break something else.</param>
+    public IReadOnlyList<HidDevice> FindLighting(Func<HidDevice, bool> isKnown, int interfaceNumber, ushort usagePage, Func<HidCapabilities.HIDP_CAPS, int> reportLength, Action? onUnreadable = null)
     {
         IReadOnlyList<HidDevice> all;
         try { all = List(); }
@@ -60,11 +61,14 @@ public partial class UsbBus(DeviceList devices)
             var number = InterfaceNumber().Match(hid.DevicePath);
             if (number.Success && Convert.ToInt32(number.Groups[1].Value, 16) != interfaceNumber) continue;
 
-            // One that does not say what it is for stays in. Its ids and interface already match.
-            var isReadable = TryReadCapabilities(hid, out var caps);
-            if (isReadable && caps.UsagePage != usagePage) continue;
+            if (!TryReadCapabilities(hid, out var caps))
+            {
+                onUnreadable?.Invoke();
+                continue;
+            }
+            if (caps.UsagePage != usagePage) continue;
 
-            var length = isReadable ? reportLength(caps) : 0;
+            var length = reportLength(caps);
             var device = CollectionNumber().Replace(hid.DevicePath, "");
             if (!found.TryGetValue(device, out var other) || length > other.Length) found[device] = (hid, length);
         }

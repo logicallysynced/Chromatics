@@ -23,10 +23,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware.Protocol
     // not write reports. HidSharp exposes this via HidStream.SetFeature.
     internal static class AlienwarePerKeyV5Protocol
     {
-        // Default report length the SDK uses for V5. Some boards report
-        // a larger FeatureReportByteLength via HidP_GetCaps; callers can
-        // size the buffer to the device's reported value but 65 is the
-        // documented baseline and matches every confirmed-working board.
+        /// <summary>The bytes in use. Some boards take longer reports, with zeros at the end.</summary>
         public const int ReportLength = 65;
         public const byte ReportId = 0xCC;
 

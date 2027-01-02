@@ -17,5 +17,6 @@ Encodes LIFX packets, finds lights and describes products. Parent guide: [LIFX](
 - All fields are little-endian.
 - Use a random `source` of 2 or more and ignore replies with another one.
 - Do not pass a `CancellationToken` to UDP send or receive. Race the task against a completion source, so normal timeouts do not throw.
-- Extended multizone packets hold up to 82 zones. Check `IsExtendedMultizone` before using them on a strip.
+- Extended multizone packets hold up to 82 zones. All strips get them, because every strip with current firmware takes them.
+- Ask only strips and unknown products for zones. Bulbs never answer, and the wait slows the search.
 - Take new products from the published LIFX `products.json`.

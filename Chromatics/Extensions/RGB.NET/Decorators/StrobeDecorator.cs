@@ -3,7 +3,6 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -24,10 +23,8 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private ConcurrentDictionary<Led, Color> fadingOutLeds;
         private Dictionary<Led, float> currentBrightness;
         private Dictionary<Led, Color> currentColors;
-        private Dictionary<Led, double> startTimes;
         private double Timing;
         private double startDelay;
-        private double updateCounter = 0;
 
         public StrobeDecorator(EffectLedGroup _ledGroup, int interval, double fadeSpeed, bool randomise, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color), bool oneshot = false) : base(surface, updateIfDisabled)
         {
@@ -39,7 +36,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             this.oneshot = oneshot;
             this.baseColor = baseColor == default(Color) ? Color.Transparent : baseColor;
 
-            startTimes = new Dictionary<Led, double>();
             fadingInLeds = new ConcurrentDictionary<Led, Color>();
             fadingOutLeds = new ConcurrentDictionary<Led, Color>();
             currentBrightness = new Dictionary<Led, float>();
@@ -63,7 +59,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             fadingInLeds.Clear();
             fadingOutLeds.Clear();
             currentColors.Clear();
-            startTimes.Clear();
             Timing = 0;
             startDelay = 0;
 
@@ -71,7 +66,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             fadingInLeds = null;
             fadingOutLeds = null;
             currentColors = null;
-            startTimes = null;
         }
 
         protected override void Update(double deltaTime)
@@ -122,7 +116,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                         else
                         {
-                            startDelay = Timing + (interval / 1000);
+                            startDelay = Timing + (interval / 1000.0);
                         }
                     }
 
@@ -138,7 +132,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     // increment the current brightness of the LED
-                    currentBrightness[led.Key] += (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                    currentBrightness[led.Key] += (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                     // check if the current brightness of the LED has reached the max brightness
                     if (currentBrightness[led.Key] >= maxBrightness)
@@ -172,7 +166,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     // decrement the current brightness of the LED
-                    currentBrightness[led.Key] -= (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                    currentBrightness[led.Key] -= (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                     // check if the current brightness of the LED has reached the min brightness
                     if (currentBrightness[led.Key] <= minBrightness)
@@ -181,7 +175,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         fadingOutLeds.TryRemove(led);
                         currentBrightness.Remove(led.Key);
                         currentColors.Remove(led.Key);
-                        startTimes.Remove(led.Key);
 
                         if (fadingInLeds.ContainsKey(led.Key))
                             fadingInLeds.TryRemove(led);
@@ -214,14 +207,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
                 }
 
-                if (fadingOutLeds.Count == 0 && oneshot)
+                if (oneshot && fadingInLeds.IsEmpty && fadingOutLeds.IsEmpty)
                 {
                     Detach();
                 }
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 
@@ -252,33 +245,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float b = start.B + (end.B - start.B) * amount;
 
             return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
-        }
-
-        private void WaitForInterval(double deltaTime)
-        {
-            updateCounter += deltaTime;
-
-            if (updateCounter >= (interval / 1000))
-            {
-                updateCounter = 0;
-                
-                
-            }
-        }
-
-        private bool ShouldUpdate(double deltaTime)
-        {
-            updateCounter += deltaTime;
-            if (updateCounter >= interval / 1000)
-            {
-                return true;
-            }
-            return false;
-        }
-
-        private void ResetUpdateCounter()
-        {
-            updateCounter = 0;
         }
     }
 }

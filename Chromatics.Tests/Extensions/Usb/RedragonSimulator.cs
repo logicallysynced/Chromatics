@@ -25,7 +25,7 @@ internal sealed class RedragonSimulator(string path = @"\\?\hid#vid_04d9&pid_fc3
 
     protected override void ReceiveFeature(byte[] report)
     {
-        Assert.Equal((16, 0x02), (report.Length, report[0]));
+        Assert.Equal(((int)ReportLength, 0x02), (report.Length, report[0]));
         switch (report[1])
         {
             case 0xF3:

@@ -23,6 +23,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         private readonly HidStream _stream;
         private readonly IHidControl _control;
         private readonly Lock _lock = new();
+        private readonly int _featureLength;
         private readonly Dictionary<LedId, int> _indexes = [];
 
         // The lights under each LED. Wide laptop keys have several.
@@ -42,6 +43,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
             _def = def;
             _stream = stream;
             _control = control;
+
+            // Windows refuses a feature report that is shorter than the longest one of the interface.
+            _featureLength = Math.Max(AlienwarePerKeyV5Protocol.ReportLength, stream.Device.GetMaxFeatureReportLength());
 
             // The same LEDs as in AlienwareDevice.
             (LedId Id, byte[] Lights)[] leds = def.ApiVersion is AlienwareApiVersion.PerKeyV5 or AlienwareApiVersion.PerKeyV8
@@ -108,7 +112,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 
         private void SendV5Frame(List<(byte, byte, byte, byte)> dirty)
         {
-            var buffer = new byte[_def.ReportLength > 0 ? _def.ReportLength : AlienwarePerKeyV5Protocol.ReportLength];
+            var buffer = new byte[_featureLength];
 
             AlienwarePerKeyV5Protocol.BuildReset(buffer);
             _stream.SetFeature(buffer);

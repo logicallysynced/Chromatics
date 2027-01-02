@@ -53,7 +53,5 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
         // model per machine but we include the device path for
         // disambiguation when there are duplicates.
         public string DevicePath { get; }
-
-        public string Identity => $"{VendorId:X4}:{ProductId:X4}:{Manufacturer}:{Product}";
     }
 }

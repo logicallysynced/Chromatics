@@ -24,5 +24,5 @@ Drives AlienFX lighting over HID without Alienware software: zone lighting and p
 - Do not rename `AlienwareApiVersion` members. Settings store the name.
 - A timeout is tried again. Any other failed write ends the connection, and the next search opens the device again.
 - AlienFX cannot say what the lights show, so they keep the Chromatics colours after closing.
-- Zone hardware with reports under 34 bytes speaks an older AlienFX version. It is skipped but still counted in the numbering.
+- Zone hardware with 9 or 12 byte reports speaks an older AlienFX version. It is skipped but still counted in the numbering.
 - Keep the 30 Hz limit.

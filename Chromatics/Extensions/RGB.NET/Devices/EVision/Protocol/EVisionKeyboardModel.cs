@@ -49,9 +49,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
 
     public static class EVisionKeyboardModelExtensions
     {
-        public static int Vid(this EVisionKeyboardModel model) => (int)((uint)model >> 16);
-        public static int Pid(this EVisionKeyboardModel model) => (int)((uint)model & 0xFFFF);
-
         public static string DisplayName(this EVisionKeyboardModel model, int vid, int pid)
         {
             return model switch

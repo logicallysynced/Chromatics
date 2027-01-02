@@ -3,7 +3,6 @@ using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using Color = RGB.NET.Core.Color;
 
 namespace Chromatics.Extensions.RGB.NET.Decorators
@@ -62,13 +61,15 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         public override void OnAttached(IDecoratable decoratable)
         {
-            base.OnAttached(decoratable);
             ledGroup.Detach();
 
             // Seed each LED with a random flicker phase so the cascade
             // doesn't all flicker in lockstep on the first frame.
             foreach (var led in ledGroup)
                 _flickerPhase[led.Id] = random.NextDouble() * Math.PI * 2;
+
+            // Frames start here, on another thread.
+            base.OnAttached(decoratable);
         }
 
         public override void OnDetached(IDecoratable decoratable)
@@ -172,7 +173,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"MatrixEffect: {ex.Message}");
+                Report(ex);
             }
         }
 

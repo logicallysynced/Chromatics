@@ -22,7 +22,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         #region Properties & Fields
 
         private readonly Light _light;
-        private readonly LocalHueApi _client;
+        private readonly HueBridge _bridge;
         // Hardware model id (e.g. "LCA001") used by HueColorConverter to pick the
         // correct gamut triangle when computing xy chromaticity from RGB. Default
         // gamut "LCT001" (used when this is empty) only matches first-gen A19
@@ -56,6 +56,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // changes since the fade completes between frames.
         private const int FadeDurationMs = 150;
 
+        private bool HasColor => _light.Color != null;
+
         // A bulb without power answers every write with an error. After this many
         // in a row each colour is sent once, so it stays connected and does not
         // use up the requests of the other bulbs.
@@ -66,14 +68,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 
         #region Constructors
 
-        public HueUpdateQueue(DeviceUpdateLoop loop, Light light, string modelId, LocalHueApi client)
+        public HueUpdateQueue(DeviceUpdateLoop loop, Light light, string modelId, HueBridge bridge)
             : base(loop)
         {
-            _client = client;
-            // The provider has already enumerated lights asynchronously before
-            // constructing us, so take the Light directly. The old shape blocked
-            // on GetAllAsync().Result inside the constructor, which could deadlock
-            // if the Hue bridge was unreachable.
+            _bridge = bridge;
             _light = light;
             _modelId = modelId ?? "";
         }
@@ -100,12 +98,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         // but non-fatal.
         public async Task CaptureOriginalStateAsync(CancellationToken ct = default)
         {
-            if (_light == null || _client == null) return;
-            for (int attempt = 0; attempt < 3; attempt++)
+            for (int attempt = 0; attempt < 3 && !_bridge.IsSilent; attempt++)
             {
                 try
                 {
-                    var resp = await _client.Light.GetByIdAsync(_light.Id).ConfigureAwait(false);
+                    var resp = await AskAsync(() => _bridge.Api.Light.GetByIdAsync(_light.Id)).ConfigureAwait(false);
                     if (resp?.Data is { Count: > 0 })
                     {
                         _capturedLight = resp.Data[0];
@@ -124,78 +121,67 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
             }
         }
 
-        // Push the captured state back to the bulb. No-op when no state was
-        // captured (offline at adoption time, etc.) — safer than guessing.
-        // Two sequential updates: colour + brightness first, power as a
-        // separate call so the bridge processes the visual change before
-        // toggling on/off (a single combined update with on=false sometimes
-        // skips the colour change entirely on certain firmware). Each PUT
-        // retries up to three times: the bridge silently sheds CLIP v2
-        // calls under load, and a single dropped PUT used to leave the bulb
-        // at the last effect colour. A verify GET afterwards re-sends the
-        // power state when the bridge accepted the PUT but didn't apply it.
-        public async Task RestoreOriginalStateAsync(CancellationToken ct = default)
+        // The colour goes first and the power in a request of its own. Some
+        // firmware drops the colour when both come together and turn the bulb off.
+        protected override async Task<bool> ShowOriginalAsync()
         {
-            if (_light == null || _client == null || _capturedLight == null) return;
+            if (_capturedLight == null) return true;
             try
             {
-                var update = new UpdateLight
-                {
-                    Color = _capturedLight.Color,
-                    Dimming = _capturedLight.Dimming,
-                    ColorTemperature = _capturedLight.ColorTemperature,
-                    Dynamics = new Dynamics { Duration = FadeDurationMs },
-                };
-                await PutWithRetryAsync(update, ct).ConfigureAwait(false);
-
-                if (_capturedLight.On != null)
-                {
-                    await Task.Delay(100, ct).ConfigureAwait(false);
-                    var powerUpdate = new UpdateLight
+                if (!await PutBackAsync(new UpdateLight
                     {
-                        On = _capturedLight.On,
+                        Color = _capturedLight.Color,
+                        Dimming = _capturedLight.Dimming,
+                        ColorTemperature = _capturedLight.ColorTemperature,
                         Dynamics = new Dynamics { Duration = FadeDurationMs },
-                    };
-                    await PutWithRetryAsync(powerUpdate, ct).ConfigureAwait(false);
+                    }).ConfigureAwait(false)) return false;
 
-                    // Verify + repair: read the light back and re-assert power
-                    // if the bridge dropped the PUT after acknowledging it.
-                    await Task.Delay(250, ct).ConfigureAwait(false);
-                    try
-                    {
-                        var check = await _client.Light.GetByIdAsync(_light.Id).ConfigureAwait(false);
-                        var liveOn = check?.Data is { Count: > 0 } ? check.Data[0].On?.IsOn : null;
-                        if (liveOn != null && liveOn != _capturedLight.On.IsOn)
-                        {
-                            await PutWithRetryAsync(powerUpdate, ct).ConfigureAwait(false);
-                        }
-                    }
-                    catch { /* verification is best-effort */ }
-                }
+                if (_capturedLight.On == null) return true;
+
+                await Task.Delay(100).ConfigureAwait(false);
+                var power = new UpdateLight { On = _capturedLight.On, Dynamics = new Dynamics { Duration = FadeDurationMs } };
+                if (!await PutBackAsync(power).ConfigureAwait(false)) return false;
+
+                // A busy bridge can accept a request and not act on it.
+                await Task.Delay(250).ConfigureAwait(false);
+                var now = await AskAsync(() => _bridge.Api.Light.GetByIdAsync(_light.Id)).ConfigureAwait(false);
+                var isOn = now?.Data is { Count: > 0 } ? now.Data[0].On?.IsOn : null;
+                return isOn == null || isOn == _capturedLight.On.IsOn || await PutBackAsync(power).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light?.Metadata?.Name ?? ""}: failed to restore original state ({ex.Message}).", forwardToSentry: false);
+                Logger.WriteConsole(LoggerTypes.Devices, $"[Hue] {_light.Metadata?.Name ?? ""}: failed to restore original state ({ex.Message}).", forwardToSentry: false);
+                return false;
             }
         }
 
-        private async Task PutWithRetryAsync(UpdateLight update, CancellationToken ct)
+        // False if the bridge is gone, or once the user turned the bulb on again.
+        private async Task<bool> PutBackAsync(UpdateLight update)
         {
             for (int attempt = 0; attempt < 3; attempt++)
             {
+                if (_bridge.IsSilent || !IsSilent) return false;
                 try
                 {
-                    var response = await _client.Light.UpdateAsync(_light.Id, update).ConfigureAwait(false);
+                    var response = await AskAsync(() => _bridge.Api.Light.UpdateAsync(_light.Id, update)).ConfigureAwait(false);
 
                     // One more try is enough here. A bulb without power would only hold up closing.
-                    if (!response.HasErrors || attempt > 0) return;
-                    await Task.Delay(250, ct).ConfigureAwait(false);
+                    if (!response.HasErrors || attempt > 0) return true;
                 }
-                catch
-                {
-                    if (attempt == 2) throw;
-                    await Task.Delay(250 * (attempt + 1), ct).ConfigureAwait(false);
-                }
+                catch when (attempt < 2) { /* a busy bridge drops requests */ }
+                await Task.Delay(250 * (attempt + 1)).ConfigureAwait(false);
+            }
+            return false;
+        }
+
+        private async Task<T> AskAsync<T>(Func<Task<T>> request)
+        {
+            await Task.Delay(_bridge.TakeTurn()).ConfigureAwait(false);
+            try { return await request().ConfigureAwait(false); }
+            catch (OperationCanceledException)
+            {
+                _bridge.IsSilent = true;
+                throw new TimeoutException("the bridge does not answer");
             }
         }
 
@@ -205,19 +191,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         /// <summary>Allows a few more tries.</summary>
         public void ForgetRefusals() => Volatile.Write(ref _refusals, 0);
 
-        /// <summary>The brightness sliders in percent. The bridge takes brightness apart from the colour.</summary>
-        public Func<double> SliderBrightness { get; set; } = () => 100;
-
-        public LocalHueApi Bridge => _client;
+        public HueBridge Bridge => _bridge;
 
         public Guid OwnerId => _light.Owner?.Rid ?? Guid.Empty;
 
         protected override bool Paint(ReadOnlySpan<LedUpdate<LedId>> changed)
         {
+            if (_bridge.IsSilent) return false;
+
             var (_, color) = changed[0];
             try
             {
-                var response = _client.Light.UpdateAsync(_light.Id, CreateUpdate(color)).GetAwaiter().GetResult();
+                var response = AskAsync(() => _bridge.Api.Light.UpdateAsync(_light.Id, CreateUpdate(color))).GetAwaiter().GetResult();
                 if (!response.HasErrors)
                 {
                     _refusals = 0;
@@ -240,11 +225,14 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
         {
             // -1 means no cap. Read every time, because the user can change it while we run.
             double cap = AppSettings.GetSettings().deviceHueBridgeBrightness;
-            double brightness = (cap == -1 ? 100 : Math.Clamp(cap, 0, 100)) * SliderBrightness() / 100.0;
+
+            // The bridge only takes the hue from a colour, so how bright it is has
+            // to reach it as a number. The brightness sliders are already in it.
+            double brightness = (cap == -1 ? 100 : Math.Clamp(cap, 0, 100)) * Math.Clamp(Math.Max(color.R, Math.Max(color.G, color.B)), 0, 1);
             var fade = new Dynamics { Duration = FadeDurationMs };
 
             // The bridge refuses a light that is on with no brightness.
-            if (brightness <= 0 || (color.R == 0 && color.G == 0 && color.B == 0))
+            if (brightness <= 0)
                 return new UpdateLight { On = new On { IsOn = false }, Dynamics = fade };
 
             var update = new UpdateLight
@@ -254,6 +242,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue
                 // It ignores anything below 1, and the light would keep its last brightness.
                 Dimming = new Dimming { Brightness = Math.Clamp(brightness, 1.0, 100.0) },
             };
+
+            // A white bulb refuses a colour.
+            if (!HasColor) return update;
 
             var hueColor = new HueApi.ColorConverters.RGBColor(color.R, color.G, color.B);
             return string.IsNullOrEmpty(_modelId) ? update.SetColor(hueColor) : update.SetColor(hueColor, _modelId);

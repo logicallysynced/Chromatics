@@ -15,7 +15,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
         protected override async IAsyncEnumerable<RedragonDevice> OpenNewUsbDevicesAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
 #pragma warning restore CS1998
         {
-            var candidates = RedragonDiscovery.Discover(Bus);
+            var candidates = RedragonDiscovery.Discover(Bus, TryAgainLater);
             if (candidates.Count == 0 && IsFirstSearch)
                 Core.Logger.WriteConsole(LoggerTypes.Devices,
                     "[Redragon] No Redragon mice detected on the USB bus. " +

@@ -9,10 +9,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
     // interface descriptor before adopting.
     //
     // Source: OpenRGB Controllers/RedragonController + dokutan/mouse_m908.
-    // The first 9 (Confirmed) have merged OpenRGB drivers. The remaining
-    // 4 (Compatible) are confirmed protocol-compatible by dokutan but not
-    // upstreamed to OpenRGB — they should work identically but flag in the
-    // log so users know the test surface is smaller.
+    // The last four are not in OpenRGB, only in mouse_m908.
     //
     // Models with VID 0x25A7 (M913 Impact Elite, M686 Vampire) use a
     // different protocol family and are intentionally excluded from this

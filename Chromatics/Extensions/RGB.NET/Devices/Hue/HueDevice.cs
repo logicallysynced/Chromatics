@@ -10,13 +10,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Hue;
 public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQueue)
     : OwnDevice<HueDeviceInfo>(id, info, updateQueue)
 {
-    public Task CaptureOriginalStateAsync()
-    {
-        updateQueue.SliderBrightness = SliderBrightness;
-        return updateQueue.CaptureOriginalStateAsync();
-    }
+    public Task CaptureOriginalStateAsync() => updateQueue.CaptureOriginalStateAsync();
 
-    public LocalHueApi Bridge => updateQueue.Bridge;
+    public HueBridge Bridge => updateQueue.Bridge;
 
     /// <summary>The bridge's id for the bulb. The light is one part of it.</summary>
     public Guid OwnerId => updateQueue.OwnerId;
@@ -30,17 +26,6 @@ public class HueDevice(DeviceId id, HueDeviceInfo info, HueUpdateQueue updateQue
 
     /// <summary>Whether the bulb may still show an older colour, because it refused the last one.</summary>
     public bool IsRefusing => updateQueue.IsRefusing;
-
-    public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
-
-    // The sliders also dim the colour, but the bridge only takes its hue from
-    // that, so the brightness has to reach it as a number.
-    private double SliderBrightness()
-    {
-        var brightness = 100.0;
-        foreach (var correction in ColorCorrections.OfType<BrightnessCorrection>()) brightness *= correction.BrightnessPercent / 100.0;
-        return brightness;
-    }
 
     // Hue model id → RGB.NET layout (LedId + size). Specific models match
     // first; family prefixes catch newer/related SKUs that aren't in the

@@ -36,6 +36,15 @@ public class RedragonProviderTests : ProviderTest
         Assert.Equal(0, _mouse.OpenNow);
     }
 
+    [Fact]
+    public async Task InterfaceWithLongerReports_GetsFullOnes()
+    {
+        var mouse = new RedragonSimulator { ReportLength = 64 };
+        await StartAsync(mouse);
+        Paint(Rgb.Of(200, 0, 0));
+        await Wait.UntilAsync(() => mouse.Shown == (200, 0, 0));
+    }
+
     // The light dips on every apply.
     [Fact]
     public async Task ColourThatStays_IsSentOnce()
@@ -136,6 +145,17 @@ public class RedragonProviderTests : ProviderTest
         Assert.Equal(id, Devices[0].Id);
         Paint(Rgb.Of(200, 0, 0));
         await Wait.UntilAsync(() => again.Shown == (200, 0, 0));
+    }
+
+    [Fact]
+    public async Task InterfaceThatDoesNotSayWhatItIsFor_IsOnlyUsedOnceItDoes()
+    {
+        _mouse.IsUnreadable = true;
+        await StartAsync(_mouse);
+        Assert.Equal(0, _mouse.Opens);
+
+        _mouse.IsUnreadable = false;
+        await Wait.UntilAsync(() => Devices.Count == 1);
     }
 
     // Commands for a mouse can break other hardware with the same vendor id.

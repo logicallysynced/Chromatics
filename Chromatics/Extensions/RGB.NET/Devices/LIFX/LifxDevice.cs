@@ -8,17 +8,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
     public class LifxDevice(DeviceId id, LifxDeviceInfo info, LifxUpdateQueue updateQueue, LifxClientDefinition def)
         : OwnDevice<LifxDeviceInfo>(id, info, updateQueue)
     {
-        public Task<bool> CaptureOriginalStateAsync(bool turnOnIfOff, CancellationToken cancellationToken) => updateQueue.CaptureOriginalStateAsync(turnOnIfOff, cancellationToken);
+        public Task<bool> CaptureOriginalStateAsync(CancellationToken cancellationToken) => updateQueue.CaptureOriginalStateAsync(cancellationToken);
 
-        public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
-
-        // Painting does not switch a light on. Capturing its state again would,
-        // but would also save our own colours as the ones to put back.
-        public override Task WakeAsync()
-        {
-            updateQueue.EnsurePoweredOn();
-            return Task.CompletedTask;
-        }
+        public Task<bool> IsReachableAsync(CancellationToken cancellationToken) => updateQueue.IsReachableAsync(cancellationToken);
 
         // Layout maps device shape to RGB.NET LEDs. Three families:
         //   - multizone strips → N LEDs in a row, where N is whatever the
@@ -35,13 +27,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         {
             var product = LifxProductCatalog.GetOrDefault(def.ProductId);
 
-            // Multizone if either the device reports more than one zone OR
-            // the catalog hints it (covers the case where the discovery
-            // GetExtendedColorZones reply was dropped on the network).
-            int zones = def.ZoneCount > 1 ? def.ZoneCount
-                      : product.IsMultizone && product.HintZones > 0 ? product.HintZones
-                      : 0;
-
+            int zones = def.ZoneCount;
             if (zones > 1)
             {
                 if (zones > 82) zones = 82;
@@ -59,8 +45,8 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
             if (product.IsMatrix)
             {
-                int width = product.HintMatrixWidth > 0 ? product.HintMatrixWidth : 8;
-                int height = product.HintMatrixHeight > 0 ? product.HintMatrixHeight : 8;
+                int width = product.MatrixWidth;
+                int height = product.MatrixHeight;
                 if (width * height > 64) { width = 8; height = 8; }
 
                 const float cellSize = 36f;

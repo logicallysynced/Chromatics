@@ -10,8 +10,9 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 "Grid" means the effect places LEDs by row and column.
 
 - `ArenaLightShowDecorator.cs`: shimmering sine pulses with a random phase per LED, cycling colours. No grid.
-- `AudioFrameCollector.cs`: joins short audio packets into blocks long enough for `AudioVisualizerEffect` to analyse.
-- `AudioVisualizerEffect.cs`: spectrum bars driven by system audio. Starts loopback capture in its constructor. Grid.
+- `AudioFrameCollector.cs`: joins short audio packets into blocks long enough for `AudioLoopback` to analyse.
+- `AudioLoopback.cs`: listens to what the PC plays and hands its spectrum to every visualizer. Not a decorator.
+- `AudioVisualizerEffect.cs`: spectrum bars driven by system audio. One row of lights shows how loud it is by colour. Grid.
 - `BlockFallEffect.cs`: coloured square blocks sliding across the device in one of four directions. Grid.
 - `BlueParticlesEffect.cs`: soft dots that rise, drift and fade. Grid.
 - `BPMBlueParticlesEffect.cs`: a burst of fading dots at random places on each beat. Grid.
@@ -58,17 +59,19 @@ Timed lighting effects and the grid helper they share. Layers, raid effects and 
 - Keep the look. Users know these effects by sight. A refactor keeps colours, timing and movement. [Recordings](../../../../Chromatics.Tests/Effects/AGENTS.md) check this.
 - Get random numbers from `EffectRandom.Create()`, never `new Random()` or the clock. Recordings depend on it.
 - Group effects use `EffectLedGroup`, `SurfaceDecorator`, `IGroupDecorator`, `Rgb.Of` and `led.Paint` from the [parent folder](../AGENTS.md).
-- Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It uses the US keyboard grid if the group has any of its keys, then Mappings tab positions, then a made-up rectangle.
+- Build grids only with `DeviceGridHelper.GetGrid`, once, in the constructor. It uses the US keyboard grid if the group has any of its keys, then the places in the Mappings tab if the user moved a key there, then a made-up rectangle.
 - Paint LEDs missing from the grid with the base colour. Check a strip and a single LED.
-- Animate from elapsed time, never a frame count. The update rate follows `rgbRefreshRate`, and frames can run late. `BPMStarfieldDecorator` is the exception: it rounds a beat up to whole frames, and its tempos were tuned that way.
+- Animate from elapsed time, never a frame count. Do not shorten a late frame, or BPM effects fall behind the music. Only fades limit it, with `FadeTime`. The update rate follows `rgbRefreshRate`, and frames can run late. `BPMStarfieldDecorator` is the exception: it rounds a beat up to whole frames, and its tempos were tuned that way.
 - `beatsPerCycle` is beats per cycle: 1.0 is one per beat, lower is faster, fractions are valid. Each effect sets its own minimum.
 - Every `IGroupDecorator` detaches its group in `OnAttached` and calls `led.Paint` itself. `OnDetached` does not attach it again.
 - Those writes happen before brushes render, so an opaque group attached to the same LEDs paints over them. To composite, write an `IBrushDecorator`.
-- Release in `OnDetached` whatever the constructor or `OnAttached` acquired. An unattached `AudioVisualizerEffect` keeps capturing.
+- Release in `OnDetached` whatever the constructor or `OnAttached` acquired.
+- Call `base.OnAttached` last. Frames start there, on another thread.
+- Pass a caught exception to `Report`.
 - Create a new instance instead of reattaching one. Some null or clear their state on detach.
 - Owners remove a decorator once its `IsFinished` is true. Others, such as `ShotFlashDecorator`, call `Detach()` themselves.
 - Movers from `GradientMotion` attach to the gradient, so remove them from the gradient.
-- Audio arrives on a capture thread. Guard shared state, as `_peakLock` does.
+- Audio arrives on a capture thread. Guard shared state, as `_peakLock` does. All devices share one capture, which starts again when the sound moves to another output.
 - `Color` channels read as 0 to 1. `Rgb.Of` takes whole numbers from 0 to 255, or four fractions with alpha first.
 
 ## Adding one

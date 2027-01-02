@@ -3,11 +3,9 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Timers;
 using Color = RGB.NET.Core.Color;
@@ -30,18 +28,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
         private Dictionary<Led, double> startTimes;
         private double Timing;
         private double startDelay;
-        private double updateCounter = 0;
-        // Serialises Update across concurrent surface.Updating ticks. Each
-        // RGB.NET provider runs its own update trigger on its own thread and
-        // all of them invoke RGBSurface.OnUpdating, which fires this
-        // decorator's Update on whichever thread raised the event. The
-        // currentBrightness/currentColors/startTimes dictionaries are regular
-        // Dictionary<,> (not concurrent), so two threads racing a rehash
-        // throws KeyNotFoundException on the indexer mid-Update even though
-        // the key was just added. A lock-based serialiser is cheaper than
-        // swapping every dict to ConcurrentDictionary and covers the whole
-        // critical section in one place.
-        private readonly Lock _updateLock = new();
 
         public StarfieldDecorator(EffectLedGroup _ledGroup, int numberOfLeds, double interval, double fadeSpeed, Color[] colors, RGBSurface surface, bool updateIfDisabled = false, Color baseColor = default(Color)) : base(surface, updateIfDisabled)
         {
@@ -100,11 +86,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         protected override void Update(double deltaTime)
         {
-            // Skip rather than queue if another tick is already in flight.
-            // Queueing would let provider trigger threads pile up behind a
-            // slow tick; skipping is fine because animation state is purely
-            // visual and the next tick catches up.
-            if (!_updateLock.TryEnter()) return;
             try
             {
                 if (ledGroup == null || fadingInLeds == null || fadingOutLeds == null) return;
@@ -161,7 +142,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
 
                         // increment the current brightness of the LED
-                        currentBrightness[led.Key] += (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                        currentBrightness[led.Key] += (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                         // check if the current brightness of the LED has reached the max brightness
                         if (currentBrightness[led.Key] >= maxBrightness)
@@ -194,7 +175,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                     }
 
                     // decrement the current brightness of the LED
-                    currentBrightness[led.Key] -= (float)(deltaTime * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
+                    currentBrightness[led.Key] -= (float)(FadeTime(deltaTime) * (maxBrightness - minBrightness) / (fadeSpeed / 1000));
 
                     // check if the current brightness of the LED has reached the min brightness
                     if (currentBrightness[led.Key] <= minBrightness)
@@ -238,11 +219,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
-            }
-            finally
-            {
-                _updateLock.Exit();
+                Report(ex);
             }
         }
 
@@ -272,33 +249,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             float b = start.B + (end.B - start.B) * amount;
 
             return Rgb.Of((int)(r * 255), (int)(g * 255), (int)(b * 255));
-        }
-
-        private void WaitForInterval(double deltaTime)
-        {
-            updateCounter += deltaTime;
-
-            if (updateCounter >= (interval / 1000))
-            {
-                updateCounter = 0;
-                
-                
-            }
-        }
-
-        private bool ShouldUpdate(double deltaTime)
-        {
-            updateCounter += deltaTime;
-            if (updateCounter >= interval / 1000)
-            {
-                return true;
-            }
-            return false;
-        }
-
-        private void ResetUpdateCounter()
-        {
-            updateCounter = 0;
         }
     }
 }

@@ -24,7 +24,7 @@ internal sealed class FakeUsbBus(FakeUsbBus.Ports ports) : UsbBus(ports)
     public override bool TryReadCapabilities(HidDevice device, out HidCapabilities.HIDP_CAPS capabilities)
     {
         capabilities = ((FakeUsbDevice)device).Capabilities;
-        return true;
+        return !((FakeUsbDevice)device).IsUnreadable;
     }
 
     public override IHidControl? OpenControl(HidDevice device) => ((FakeUsbDevice)device).OpenControl();
@@ -68,6 +68,9 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
     /// <summary>Another app holds it.</summary>
     public bool IsBlocked { get; set; }
 
+    /// <summary>Windows does not say what the interface is for.</summary>
+    public volatile bool IsUnreadable;
+
     /// <summary>Thrown by the next writes, one each. Null lets a write through.</summary>
     public Queue<Exception?> WriteErrors { get; } = new();
 
@@ -107,6 +110,9 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
         return new FakeControl(this);
     }
 
+    /// <summary>An app gave up waiting for an answer.</summary>
+    protected virtual void OnTimeout() { }
+
     private void FailIfAsked()
     {
         if (_isGone) throw new IOException("The device is not connected.");
@@ -120,7 +126,7 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
     }
 
     // Windows gives each app that has the device open a copy of every answer.
-    private void Answer(byte[] report)
+    protected void Answer(byte[] report)
     {
         lock (_streams)
             foreach (var stream in _streams) stream.Add(report);
@@ -192,6 +198,16 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            try { return ReadNext(buffer, offset, count); }
+            catch (TimeoutException)
+            {
+                device.OnTimeout();
+                throw;
+            }
+        }
+
+        private int ReadNext(byte[] buffer, int offset, int count)
+        {
             lock (_inbox)
             {
                 if (_inbox.Count == 0) Monitor.Wait(_inbox, ReadTimeout);
@@ -212,6 +228,7 @@ internal abstract class FakeUsbDevice(string path, int vendorId, int productId, 
         {
             ObjectDisposedException.ThrowIf(_isClosed, this);
             device.FailIfAsked();
+            if (count < device.Capabilities.FeatureReportByteLength) throw new IOException("The report is too short.");
             device.ReceiveFeature(buffer[offset..(offset + count)]);
         }
 

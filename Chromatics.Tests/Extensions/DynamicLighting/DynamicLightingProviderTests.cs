@@ -240,6 +240,19 @@ public class DynamicLightingProviderTests : ProviderTest
     }
 
     [Fact]
+    public async Task DeviceWithoutLamps_IsOpenedOnce()
+    {
+        var empty = new FakeLamps("empty", "Receiver", Hp, 0);
+        var provider = await StartAsync(empty, _mouse);
+
+        provider.RequestRescan();
+        await Task.Delay(150, Cancel);
+
+        Assert.Single(Devices);
+        Assert.Equal(1, empty.Opens);
+    }
+
+    [Fact]
     public async Task DeviceThatWindowsDoesNotOpen_IsTriedAgain()
     {
         _windows.IsRefusing = true;

@@ -96,6 +96,16 @@ internal sealed class OpenRgbQmkSimulator(string path = "openrgb", int vendorId 
     /// <summary>Questions about the keys that get no answer, one each.</summary>
     public Queue<bool> LostPages { get; } = new();
 
+    /// <summary>The next answer about the keys comes after the app gave up waiting.</summary>
+    public bool IsNextPageLate { get; set; }
+
+    private byte[]? _late;
+
+    protected override void OnTimeout()
+    {
+        if (Interlocked.Exchange(ref _late, null) is { } late) Answer([0, .. late]);
+    }
+
     /// <summary>Kept until the keyboard loses power, also after the app that sent them is gone.</summary>
     public (byte R, byte G, byte B)[] Colors { get; } = [.. keys.Select(_ => ((byte)0, (byte)0, (byte)255))];
 
@@ -136,6 +146,12 @@ internal sealed class OpenRgbQmkSimulator(string path = "openrgb", int vendorId 
                 return null;
         }
         reply[^1] = 100;
+        if (data[0] == 0x05 && IsNextPageLate)
+        {
+            IsNextPageLate = false;
+            _late = reply;
+            return null;
+        }
         return reply;
     }
 }

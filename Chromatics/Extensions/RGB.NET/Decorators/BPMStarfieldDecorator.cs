@@ -3,7 +3,6 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -106,6 +105,8 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                         }
                     }
 
+                    // Rounds each beat up to a whole frame, so 360 BPM plays as 300 at 20 frames a
+                    // second. The raid effects were set by ear that way.
                     startDelay = Timing + interval;
                 }
 
@@ -192,7 +193,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 

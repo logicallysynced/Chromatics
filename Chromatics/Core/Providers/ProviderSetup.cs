@@ -99,8 +99,7 @@ namespace Chromatics.Core.Providers
             if (!(settings.deviceHueAdoptedDevices?.Count > 0) && !string.IsNullOrEmpty(settings.deviceHueBridgeClientKey))
                 AdoptEveryHueLight(settings);
 
-            // The client key is only for entertainment streaming, which we do not use.
-            return new HueRGBDeviceProvider { ClientDefinitions = { new HueClientDefinition(bridge.ToString(), "chromatics", "") } };
+            return new HueRGBDeviceProvider { ClientDefinitions = { new HueClientDefinition(bridge.ToString(), "chromatics") } };
         }
 
         // Versions before 4.1.31 drove every light on the bridge and saved no
@@ -226,9 +225,6 @@ namespace Chromatics.Core.Providers
                     ProductId = c.Hid.ProductID,
                     Manufacturer = ReadName(c.Hid.GetManufacturer),
                     Product = ReadName(c.Hid.GetProductName),
-                    LedCount = c.LedCount,
-                    Protocol = c.Protocol.ToString(),
-                    ViaKeymapKey = string.Empty,
                 })
                 .DistinctBy(d => $"{d.VendorId:X4}:{d.ProductId:X4}:{d.Manufacturer}:{d.Product}", StringComparer.OrdinalIgnoreCase)
                 .ToList();

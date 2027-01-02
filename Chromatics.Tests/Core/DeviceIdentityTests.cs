@@ -436,6 +436,25 @@ public class DeviceIdentityTests : IAsyncLifetime
         }
     }
 
+    // Only the keys the user moved are saved.
+    [Fact]
+    public async Task MovingOneKey_LeavesTheOthersInTheEffect()
+    {
+        await PlugAsync("Pad", "a");
+        var leds = Device("a")!.Leds.ToList();
+        MappingLayers.SetDeviceKeyPosition(Id("Pad"), leds[0].Id, 0, 300);
+
+        var group = new EffectLedGroup(RGBController.GetLiveSurfaces(), leds);
+        try
+        {
+            var (grid, maxRow, maxCol) = DeviceGridHelper.GetGrid(group);
+            Assert.All(leds, l => Assert.True(grid.ContainsKey(l.Id), $"{l.Id} has no place"));
+            Assert.Equal(maxRow, grid[leds[0].Id][0]);
+            Assert.InRange(Math.Max(maxRow, maxCol), 1, leds.Count - 1);
+        }
+        finally { group.Detach(); }
+    }
+
     [Fact]
     public async Task Brightness_IsThereOnceBeforeAndAfterAReplug()
     {

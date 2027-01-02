@@ -8,8 +8,8 @@ Finds AlienFX hardware and builds the HID reports for its three dialects. Parent
 ## Files
 
 - `AlienwareApiVersion.cs`: the dialects: zone V4, per-key notebook V5, per-key external V8.
-- `AlienwareDiscovery.cs`: lists HID devices and picks dialect, report length and light count from the vendor id.
-- `AlienwareInterfaceCheck.cs`: tells AlienFX lighting interfaces from ordinary Darfon and Chicony devices.
+- `AlienwareDiscovery.cs`: lists HID devices and picks dialect, report length and light count from the vendor id and the report size.
+- `AlienwareInterfaceCheck.cs`: tells AlienFX lighting interfaces from other ones, by usage and report size.
 - `AlienwarePerKeyV5Protocol.cs`: a reset and a status read, feature reports of up to 15 lights, then a loop report and an update report.
 - `AlienwarePerKeyV8Protocol.cs`: an announce report, then output reports of up to four lights each.
 - `AlienwareZoneV4Protocol.cs`: reset, set colour and commit commands in 34-byte output reports.

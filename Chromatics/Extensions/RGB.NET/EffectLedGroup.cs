@@ -51,7 +51,10 @@ public sealed class EffectLedGroup : LedGroup, IDecoratable, IEnumerable<Led>
         foreach (var decorator in _decorators) RemoveDecorator(decorator);
     }
 
-    public IEnumerator<Led> GetEnumerator() => ((IEnumerable<Led>)_leds).GetEnumerator();
+    // Effects go through the lights several times a frame, and this one needs no memory.
+    public ImmutableArray<Led>.Enumerator GetEnumerator() => _leds.GetEnumerator();
 
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    IEnumerator<Led> IEnumerable<Led>.GetEnumerator() => ((IEnumerable<Led>)_leds).GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable)_leds).GetEnumerator();
 }

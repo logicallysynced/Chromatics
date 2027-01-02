@@ -68,9 +68,7 @@ namespace Chromatics.Helpers
         {
             // 2x2 grid: left ear top/bottom, right ear top/bottom. Mirrors the
             // count and topology of the legacy Artemis 4-LED headset XML. The
-            // exact spacing doesn't matter — DeviceGridHelper's third-tier
-            // fallback normalises whatever positions we set into a row/col
-            // grid for decorators.
+            // exact spacing doesn't matter.
             const float earGap = CellSize * 6f;
             leds.Add(LedId.Headset1, new Point(0,      0),         new Size(CellSize, CellSize));
             leds.Add(LedId.Headset2, new Point(0,      CellSize),  new Size(CellSize, CellSize));

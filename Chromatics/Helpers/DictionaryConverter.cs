@@ -101,7 +101,7 @@ namespace Chromatics.Helpers
                                      ? System.Enum.Parse(keyType, z.Key)
                                      : z.Key,
 
-                               Value = z.Value.Cast(valueType)
+                               Value = z.Value
                            })
                           .ToDictionary(z => z.Key, keyType, w => w.Value, valueType);        
         }

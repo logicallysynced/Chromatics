@@ -129,7 +129,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(acceptTimeout);
 
-                Task<TcpClient> acceptTask = listener.AcceptTcpClientAsync(cts.Token).AsTask();
+                Task<TcpClient> acceptTask = AcceptFromLampAsync(listener, cts.Token);
                 Task winner = await Task.WhenAny(acceptTask, Task.Delay(acceptTimeout, cts.Token)).ConfigureAwait(false);
 
                 if (winner == acceptTask && acceptTask.IsCompletedSuccessfully)
@@ -165,6 +165,17 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol
             finally
             {
                 try { listener.Stop(); } catch { /* ignore */ }
+            }
+        }
+
+        // Another device that connects first would get the colours, and the lamp would stay dark.
+        private async Task<TcpClient> AcceptFromLampAsync(TcpListener listener, CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                var client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+                if (client.Client.RemoteEndPoint is IPEndPoint remote && remote.Address.Equals(_endpoint.Address)) return client;
+                client.Dispose();
             }
         }
 

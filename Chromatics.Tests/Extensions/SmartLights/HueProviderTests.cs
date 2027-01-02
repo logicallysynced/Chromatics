@@ -9,7 +9,7 @@ namespace Chromatics.Tests.Extensions.SmartLights;
 [Collection("MappingLayers")]
 public sealed class HueProviderTests : ProviderTest
 {
-    private readonly HueSimulator _bridge = new();
+    private HueSimulator _bridge = new();
 
     public HueProviderTests() => AppSettings.GetSettings().deviceHueBridgeClientKey = "test key";
 
@@ -208,9 +208,127 @@ public sealed class HueProviderTests : ProviderTest
         Assert.Empty(_bridge.Writes);
     }
 
-    private async Task<Provider> StartAsync()
+    [Fact]
+    public async Task AColourChosenWhileTheBulbIsOffInMappings_IsKept()
     {
-        var provider = new Provider(_bridge) { ClientDefinitions = { new HueClientDefinition("127.0.0.1", "app", "") } };
+        var provider = await StartAsync();
+        var device = Assert.IsType<HueDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+        await TurnOffAsync(device);
+        Assert.Equal(0.5, _bridge.X);
+
+        _bridge.IsOn = false;
+        await provider.StopAsync(Cancel);
+
+        Assert.False(_bridge.IsOn);
+    }
+
+    [Fact]
+    public async Task TurningABulbOffAndRightBackOn_LeavesItPainted()
+    {
+        _bridge.IsOn = false;
+        await StartAsync();
+        var device = Assert.IsType<HueDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.X > 0.6);
+
+        await TurnOffAndRightBackOnAsync(device);
+        NextFrame();
+
+        await Wait.UntilAsync(() => _bridge is { IsOn: true, X: > 0.6 });
+        await Task.Delay(600, Cancel);
+        Assert.True(_bridge is { IsOn: true, X: > 0.6 });
+    }
+
+    [Fact]
+    public async Task ADarkColour_IsDim()
+    {
+        await StartAsync();
+
+        Paint(Rgb.Of(51, 0, 0));
+
+        await Wait.UntilAsync(() => _bridge is { X: > 0.6, Brightness: > 19 and < 21 });
+    }
+
+    [Fact]
+    public async Task AWhiteBulb_GetsOnlyTheBrightness()
+    {
+        _bridge.TakeColoursAway();
+        var provider = await StartAsync();
+
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.Brightness == 100);
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal((0, 40.0), (_bridge.Errors, _bridge.Brightness));
+    }
+
+    // The bridge answers with error pages above about ten requests a second.
+    [Fact]
+    public async Task SeveralBulbs_ShareTheLimitOfTheBridge()
+    {
+        _bridge = new HueSimulator(bulbs: 4);
+        await StartAsync();
+        _bridge.Requests.Clear();
+
+        var end = DateTime.UtcNow.AddSeconds(2);
+        for (var i = 0; DateTime.UtcNow < end; i++)
+        {
+            Paint(i % 2 == 0 ? Rgb.Of(255, 0, 0) : Rgb.Of(0, 0, 255));
+            await Task.Delay(20, Cancel);
+        }
+
+        // The checks of the test provider are not limited, but those are reads.
+        Assert.InRange(_bridge.Writes.Count, 12, 23);
+    }
+
+    [Fact]
+    public async Task ABridgeThatHangs_DoesNotHoldUpClosing()
+    {
+        _bridge = new HueSimulator(bulbs: 6);
+        var provider = await StartAsync();
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => _bridge.Writes.Count >= 6);
+
+        _bridge.IsHanging = true;
+        var start = DateTime.UtcNow;
+        await provider.StopAsync(Cancel);
+
+        // One time limit for the whole bridge, and the pause between two bulbs.
+        Assert.InRange((DateTime.UtcNow - start).TotalSeconds, 0, 4);
+    }
+
+    [Fact]
+    public async Task ABridgeThatNoLongerKnowsUs_SaysWhatToDo()
+    {
+        using var console = new ConsoleLog();
+        _bridge.IsPairingGone = true;
+
+        var provider = await StartAsync();
+        await provider.CheckedTwiceAsync();
+
+        Assert.Equal("[Hue] The Hue Bridge no longer accepts Chromatics. Pair it again in Settings.", Assert.Single(console.Lines, l => l.StartsWith("[Hue]")));
+    }
+
+    [Fact]
+    public async Task ABridgeThatMovedBeforeTheStart_IsFoundAtItsNewAddress()
+    {
+        var settings = AppSettings.GetSettings();
+        var saved = settings.deviceHueBridgeIP;
+        try
+        {
+            await StartAsync(address: "127.0.0.9");
+
+            Assert.Single(Devices);
+            Assert.Equal(HueSimulator.Address, settings.deviceHueBridgeIP);
+        }
+        finally { settings.deviceHueBridgeIP = saved; }
+    }
+
+    private async Task<Provider> StartAsync(string address = HueSimulator.Address)
+    {
+        var provider = new Provider(_bridge) { ClientDefinitions = { new HueClientDefinition(address, "app") } };
         await StartAsync(provider);
         return provider;
     }
@@ -229,7 +347,13 @@ public sealed class HueProviderTests : ProviderTest
 
         protected override TimeSpan SearchInterval => TimeSpan.FromMilliseconds(50);
 
-        protected override LocalHueApi CreateBridge(string ip, string key) => new(ip, key, new HttpClient(bridge, disposeHandler: false));
+        protected override TimeSpan RequestTimeout => TimeSpan.FromSeconds(1);
+
+        // The real search asks Philips.
+        protected override Task<IReadOnlyList<string>> FindBridgesAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<string>>([HueSimulator.Address]);
+
+        protected override LocalHueApi CreateBridge(string ip, string key) =>
+            new(ip, key, new HttpClient(ip == HueSimulator.Address ? bridge : new HueSimulator { IsAway = true }, disposeHandler: false) { Timeout = RequestTimeout });
 
         protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
         {

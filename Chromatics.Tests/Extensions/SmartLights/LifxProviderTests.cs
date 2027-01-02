@@ -1,3 +1,4 @@
+using System.Net;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.LIFX;
 using RGB.NET.Core;
@@ -130,6 +131,93 @@ public sealed class LifxProviderTests : ProviderTest
         await Wait.UntilAsync(() => bulb is { IsOn: true } && bulb.Zones[0] == Red);
     }
 
+    [Fact]
+    public async Task AColourChosenWhileTheBulbIsOffInMappings_IsKept()
+    {
+        using var bulb = new LifxSimulator();
+        var provider = await StartAsync(bulb);
+        var device = Assert.IsType<LifxDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => bulb.Zones[0] == Red);
+        await TurnOffAsync(device);
+        await Wait.UntilAsync(() => bulb.Zones[0] == WarmWhite);
+
+        Hsbk chosen = new(12345, 65535, 1000, 3500);
+        bulb.Zones = [chosen];
+        await provider.StopAsync(Cancel);
+
+        Assert.Equal(chosen, bulb.Zones[0]);
+    }
+
+    [Fact]
+    public async Task ABulbThatWasNeverPainted_IsLeftAlone()
+    {
+        TurnOffInMappings("Resting bulb");
+        using var bulb = new LifxSimulator { IsOn = false };
+        var provider = await StartAsync(bulb, label: "Resting bulb", mac: "d0:73:d5:0a:0b:0d");
+
+        bulb.IsOn = true;
+        await provider.StopAsync(Cancel);
+        await Task.Delay(100, Cancel);
+
+        Assert.True(bulb.IsOn);
+    }
+
+    [Fact]
+    public async Task TurningABulbOffAndRightBackOn_LeavesItPainted()
+    {
+        using var bulb = new LifxSimulator { IsOn = false };
+        await StartAsync(bulb);
+        var device = Assert.IsType<LifxDevice>(Assert.Single(Devices));
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => bulb.Zones[0] == Red);
+
+        await TurnOffAndRightBackOnAsync(device);
+        NextFrame();
+
+        await Wait.UntilAsync(() => bulb.IsOn && bulb.Zones[0] == Red);
+        await Task.Delay(600, Cancel);
+        Assert.True(bulb.IsOn && bulb.Zones[0] == Red);
+    }
+
+    [Fact]
+    public async Task AMatrix_IsPaintedCellByCell()
+    {
+        using var candle = new LifxSimulator(zones: 30) { IsMatrix = true };
+        var provider = await StartAsync(candle, product: 57);
+        Assert.Equal(30, Assert.Single(Devices).Leds.Count());
+
+        Paint(led => led.Id == LedId.Custom7 ? Rgb.Of(255, 0, 0) : Rgb.Of(0, 0, 0));
+        await Wait.UntilAsync(() => candle.Zones[6] == Red && candle.Zones.Where((_, i) => i != 6).All(z => z.Brightness == 0));
+
+        await provider.StopAsync(Cancel);
+        Assert.All(candle.Zones, z => Assert.Equal(WarmWhite, z));
+    }
+
+    [Fact]
+    public async Task ABulb_IsNotAskedForZones()
+    {
+        using var bulb = new LifxSimulator();
+        await StartAsync(bulb);
+
+        Assert.DoesNotContain(511, bulb.Received);
+    }
+
+    [Fact]
+    public async Task ABulbThatMoved_IsPaintedAtItsNewAddress()
+    {
+        using var before = new LifxSimulator();
+        using var after = new LifxSimulator();
+        var provider = await StartAsync(before);
+        provider.NewAddress = after.Endpoint;
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => before.Zones[0] == Red);
+
+        before.IsUnplugged = true;
+
+        await Wait.UntilAsync(() => after.Zones[0] == Red);
+    }
+
     private async Task<Provider> StartAsync(LifxSimulator light, uint product = 1, string label = "Bulb", ushort zones = 0, string mac = Mac)
     {
         var provider = new Provider { ClientDefinitions = { new LifxClientDefinition(mac, label, light.Endpoint, product, zones) } };
@@ -143,7 +231,14 @@ public sealed class LifxProviderTests : ProviderTest
 
         protected override TimeSpan Heartbeat => TimeSpan.FromMilliseconds(200);
 
+        /// <summary>What the next search finds.</summary>
+        public volatile IPEndPoint? NewAddress;
+
         // The real search would find the lights of whoever runs the tests.
-        protected override Task RefreshEndpointsAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        protected override Task RefreshEndpointsAsync(CancellationToken cancellationToken)
+        {
+            if (NewAddress != null) ClientDefinitions[0].Endpoint = NewAddress;
+            return Task.CompletedTask;
+        }
     }
 }

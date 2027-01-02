@@ -19,9 +19,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon.Protocol
         // The others are for buttons and movement, and some have the same usage page.
         private const int ControlInterface = 2;
 
-        public static IReadOnlyList<(HidDevice Hid, RedragonMouseModel Model)> Discover(UsbBus bus) =>
+        public static IReadOnlyList<(HidDevice Hid, RedragonMouseModel Model)> Discover(UsbBus bus, Action onUnreadable = null) =>
         [
-            .. bus.FindLighting(hid => hid.VendorID == VendorId && ModelOf(hid) != RedragonMouseModel.Unknown, ControlInterface, UsagePage, caps => caps.FeatureReportByteLength)
+            .. bus.FindLighting(hid => hid.VendorID == VendorId && ModelOf(hid) != RedragonMouseModel.Unknown, ControlInterface, UsagePage, caps => caps.FeatureReportByteLength, onUnreadable)
                 .Select(hid => (hid, ModelOf(hid))),
         ];
 

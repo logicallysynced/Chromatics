@@ -347,6 +347,45 @@ public class AlienwareProviderTests : ProviderTest
         Assert.Equal(0, old.Opens);
     }
 
+    // Monitors, mice and headsets have the same vendor id.
+    [Theory]
+    [InlineData(65)]
+    [InlineData(0)]
+    public async Task OtherAlienwareHardware_IsNotPainted(int reportLength)
+    {
+        var other = new AlienwareZones("other", reportLength: reportLength);
+        var zones = new AlienwareZones("zones");
+        Save(other);
+        Save(zones);
+        await StartAsync(other, zones);
+        await PaintAsync(zones, 200, 0, 0);
+
+        // Older builds used both, so it keeps its number.
+        Assert.Equal("AW-ELC1", ((AlienwareDevice)Assert.Single(Devices)).DeviceInfo.IdentityName);
+        Assert.Equal(0, other.Frames + other.ControlReports);
+    }
+
+    [Fact]
+    public async Task DeviceThatDoesNotSayWhatItIsFor_IsUsedOnceItDoes()
+    {
+        var zones = new AlienwareZones { IsUnreadable = true };
+        Save(zones);
+        await StartAsync(zones);
+        Assert.Empty(Devices);
+
+        zones.IsUnreadable = false;
+        await Wait.UntilAsync(() => Devices.Count == 1);
+    }
+
+    [Fact]
+    public async Task LaptopWithLongerReports_GetsFullOnes()
+    {
+        var keys = new AlienwareNotebookKeys(featureLength: 129);
+        Save(keys);
+        await StartAsync(keys);
+        await PaintAsync(keys, 200, 0, 0);
+    }
+
     [Fact]
     public async Task BlockedDevice_IsPickedUpOnceTheOtherAppCloses()
     {

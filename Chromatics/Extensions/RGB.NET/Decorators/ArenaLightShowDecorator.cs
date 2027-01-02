@@ -3,7 +3,6 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -40,7 +39,6 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         public override void OnAttached(IDecoratable decoratable)
         {
-            base.OnAttached(decoratable);
             ledGroup.Detach();
 
             foreach (var led in ledGroup)
@@ -48,6 +46,9 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 ledPositions.TryAdd(led, random.NextDouble() * Math.PI * 2);
                 currentColors.TryAdd(led, colors[random.Next(colors.Length)]);
             }
+
+            // Frames start here, on another thread.
+            base.OnAttached(decoratable);
         }
 
         public override void OnDetached(IDecoratable decoratable)
@@ -94,7 +95,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 

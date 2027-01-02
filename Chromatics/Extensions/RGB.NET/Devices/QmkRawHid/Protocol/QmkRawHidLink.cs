@@ -10,6 +10,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         private readonly HidStream _stream;
         private readonly byte[] _request;
         private readonly byte[] _reply;
+        private bool _isAnswerMissing;
 
         /// <param name="inputReportLength">As Windows reports it, with the report id byte in front.</param>
         /// <param name="outputReportLength">As Windows reports it, with the report id byte in front.</param>
@@ -41,7 +42,9 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
         /// <exception cref="TimeoutException">No answer came.</exception>
         public ReadOnlySpan<byte> Ask(int echo, Build build)
         {
+            if (_isAnswerMissing) Drain();
             Send(build);
+            _isAnswerMissing = true;
             var question = _request.AsSpan(1, echo);
             var watch = Stopwatch.StartNew();
             do
@@ -50,11 +53,30 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid.Protocol
                 if (reply.Length <= echo) continue;
 
                 reply = reply[1..];
-                if (reply.StartsWith(question)) return reply;
-                if (echo > 1 && reply[0] == ViaProtocol.Id_Unhandled && reply[1..].StartsWith(question[1..])) return [];
+                if (reply.StartsWith(question))
+                {
+                    _isAnswerMissing = false;
+                    return reply;
+                }
+                if (echo > 1 && reply[0] == ViaProtocol.Id_Unhandled && reply[1..].StartsWith(question[1..]))
+                {
+                    _isAnswerMissing = false;
+                    return [];
+                }
             }
             while (watch.ElapsedMilliseconds < QmkRawHidConstants.ResponseTimeoutMs);
             throw new TimeoutException("The keyboard did not answer.");
+        }
+
+        // An answer that is only late would pass for the answer to the next question.
+        private void Drain()
+        {
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                while (_stream.Read(_reply, 0, _reply.Length) >= 0 && watch.ElapsedMilliseconds < QmkRawHidConstants.ResponseTimeoutMs) { }
+            }
+            catch (TimeoutException) { /* nothing left */ }
         }
     }
 }

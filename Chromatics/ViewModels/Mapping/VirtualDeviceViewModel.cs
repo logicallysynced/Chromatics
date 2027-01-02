@@ -1,4 +1,5 @@
 using Chromatics.Enums;
+using Chromatics.Helpers;
 using Chromatics.Layers;
 using Chromatics.Localization;
 using Chromatics.Models;
@@ -22,22 +23,6 @@ namespace Chromatics.ViewModels.Mapping
         private const double RowHeightCap = 35;
         private const double CellPad = 5;
         private const double DefaultMarginLeft = 7;
-
-        // Non-keyboard sizing. Wider keycaps so labels like "Mouse1" fit,
-        // and we wrap rows at NonKbColumnCap to prevent tall strips (e.g.
-        // strip devices with 60+ LEDs) running horizontally off-screen.
-        private const double NonKbKeyWidth = 64;
-        private const double NonKbKeyHeight = 38;
-        private const double NonKbGap = 8;
-        private const int NonKbColumnCap = 10;
-
-        // Minimum canvas size for non-keyboard devices. The grid-computed
-        // bounding box hugs the default key layout tightly, which gave users
-        // almost no room to drag keys around. Pad the canvas to a generous
-        // drawing area so arbitrary shapes (rings, crosses, L-shapes) are
-        // possible without keys falling off the right edge.
-        private const double NonKbMinCanvasWidth = 960;
-        private const double NonKbMinCanvasHeight = 520;
 
         public Guid DeviceId { get; }
         public string DeviceName { get; }
@@ -267,16 +252,15 @@ namespace Chromatics.ViewModels.Mapping
             var keycaps = new ObservableCollection<KeycapViewModel>();
             var shown = keys.Where(k => availableLeds == null || availableLeds.Contains(k.LedType)).ToList();
 
-            var defaults = LightPositions.Arrange(lightCentres, NonKbKeyWidth + NonKbGap, NonKbKeyHeight + NonKbGap, NonKbMinCanvasHeight);
-            if (defaults == null || shown.Any(k => !defaults.ContainsKey(k.LedType))) defaults = Grid([.. shown.Select(k => k.LedType)]);
+            var defaults = LightPositions.Start([.. shown.Select(k => k.LedType)], lightCentres);
 
             foreach (var key in shown)
             {
                 var (x, y) = defaults[key.LedType];
-                keycaps.Add(new KeycapViewModel(key.visualName ?? key.LedType.ToString(), key.LedType, x, y, NonKbKeyWidth, NonKbKeyHeight));
+                keycaps.Add(new KeycapViewModel(key.visualName ?? key.LedType.ToString(), key.LedType, x, y, LightPositions.KeyWidth, LightPositions.KeyHeight));
             }
 
-            var device = new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, NonKbMinCanvasWidth, NonKbMinCanvasHeight);
+            var device = new VirtualDeviceViewModel(deviceId, deviceName, deviceType, keycaps, LightPositions.CanvasWidth, LightPositions.CanvasHeight);
             device.PlaceKeys(overrides);
             return device;
         }
@@ -293,34 +277,13 @@ namespace Chromatics.ViewModels.Mapping
 
         private void PlaceKeys(IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
         {
-            var defaults = new Dictionary<LedId, (double X, double Y)>();
-            foreach (var key in Keycaps) defaults[key.LedType] = (key.DefaultX, key.DefaultY);
-            var grid = Grid([.. Keycaps.Select(k => k.LedType)]);
-
-            // Older versions put every key on the grid and saved only the ones
-            // people moved. Leave the rest on the grid if the new places would
-            // put them under a moved key.
-            var start = CoversMovedKey(defaults, moved) && !CoversMovedKey(grid, moved) ? grid : defaults;
-
-            foreach (var key in Keycaps)
-                (key.X, key.Y) = moved != null && moved.TryGetValue(key.LedType, out var pos) ? (pos.X, pos.Y) : start[key.LedType];
+            var places = LightPositions.Place([.. Keycaps.Select(k => k.LedType)],
+                Keycaps.ToDictionary(k => k.LedType, k => (k.DefaultX, k.DefaultY)), moved);
+            foreach (var key in Keycaps) (key.X, key.Y) = places[key.LedType];
 
             // Reset moves keys without calling this, so the canvas has to fit both.
-            Width = Math.Max(NonKbMinCanvasWidth, Keycaps.Select(k => Math.Max(k.X, k.DefaultX) + NonKbKeyWidth).DefaultIfEmpty().Max());
-            Height = Math.Max(NonKbMinCanvasHeight, Keycaps.Select(k => Math.Max(k.Y, k.DefaultY) + NonKbKeyHeight).DefaultIfEmpty().Max());
+            Width = Math.Max(LightPositions.CanvasWidth, Keycaps.Select(k => Math.Max(k.X, k.DefaultX) + LightPositions.KeyWidth).DefaultIfEmpty().Max());
+            Height = Math.Max(LightPositions.CanvasHeight, Keycaps.Select(k => Math.Max(k.Y, k.DefaultY) + LightPositions.KeyHeight).DefaultIfEmpty().Max());
         }
-
-        private static Dictionary<LedId, (double X, double Y)> Grid(IReadOnlyList<LedId> keys)
-        {
-            var grid = new Dictionary<LedId, (double X, double Y)>();
-            for (int i = 0; i < keys.Count; i++)
-                grid[keys[i]] = (i % NonKbColumnCap * (NonKbKeyWidth + NonKbGap), i / NonKbColumnCap * (NonKbKeyHeight + NonKbGap));
-            return grid;
-        }
-
-        private static bool CoversMovedKey(Dictionary<LedId, (double X, double Y)> places,
-                                           IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
-            => moved != null && places.Any(p => !moved.ContainsKey(p.Key) && moved.Any(m => places.ContainsKey(m.Key)
-                && Math.Abs(m.Value.X - p.Value.X) < NonKbKeyWidth && Math.Abs(m.Value.Y - p.Value.Y) < NonKbKeyHeight));
     }
 }

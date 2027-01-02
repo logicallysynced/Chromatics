@@ -43,16 +43,18 @@ namespace Chromatics.Extensions.RGB.NET.Devices.DynamicLighting
             lock (_lock) _lampOfLed = map;
         }
 
-        public Task TurnDarkAsync() => Task.Run(() =>
+        // Windows cannot say what the lamps showed.
+        protected override Task<bool> ShowOriginalAsync() => Task.Run(() =>
         {
             lock (_lock)
             {
-                // Turned on again before this ran, so Chromatics is painting.
-                if (!IsSilent || !IsOurs) return;
+                if (!IsSilent) return false;
+                if (!IsOurs) return true;
 
                 for (var i = 0; i < _indices.Length; i++) (_indices[i], _colors[i]) = (i, _black);
                 try { _lamps.Show(_colors, _indices); }
                 catch (COMException) { /* another app has them */ }
+                return true;
             }
         });
 

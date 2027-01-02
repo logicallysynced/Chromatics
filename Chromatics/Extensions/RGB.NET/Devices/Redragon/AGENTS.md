@@ -16,6 +16,6 @@ Drives single-zone Redragon mice over HID feature reports. It adopts every one i
 ## Rules
 
 - Keep the 15 Hz default. Each commit dips the LED output, and faster rates flicker.
-- Send profile 0 and static mode before colours, or a firmware animation overrides them.
+- Send profile 0 and static mode before colours, or a firmware animation overrides them. OpenRGB does the same. A user of another profile has to pick it again in the Redragon software.
 - A failed write ends the connection, and the next search opens the mouse again.
 - The mouse cannot say which effect it shows, so it keeps the Chromatics colour after closing.

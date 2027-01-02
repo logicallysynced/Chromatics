@@ -17,9 +17,8 @@ namespace Chromatics.Core
     // devices while it has foreground focus, which is useless during gameplay.
     //
     // Idempotent, per-user, no admin needed. Silently no-ops on:
-    //   - Windows builds older than 22621 (TargetDeviceFamily MinVersion in the manifest)
     //   - Builds without a bundled Chromatics.appx (dev/debug runs, unsigned local builds)
-    //   - Registration errors — logged and swallowed so foreground DL still works
+    //   - Registration errors, such as Windows older than the manifest allows (22621): logged and swallowed so foreground DL still works
     // 19041 = Win10 2004 — required for AddPackageOptions.ExternalLocationUri,
     // the sparse-package mechanism we use. Callers must guard with
     // OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) or carry the same

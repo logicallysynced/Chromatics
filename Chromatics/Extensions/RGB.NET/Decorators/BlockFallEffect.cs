@@ -5,7 +5,6 @@ using RGB.NET.Rendering;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -90,13 +89,14 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
                 CreateNewBlocks();
                 UpdateBlocks(deltaTime);
 
+                var blocks = activeBlocks.Values;
                 foreach (var led in ledGroup)
                 {
                     if (!_grid.TryGetValue(led.Id, out var pos)) { led.Paint(baseColor); continue; }
                     var ledRow = pos[0];
                     var ledCol = pos[1];
 
-                    var hit = activeBlocks.Values.FirstOrDefault(b =>
+                    var hit = blocks.FirstOrDefault(b =>
                         Math.Abs(b.Row - ledRow) < blockSize &&
                         Math.Abs(b.Col - ledCol) < blockSize);
 
@@ -105,7 +105,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Exception: {ex.Message}");
+                Report(ex);
             }
         }
 

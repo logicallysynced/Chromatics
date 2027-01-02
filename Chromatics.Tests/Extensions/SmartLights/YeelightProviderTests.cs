@@ -1,3 +1,5 @@
+using System.Text;
+using Chromatics.Extensions.RGB.NET.Devices.Yeelight.Protocol;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Devices.Yeelight;
 using RGB.NET.Core;
@@ -243,16 +245,36 @@ public sealed class YeelightProviderTests : ProviderTest
         Paint(Rgb.Of(255, 0, 0));
         await Wait.UntilAsync(() => lamp["rgb"] == Red);
 
-        device.Pause();
-        var restore = device.RestoreAsync();
-        device.Resume();
-        var wake = device.WakeAsync();
-        await Task.WhenAll(restore, wake);
+        await TurnOffAndRightBackOnAsync(device);
         NextFrame();
 
         await Wait.UntilAsync(() => lamp["power"] == "on" && lamp["color_mode"] == "1" && lamp["bright"] == "100");
         await Task.Delay(300, Cancel);
         Assert.Equal(("on", "1", Red), (lamp["power"], lamp["color_mode"], lamp["rgb"]));
+    }
+
+    [Fact]
+    public async Task AStrangerThatConnectsFirst_DoesNotGetTheColours()
+    {
+        using var lamp = new YeelightSimulator { HasStranger = true };
+        await StartAsync(lamp, ["set_music"]);
+
+        Paint(Rgb.Of(255, 0, 0));
+        await Wait.UntilAsync(() => lamp["rgb"] == Red);
+
+        Assert.Equal(1, lamp.MusicConnections);
+        await Wait.UntilAsync(() => lamp.WasStrangerRefused);
+    }
+
+    [Theory]
+    [InlineData("yeelight://192.168.1.42:55443", 55443)]
+    [InlineData("yeelight://192.168.1.42:99999", null)]
+    [InlineData("yeelight://192.168.1.42:-1", null)]
+    public void AReplyWithABadPort_DoesNotEndTheSearch(string location, int? port)
+    {
+        var bulb = YeelightDiscovery.ParseResponse(Encoding.UTF8.GetBytes($"HTTP/1.1 200 OK\r\nLocation: {location}\r\nid: 0x1\r\n\r\n"));
+
+        Assert.Equal(port, bulb.Endpoint?.Port);
     }
 
     // After a power cut it can say what it shows, but that is not what the user had.

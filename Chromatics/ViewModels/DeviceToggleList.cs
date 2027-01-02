@@ -291,7 +291,7 @@ namespace Chromatics.ViewModels
                 var conflicts = OverlapsFor(label, AppSettings.GetSettings());
                 if (conflicts.Count == 0) return;
 
-                var body = LocalizationService.Instance["{0} overlaps with {1}. Both providers may try to control the same physical devices on this PC. To prevent flickering, the existing vendor SDK takes priority on overlapping devices and Dynamic Lighting silently skips them; you can override per device from the Mappings tab."];
+                var body = LocalizationService.Instance["{0} overlaps with {1}. Both providers may try to control the same physical devices on this PC. To prevent flickering, the existing vendor SDK takes priority on overlapping devices and Dynamic Lighting silently skips them; Settings -> Advanced has a setting to change this."];
                 await showMessage(LocalizationService.Instance["Provider conflict"],
                     string.Format(body, label, string.Join(", ", conflicts)));
             }

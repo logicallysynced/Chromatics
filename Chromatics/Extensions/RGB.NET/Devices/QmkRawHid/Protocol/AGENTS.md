@@ -15,10 +15,10 @@ Finds Raw HID interfaces and builds VIA and OpenRGB-QMK reports. Parent guide: [
 
 ## Rules
 
-- Ask through `QmkRawHidLink.Ask`. VIA answers every command, and Windows gives each app the answers to all apps, so the next answer can belong to something else.
+- Ask through `QmkRawHidLink.Ask`. VIA answers every command, and Windows gives each app the answers to all apps, so the next answer can belong to something else. An answer that came too late is thrown away before the next question.
 - Both protocols use command `0x01`. Only OpenRGB-QMK ends the reply with `0x64` in the last byte.
 - Take report sizes from `HidP_GetCaps` (33 or 65 bytes). A hardcoded size gets no reply.
 - Buffers start with a report id byte. Pass builders the slice after it.
 - Request at most `(payload - 2) / 7` LED records, or the end marker overwrites the last keycode.
 - VIA lighting uses `id_custom_set_value` with a channel byte. Without the channel the firmware ignores the packet.
-- `Id_CustomSave` and `save: true` write EEPROM. Keep them out of the paint path.
+- `save: true` and the VIA save command write EEPROM. Never send them.

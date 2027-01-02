@@ -32,7 +32,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
         public const byte Cmd_Begin  = 0x01;
         public const byte Cmd_End    = 0x02;
         public const byte Cmd_Data   = 0x11;
-        public const byte Cmd_Param  = 0x06;
 
         public const byte Mode_Static = 0x06;
         public const byte Mode_Custom = 0x14;
@@ -103,38 +102,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.EVision.Protocol
             colorBuffer.Slice(offset, MaxPayloadBytes).CopyTo(buf.Slice(8, MaxPayloadBytes));
 
             // 16-bit checksum over [3..63], little-endian at [1..2].
-            ushort checksum = 0;
-            for (int i = 3; i < ReportLength; i++)
-                checksum += buf[i];
-            buf[1] = (byte)(checksum & 0xFF);
-            buf[2] = (byte)((checksum >> 8) & 0xFF);
-        }
-
-        // Mode-change packet. We never send this in the per-frame
-        // path — the Begin/Data/End sequence overrides any stored
-        // mode the moment it lands — but it's the way to leave the
-        // device on a firmware effect when Chromatics goes away.
-        // Currently unused; kept for parity with OpenRGB so the
-        // shutdown path can hand the keyboard back to its on-device
-        // mode if we ever decide to.
-        public static void BuildSetMode(Span<byte> buf, byte mode, byte brightness, byte speed, byte direction,
-                                        byte r, byte g, byte b)
-        {
-            if (buf.Length < ReportLength) throw new ArgumentException("buffer too small", nameof(buf));
-            buf.Clear();
-            buf[0] = ReportPrefix;
-            buf[3] = Cmd_Param;
-            buf[4] = 0x08;
-            // [5] is parameter id 0 (mode) — already zero from Clear().
-            buf[8]  = mode;
-            buf[9]  = brightness;
-            buf[10] = speed;
-            buf[11] = direction;
-            buf[12] = 0;        // random flag
-            buf[13] = r;
-            buf[14] = g;
-            buf[15] = b;
-
             ushort checksum = 0;
             for (int i = 3; i < ReportLength; i++)
                 checksum += buf[i];

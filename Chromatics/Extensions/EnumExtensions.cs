@@ -12,8 +12,9 @@ namespace Chromatics.Extensions
         public static TAttribute GetAttribute<TAttribute>(this Enum value)
             where TAttribute : Attribute
         {
+            // A file from a newer version can hold a value without a name.
             var type = value.GetType();
-            var name = Enum.GetName(type, value);
+            if (Enum.GetName(type, value) is not { } name) return null;
             return type.GetField(name).GetCustomAttributes(false).OfType<TAttribute>().SingleOrDefault();
         }
 

@@ -146,8 +146,9 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
 
     /// <summary>
     /// Like <see cref="ReportMissing"/>, for an error. A light or bridge that does
-    /// not answer is the user's network, so that stays out of Sentry. What failed
-    /// is tried again later.
+    /// not answer is the user's network, so that stays out of Sentry, and so does
+    /// the message, because it can name a light or an address. What failed is
+    /// tried again later.
     /// </summary>
     protected void ReportFailure(string what, Exception ex)
     {
@@ -156,7 +157,8 @@ public abstract class OwnDeviceProvider<TDevice> : RGBDeviceProvider<RGBDevicePr
         if (!_reported.Add(what)) return;
 
         var unreachable = NetworkFailureHelper.IsUnreachable(ex);
-        Core.Logger.WriteConsole(unreachable ? LoggerTypes.Devices : LoggerTypes.Error, $"[{Name}] {what}: {ex.Message}", forwardToSentry: !unreachable);
+        Core.Logger.WriteConsole(unreachable ? LoggerTypes.Devices : LoggerTypes.Error, $"[{Name}] {what}: {ex.Message}",
+            forwardToSentry: !unreachable, sentryMessage: $"[{Name}] a device or search failed: {ex.GetType().Name}");
     }
 
     protected sealed override ValueTask ConnectSessionAsync(CancellationToken cancellationToken)

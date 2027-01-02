@@ -1,20 +1,68 @@
+using Chromatics.Layers;
 using RGB.NET.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Chromatics.ViewModels.Mapping
+namespace Chromatics.Helpers
 {
     // Turns the light positions a device reports into keycap positions that do
-    // not overlap. Only the drawing uses them. Moving the real lights would
-    // change how effects look.
+    // not overlap. Moving the real lights would change how effects look.
     public static class LightPositions
     {
         // A wider picture needs too much scrolling, so the grid is easier to use.
         private const double MaxWidth = 1600;
 
+        // Wide enough for a label like "Mouse1".
+        public const double KeyWidth = 64;
+        public const double KeyHeight = 38;
+        private const double Gap = 8;
+        private const int ColumnCap = 10;
+
+        /// <summary>The distance between two keys that sit side by side.</summary>
+        public const double CellWidth = KeyWidth + Gap;
+        public const double CellHeight = KeyHeight + Gap;
+
+        /// <summary>The smallest drawing area. Keys need room to be dragged around.</summary>
+        public const double CanvasWidth = 960;
+        public const double CanvasHeight = 520;
+
         public static IReadOnlyDictionary<LedId, Point> Read(IRGBDevice device)
             => device.Leds.ToDictionary(l => l.Id, l => new Point(l.Location.X + l.Size.Width / 2, l.Location.Y + l.Size.Height / 2));
+
+        /// <summary>Where each key starts before the user moves any.</summary>
+        public static Dictionary<LedId, (double X, double Y)> Start(IReadOnlyList<LedId> keys, IReadOnlyDictionary<LedId, Point> centres)
+        {
+            var places = Arrange(centres, CellWidth, CellHeight, CanvasHeight);
+            return places == null || keys.Any(k => !places.ContainsKey(k)) ? Grid(keys) : places;
+        }
+
+        /// <summary>Where each key is after the user moved some of them.</summary>
+        public static Dictionary<LedId, (double X, double Y)> Place(IReadOnlyList<LedId> keys,
+                                                                    Dictionary<LedId, (double X, double Y)> start,
+                                                                    IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
+        {
+            // Older versions put every key on the grid and saved only the ones
+            // people moved. Leave the rest on the grid if the new places would
+            // put them under a moved key.
+            var grid = Grid(keys);
+            if (CoversMovedKey(start, moved) && !CoversMovedKey(grid, moved)) start = grid;
+
+            return keys.ToDictionary(k => k, k => moved != null && moved.TryGetValue(k, out var pos) ? (pos.X, pos.Y) : start[k]);
+        }
+
+        private static Dictionary<LedId, (double X, double Y)> Grid(IReadOnlyList<LedId> keys)
+        {
+            var grid = new Dictionary<LedId, (double X, double Y)>();
+            for (int i = 0; i < keys.Count; i++)
+                grid[keys[i]] = (i % ColumnCap * CellWidth, i / ColumnCap * CellHeight);
+            return grid;
+        }
+
+        private static bool CoversMovedKey(Dictionary<LedId, (double X, double Y)> places,
+                                           IReadOnlyDictionary<LedId, DeviceKeyPosition> moved)
+            => moved != null && places.Any(p => !moved.ContainsKey(p.Key) && moved.Any(m => places.ContainsKey(m.Key)
+                && Math.Abs(m.Value.X - p.Value.X) < KeyWidth && Math.Abs(m.Value.Y - p.Value.Y) < KeyHeight));
 
         // Returns null when the positions say nothing useful. Providers that do
         // not know where the lights are put them all in one row or one spot.

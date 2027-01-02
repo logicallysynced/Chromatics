@@ -1,6 +1,6 @@
 namespace Chromatics.Extensions.RGB.NET.Devices.Alienware
 {
-    // Persisted (settings.json) record of a user-adopted Alienware device.
+    // Persisted (settings.chromatics4) record of a user-adopted Alienware device.
     // Identity is the VID/PID/DevicePath tuple. ApiVersion captures which
     // wire format the discovery probe decided on so we don't have to re-
     // probe the HID interface every launch.

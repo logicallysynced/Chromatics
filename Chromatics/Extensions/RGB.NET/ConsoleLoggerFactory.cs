@@ -26,6 +26,9 @@ public sealed class ConsoleLoggerFactory : ILoggerFactory, ILogger
     // A device that keeps failing throws the same error each time.
     private readonly ConcurrentDictionary<string, bool> _detailed = new();
 
+    // Some messages hold a number that is different each time.
+    private const int MaxDetailed = 500;
+
     public ILogger CreateLogger(string categoryName) => this;
 
     public void AddProvider(ILoggerProvider provider) { }
@@ -48,7 +51,7 @@ public sealed class ConsoleLoggerFactory : ILoggerFactory, ILogger
         else
             Logger.WriteConsole(logLevel >= LogLevel.Error ? LoggerTypes.Error : LoggerTypes.Devices, message, forwardToSentry: false);
 
-        if (exception != null && _detailed.TryAdd($"{eventId.Id} {exception.GetType()} {exception.Message}", true))
+        if (exception != null && _detailed.Count < MaxDetailed && _detailed.TryAdd($"{eventId.Id} {exception.GetType()} {exception.Message}", true))
             Logger.WriteVerbose($"[RGB.NET] {exception}");
     }
 }

@@ -127,7 +127,7 @@ public class NanoleafRestClientTests
             Assert.Null(await NanoleafRestClient.PairAsync("127.0.0.1", closedPort, TestContext.Current.CancellationToken));
             Assert.Null(await rest.GetStateAsync(TestContext.Current.CancellationToken));
             Assert.Null(await rest.EnableStreamingAsync(TestContext.Current.CancellationToken));
-            Assert.False(await rest.IsStreamingAsync(TestContext.Current.CancellationToken));
+            Assert.Null(await rest.IsStreamingAsync(TestContext.Current.CancellationToken));
             Assert.False(await rest.SetOnAsync(true, TestContext.Current.CancellationToken));
             Assert.Null(await rest.GetOnAsync(TestContext.Current.CancellationToken));
         }

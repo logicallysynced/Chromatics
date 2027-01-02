@@ -13,7 +13,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Redragon
     public class RedragonUpdateQueue(DeviceUpdateLoop loop, RedragonClientDefinition def, HidStream stream) : OwnUpdateQueue(loop)
     {
         private readonly Lock _lock = new();
-        private readonly byte[] _report = new byte[RedragonMouseProtocol.ReportLength];
+
+        // Windows refuses a feature report that is shorter than the longest one of the interface.
+        private readonly byte[] _report = new byte[Math.Max(RedragonMouseProtocol.ReportLength, stream.Device.GetMaxFeatureReportLength())];
+
         private bool _isReady;
         private (byte R, byte G, byte B)? _sentColor;
 

@@ -9,8 +9,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
     {
         public override string DevicePath => devicePath;
 
-        public override Task RestoreAsync() => updateQueue.RestoreAsync();
-
         // Layout: VIA-only devices show up as a single representative LED
         // (LedId.Custom1) since VIA can't drive per-key from the host.
         // OpenRGB-QMK devices iterate the Layout entries the provider built

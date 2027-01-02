@@ -28,7 +28,11 @@ public sealed class NanoleafSimulator : IDisposable
     public bool On { get; set; } = true;
     public int Brightness { get; set; } = 60;
     public string SelectedEffect { get; set; } = "Northern Lights";
-    public bool Streaming { get; private set; }
+    public bool Streaming { get; set; }
+    public int Hue { get; set; }
+    public int Saturation { get; set; }
+    public int ColorTemperature { get; set; } = 4000;
+    public string ColorMode { get; set; } = "effect";
     public string Model { get; set; } = "NL42";     // Shapes
     public string Firmware { get; set; } = "7.1.2";
     public string SerialNo { get; set; } = "SIMSERIAL01";
@@ -36,6 +40,9 @@ public sealed class NanoleafSimulator : IDisposable
 
     // Fault injection: number of next REST writes to fail before succeeding.
     public int FailNextWrites { get; set; }
+
+    /// <summary>Off the network. It answers no request and hears no frame.</summary>
+    public volatile bool IsAway;
 
     // Captured UDP frames (raw bytes), newest last.
     public ConcurrentQueue<byte[]> Frames { get; } = new();
@@ -75,7 +82,11 @@ public sealed class NanoleafSimulator : IDisposable
             try { ctx = await _http.GetContextAsync(); }
             catch { break; }
 
-            try { HandleRequest(ctx); }
+            try
+            {
+                if (IsAway) ctx.Response.Abort();
+                else HandleRequest(ctx);
+            }
             catch { /* keep the listener alive */ }
         }
     }
@@ -153,6 +164,8 @@ public sealed class NanoleafSimulator : IDisposable
                     ["streamControlPort"] = StreamPort,
                 });
             }
+            // The real one refuses the names it gives plain colours and streams.
+            else if (o["select"]?.ToString().StartsWith('*') == true) ctx.Response.StatusCode = 404;
             else if (o["select"] != null)
             {
                 SelectedEffect = o["select"]!.ToString();
@@ -170,6 +183,9 @@ public sealed class NanoleafSimulator : IDisposable
             var o = JObject.Parse(body);
             if (o["on"]?["value"] != null) On = o["on"]!["value"]!.Value<bool>();
             if (o["brightness"]?["value"] != null) Brightness = o["brightness"]!["value"]!.Value<int>();
+            if (o["hue"]?["value"] != null) Hue = ShowPlainColour("hs", o["hue"]!["value"]!.Value<int>());
+            if (o["sat"]?["value"] != null) Saturation = ShowPlainColour("hs", o["sat"]!["value"]!.Value<int>());
+            if (o["ct"]?["value"] != null) ColorTemperature = ShowPlainColour("ct", o["ct"]!["value"]!.Value<int>());
             ctx.Response.StatusCode = 204;
             ctx.Response.Close();
             return;
@@ -177,6 +193,12 @@ public sealed class NanoleafSimulator : IDisposable
 
         ctx.Response.StatusCode = 404;
         ctx.Response.Close();
+    }
+
+    private int ShowPlainColour(string mode, int value)
+    {
+        (ColorMode, SelectedEffect, Streaming) = (mode, "*Solid*", false);
+        return value;
     }
 
     private JObject BuildStateJson()
@@ -200,6 +222,10 @@ public sealed class NanoleafSimulator : IDisposable
             {
                 ["on"] = new JObject { ["value"] = On },
                 ["brightness"] = new JObject { ["value"] = Brightness },
+                ["hue"] = new JObject { ["value"] = Hue },
+                ["sat"] = new JObject { ["value"] = Saturation },
+                ["ct"] = new JObject { ["value"] = ColorTemperature },
+                ["colorMode"] = ColorMode,
             },
             ["effects"] = new JObject { ["select"] = Streaming ? "*ExtControl*" : SelectedEffect },
             ["panelLayout"] = new JObject
@@ -217,7 +243,7 @@ public sealed class NanoleafSimulator : IDisposable
             UdpReceiveResult res;
             try { res = await _udp.ReceiveAsync(_cts.Token); }
             catch { break; }
-            Frames.Enqueue(res.Buffer);
+            if (!IsAway) Frames.Enqueue(res.Buffer);
         }
     }
 

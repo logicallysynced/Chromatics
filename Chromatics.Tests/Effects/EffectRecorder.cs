@@ -1,5 +1,4 @@
 using System.Reflection;
-using Chromatics.Core;
 using Chromatics.Enums;
 using Chromatics.Extensions.RGB.NET;
 using Chromatics.Extensions.RGB.NET.Decorators;
@@ -37,15 +36,12 @@ internal static class EffectRecorder
 
     public static List<(string Variant, int Leds, byte[] Colours)> Record(string effect)
     {
-        var settings = AppSettings.GetSettings();
-        var layout = settings.keyboardLayout;
         EffectRandom.Seed = 1;
         try
         {
             var recorded = new List<(string, int, byte[])>();
             foreach (var variant in _variants)
             {
-                settings.keyboardLayout = variant.Keyboard ?? KeyboardLocalization.qwerty;
                 recorded.Add(Play(effect, variant with { LettersMove = _byLight.Contains(effect) }));
             }
             return recorded;
@@ -53,7 +49,6 @@ internal static class EffectRecorder
         finally
         {
             EffectRandom.Seed = null;
-            settings.keyboardLayout = layout;
         }
     }
 

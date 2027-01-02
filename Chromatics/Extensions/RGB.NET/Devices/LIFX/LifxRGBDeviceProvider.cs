@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET.Devices.LIFX.Protocol;
 using Chromatics.Helpers;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -22,6 +23,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
         public List<LifxClientDefinition> ClientDefinitions { get; } = [];
 
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => !IsKeyOpen(d.Mac));
+
+        // To notice a light that moved to another address. It sends no confirmation, so nothing else would.
+        protected override bool KeepsSearching => OpenDevices.Count > 0;
+
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(80);
         protected override TimeSpan RestoreLimit => TimeSpan.FromSeconds(3);
 
@@ -40,16 +45,36 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
             _udp = null;
         }
 
+        protected override async Task CheckOpenDevicesAsync(CancellationToken cancellationToken)
+        {
+            // Looking for a missing light refreshes the addresses of all.
+            if (OpenDevices.Count == 0 || IsAnyMissing) return;
+
+            var answers = await Task.WhenAll(OpenDevices.Select(d => d.IsReachableAsync(cancellationToken))).ConfigureAwait(false);
+            if (answers.Contains(false)) await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         protected override async IAsyncEnumerable<LifxDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             if (ClientDefinitions.Count == 0) yield break;
 
             await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
+            await Task.WhenAll(ClientDefinitions.Where(d => d.Endpoint != null && !IsKeyOpen(d.Mac) && LifxProductCatalog.CanHaveZones(d.ProductId))
+                .Select(d => ReadZoneCountAsync(d, cancellationToken))).ConfigureAwait(false);
+
             foreach (var def in ClientDefinitions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!IsKeyOpen(def.Mac) && await OpenAsync(def, cancellationToken).ConfigureAwait(false) is { } device) yield return device;
             }
+        }
+
+        // Discovery can lose this reply, and a strip without a zone count would
+        // show up as a single bulb. Bulbs never answer, so they are not asked.
+        private static async Task ReadZoneCountAsync(LifxClientDefinition def, CancellationToken cancellationToken)
+        {
+            var zones = await LifxUpdateQueue.ProbeZoneCountAsync(def.Endpoint, def.Mac, TimeSpan.FromMilliseconds(800), cancellationToken).ConfigureAwait(false);
+            if (zones > 0) def.ZoneCount = zones;
         }
 
         // Bulbs move to another address when their lease renews. One search up
@@ -78,11 +103,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
             try
             {
-                // Discovery can lose this reply, and a strip without a zone
-                // count would show up as a single bulb.
-                ushort liveZones = await LifxUpdateQueue.ProbeZoneCountAsync(def.Endpoint, def.Mac, TimeSpan.FromMilliseconds(800), cancellationToken).ConfigureAwait(false);
-                if (liveZones > 0) def.ZoneCount = liveZones;
-
                 // Faster than 20 a second overflows the packet queue of older bulbs.
                 var loop = GetUpdateLoop();
                 loop.MinUpdateInterval = TimeSpan.FromMilliseconds(50);
@@ -90,7 +110,11 @@ namespace Chromatics.Extensions.RGB.NET.Devices.LIFX
 
                 var device = new LifxDevice(MakeId(def.Mac), new LifxDeviceInfo(def), new LifxUpdateQueue(loop, def, _udp, _source), def);
                 var disabled = PauseIfDisabled(device);
-                if (await device.CaptureOriginalStateAsync(!disabled, cancellationToken).ConfigureAwait(false)) return device;
+                if (await device.CaptureOriginalStateAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    if (!disabled) await device.WakeAsync().ConfigureAwait(false);
+                    return device;
+                }
 
                 cancellationToken.ThrowIfCancellationRequested();
                 ReportMissing($"{def.Label} does not answer. Chromatics keeps looking for it.");

@@ -306,7 +306,8 @@ public sealed class DeviceHost
         catch (Exception ex)
         {
             if (ex is not OperationCanceledException)
-                Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] could not start: {ex.Message}");
+                Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] could not start: {ex.Message}",
+                    sentryMessage: $"[{slot.Name}] could not start: {ex.GetType().Name}");
             await ReleaseAsync(slot, provider).ConfigureAwait(false);
             return null;
         }
@@ -333,7 +334,8 @@ public sealed class DeviceHost
         }
         catch (Exception ex)
         {
-            Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] did not close cleanly: {ex.Message}");
+            Logger.WriteConsole(LoggerTypes.Error, $"[{slot.Name}] did not close cleanly: {ex.Message}",
+                sentryMessage: $"[{slot.Name}] did not close cleanly: {ex.GetType().Name}");
         }
         await provider.DisposeAsync().ConfigureAwait(false);
     }

@@ -8,15 +8,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
     public class NanoleafDevice(DeviceId id, NanoleafDeviceInfo info, NanoleafUpdateQueue updateQueue, IReadOnlyList<NanoleafPanelPosition> panels, IReadOnlyList<int> slotTable)
         : OwnDevice<NanoleafDeviceInfo>(id, info, updateQueue)
     {
-        public Task CaptureAndStartAsync(bool turnOnIfOff = true) => updateQueue.CaptureAndStartAsync(turnOnIfOff);
-
         public override void Close() => updateQueue.CloseStream();
-
-        public override Task RestoreAsync() => updateQueue.RestoreOriginalStateAsync();
-
-        // The restore left streaming mode, and panels that started out turned
-        // off never entered it. Until then they ignore our frames.
-        public override Task WakeAsync() => updateQueue.EnsureStreamingAsync();
 
         // One LED per live panel at its real layout centroid, with the LedId
         // taken from the panel's SLOT in the persisted slot table - not its

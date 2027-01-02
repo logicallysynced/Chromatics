@@ -5,14 +5,13 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
 {
     // Maps SSDP `model` strings reported by Yeelight bulbs to a friendly
     // device-type classification for the Mapping tab. Lets a Lightstrip Plus
-    // show up as `LedStripe`, a Bedside Lamp as `Lamp`, a regular bulb as
-    // `LightBulb`, etc., rather than every device falling into a single
-    // generic bucket.
+    // show up as `LedStripe`, a Bedside Lamp as `Lamp` and so on,
+    // rather than every device falling into a single generic bucket.
     //
     // Source for model strings: https://www.yeelight.com/en_US/developer
     // (the Inter-Operation Spec) plus the LAN-spec community wiki. New
     // models periodically ship with new strings — when an unknown one is
-    // encountered we fall back to LightBulb, which is the most common form.
+    // encountered we call it a bulb, which is the most common form.
     //
     // **Single-LED constraint.** The Yeelight LAN protocol's set_rgb /
     // bg_set_rgb commands paint an entire device one colour at a time —
@@ -103,7 +102,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
             ["cube1"]    = new("cube1",    "Cube Light 1",         RGBDeviceType.LedMatrix),
         };
 
-        // Look up a model. Unknown models fall back to a generic LightBulb
+        // Look up a model. Unknown models fall back to a generic bulb
         // entry — Yeelight ships new bulbs faster than we can catalog them
         // and the LAN protocol behaviour is consistent across the line.
         public static ProductInfo GetOrDefault(string model)

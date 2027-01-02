@@ -2,7 +2,7 @@ using System;
 
 namespace Chromatics.Extensions.RGB.NET.Devices.Hue
 {
-    // Persisted (settings.json) record of a user-adopted Hue bulb. LightId is
+    // Persisted (settings.chromatics4) record of a user-adopted Hue bulb. LightId is
     // the canonical identity (CLIP v2 Guid for the light resource). Label /
     // ProductId / ModelId are hints we re-verify on each provider start since
     // the user may rename bulbs in the Hue app between runs.

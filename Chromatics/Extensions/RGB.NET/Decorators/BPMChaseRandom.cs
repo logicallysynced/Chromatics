@@ -2,7 +2,6 @@ using RGB.NET.Core;
 using RGB.NET.Rendering;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Color = RGB.NET.Core.Color;
 
@@ -47,10 +46,12 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
 
         public override void OnAttached(IDecoratable decoratable)
         {
-            base.OnAttached(decoratable);
             ledGroup.Detach();
             foreach (var led in ledGroup) _staleness[led] = 1;
             _currentColor = colors[0];
+
+            // Frames start here, on another thread.
+            base.OnAttached(decoratable);
         }
 
         public override void OnDetached(IDecoratable decoratable)
@@ -145,7 +146,7 @@ namespace Chromatics.Extensions.RGB.NET.Decorators
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"BPMChaseRandom: {ex.Message}");
+                Report(ex);
             }
         }
 

@@ -51,14 +51,12 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
         private bool IsPerKey => _def.Protocol == QmkRawHidProtocolMode.OpenRgbQmk;
 
-        /// <summary>Gives the keyboard the effect it had before Chromatics.</summary>
-        public Task RestoreAsync() => Task.Run(() =>
+        protected override Task<bool> ShowOriginalAsync() => Task.Run(() =>
         {
             lock (_lock)
             {
-                // Turned on again before this ran, so Chromatics is painting.
-                if (!IsSilent) return;
-                if (_own.Lighting is not { } original) return;
+                if (!IsSilent) return false;
+                if (_own.Lighting is not { } original) return true;
 
                 if (IsPerKey) SetMode(original);
                 else
@@ -72,6 +70,7 @@ namespace Chromatics.Extensions.RGB.NET.Devices.QmkRawHid
 
                 // The user can change the effect before Chromatics takes over again.
                 _own.Forget();
+                return true;
             }
         });
 

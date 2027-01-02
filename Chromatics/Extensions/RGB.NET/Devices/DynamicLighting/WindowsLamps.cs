@@ -38,7 +38,7 @@ public class WindowsLamps
         }
         catch (Exception ex)
         {
-            Core.Logger.WriteConsole(LoggerTypes.Error, $"[DynamicLighting] Windows does not report new devices: {ex.Message}");
+            Core.Logger.WriteConsole(LoggerTypes.Devices, $"[DynamicLighting] Windows does not report new devices: {ex.Message}", forwardToSentry: false);
         }
     }
 

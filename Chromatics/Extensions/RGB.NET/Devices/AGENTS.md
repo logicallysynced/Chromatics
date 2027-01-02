@@ -11,7 +11,7 @@ Each folder is an RGB.NET device provider that Chromatics maintains. All of them
 - `LedUpdateExtensions.cs`: lets a loop split an LED update into its id and colour.
 - `OwnDevice.cs`: base of our devices. Pausing, shutdown and closing the connection.
 - `OwnDeviceProvider.cs`: base of our providers. Searching, ids, replugging, and putting lights back.
-- `OwnUpdateQueue.cs`: base of our queues. Drops frames while paused, and sends a failed frame again.
+- `OwnUpdateQueue.cs`: base of our queues. Drops frames while paused, sends a failed frame again, and wakes or puts back a light.
 - `UsbBus.cs`: the USB devices Windows lists, and the search for the one interface that takes lighting commands. Tests replace it with simulated ones.
 - `UsbDeviceProvider.cs`: base for USB devices. Searches again when Windows reports a change.
 
@@ -48,7 +48,7 @@ Nanoleaf is the best one to copy. Simulators for it and the other smart lights a
 - **`Paint` gets only the LEDs that changed**, unless the whole frame is sent again. Keep per-LED state in the queue and patch it. Return false when the frame did not arrive, and mark LEDs as sent only after it did.
 - **The first frame is sent in full.** A device still shows its last colours, so LEDs that start black count too.
 - **One update loop serves all devices of a provider.** A slow or sleeping `Paint` delays the others.
-- **Put lights back.** Capture a light's state before painting and return it in `RestoreAsync`. Hue, LIFX, Nanoleaf, Yeelight and QMK do. Alienware, EVision and Redragon cannot be asked what they show, and neither can Windows, so Dynamic Lighting turns its lamps dark.
+- **Put lights back.** Capture a light's state before painting and show it in `ShowOriginalAsync`. `OwnUpdateQueue` keeps waking and putting back apart when the user clicks quickly. Hue, LIFX, Nanoleaf, Yeelight and QMK do. Alienware, EVision and Redragon cannot be asked what they show, and neither can Windows, so Dynamic Lighting turns its lamps dark.
 - **`MakeId` names the hardware.** Use a serial or MAC address, or the USB ids and product name. An address or port in it makes a moved device a new one.
 - **A provider object can stop and start again.** That happens when devices are released to other apps, so reset the state of a session in `OnDisconnected`. Turning a provider on again in Settings creates a new object, so keep nothing static.
 - **The device closes its own connection** in `Close`. The base class calls it after the restore.

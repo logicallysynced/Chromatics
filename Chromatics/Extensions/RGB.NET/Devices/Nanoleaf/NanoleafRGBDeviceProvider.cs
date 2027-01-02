@@ -4,6 +4,7 @@ using Chromatics.Extensions.RGB.NET.Devices.Nanoleaf.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,19 +21,36 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
         protected override TimeSpan RestorePacing => TimeSpan.FromMilliseconds(200);
 
+        /// <summary>How often to ask a controller whether it still takes frames.</summary>
+        protected virtual TimeSpan CheckEvery => TimeSpan.FromSeconds(30);
+
+        // Kept while the provider runs. Panels that come back after an outage can
+        // still show our colours, and those are not the ones to put back.
+        private readonly Dictionary<string, NanoleafState> _originals = [];
+
+        protected override void OnDisconnected() => _originals.Clear();
+
         // One without a token has to be paired again first.
         protected override bool IsAnyMissing => ClientDefinitions.Exists(d => d.Endpoint != null && !string.IsNullOrEmpty(d.AuthToken) && !IsKeyOpen(d.Id));
 
         protected override async IAsyncEnumerable<NanoleafDevice> OpenNewDevicesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var hasNewPanels = false;
+            IReadOnlyList<IPEndPoint> found = null;
             foreach (var def in ClientDefinitions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (IsKeyOpen(def.Id)) continue;
 
                 var known = def.PanelOrder;
-                var device = await OpenAsync(def).ConfigureAwait(false);
+                var state = await ReadStateAsync(def, cancellationToken).ConfigureAwait(false);
+                if (state == null && IsPaired(def))
+                {
+                    found ??= await FindControllersAsync(cancellationToken).ConfigureAwait(false);
+                    state = await FindAgainAsync(def, found, cancellationToken).ConfigureAwait(false);
+                }
+
+                var device = await OpenAsync(def, state).ConfigureAwait(false);
                 hasNewPanels |= !ReferenceEquals(known, def.PanelOrder);
                 if (device != null) yield return device;
             }
@@ -40,9 +58,46 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
             if (hasNewPanels) PersistPanelOrders();
         }
 
-        private async Task<NanoleafDevice> OpenAsync(NanoleafClientDefinition def)
+        private static bool IsPaired(NanoleafClientDefinition def) => def.Endpoint != null && !string.IsNullOrEmpty(def.AuthToken);
+
+        private static async Task<NanoleafState> ReadStateAsync(NanoleafClientDefinition def, CancellationToken cancellationToken) =>
+            IsPaired(def) ? await new NanoleafRestClient(def.Endpoint.Address.ToString(), def.Endpoint.Port, def.AuthToken).GetStateAsync(cancellationToken).ConfigureAwait(false) : null;
+
+        /// <summary>The addresses of the controllers that answer on the network.</summary>
+        protected virtual async Task<IReadOnlyList<IPEndPoint>> FindControllersAsync(CancellationToken cancellationToken) =>
+            [.. (await NanoleafDiscovery.DiscoverAsync(TimeSpan.FromMilliseconds(2500), cancellationToken).ConfigureAwait(false)).Select(c => c.Endpoint)];
+
+        // A router can give the controller another address. Only the one we are
+        // paired with takes our token.
+        private async Task<NanoleafState> FindAgainAsync(NanoleafClientDefinition def, IReadOnlyList<IPEndPoint> found, CancellationToken cancellationToken)
         {
-            if (def.Endpoint == null || string.IsNullOrEmpty(def.AuthToken))
+            foreach (var endpoint in found)
+            {
+                if (endpoint.Equals(def.Endpoint) || ClientDefinitions.Exists(other => other != def && IsKeyOpen(other.Id) && endpoint.Equals(other.Endpoint))) continue;
+
+                var state = await new NanoleafRestClient(endpoint.Address.ToString(), endpoint.Port, def.AuthToken).GetStateAsync(cancellationToken).ConfigureAwait(false);
+                if (state == null) continue;
+
+                Core.Logger.WriteConsole(LoggerTypes.Devices, $"[Nanoleaf] {def.Label} moved to {endpoint.Address}.", forwardToSentry: false);
+                def.Endpoint = endpoint;
+                SaveEndpoint(def);
+                return state;
+            }
+            return null;
+        }
+
+        private static void SaveEndpoint(NanoleafClientDefinition def)
+        {
+            var settings = AppSettings.GetSettings();
+            if (settings.deviceNanoleafAdoptedDevices?.Find(a => a.Id == def.Id) is not { } saved) return;
+
+            (saved.LastIp, saved.Port) = (def.Endpoint.Address.ToString(), def.Endpoint.Port);
+            AppSettings.SaveSettings(settings);
+        }
+
+        private async Task<NanoleafDevice> OpenAsync(NanoleafClientDefinition def, NanoleafState state)
+        {
+            if (!IsPaired(def))
             {
                 ReportMissing($"{def.Label} is not paired. Pair it again from Settings.");
                 return null;
@@ -50,8 +105,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
 
             try
             {
-                var rest = new NanoleafRestClient(def.Endpoint.Address.ToString(), def.Endpoint.Port, def.AuthToken);
-                var state = await rest.GetStateAsync().ConfigureAwait(false);
                 if (state == null)
                 {
                     ReportMissing($"{def.Label} does not answer. Chromatics keeps looking for it.");
@@ -79,10 +132,10 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Nanoleaf
                 loop.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / Math.Clamp(UpdateRateHz, 1.0, 60.0));
                 loop.HeartbeatInterval = TimeSpan.FromSeconds(1);
 
-                var queue = new NanoleafUpdateQueue(loop, def, slots, liveIds);
+                if (!_originals.TryGetValue(def.Id, out var original)) _originals[def.Id] = original = state;
+                var queue = new NanoleafUpdateQueue(loop, def, original, slots, liveIds) { CheckEvery = CheckEvery };
                 var device = new NanoleafDevice(MakeId(def.Id), new NanoleafDeviceInfo(def), queue, livePanels, slots);
-                var disabled = PauseIfDisabled(device);
-                await device.CaptureAndStartAsync(turnOnIfOff: !disabled).ConfigureAwait(false);
+                if (!PauseIfDisabled(device)) await device.WakeAsync().ConfigureAwait(false);
                 return device;
             }
             catch (Exception ex)

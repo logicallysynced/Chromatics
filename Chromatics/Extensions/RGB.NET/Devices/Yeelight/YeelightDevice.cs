@@ -13,10 +13,6 @@ namespace Chromatics.Extensions.RGB.NET.Devices.Yeelight
         /// <summary>How long this light waits between two frames. Null for as long as the others.</summary>
         public void SetPace(System.TimeSpan? interval) => MinUpdateInterval = interval;
 
-        public override Task RestoreAsync() => updateQueue.RestoreAsync();
-
-        public override Task WakeAsync() => updateQueue.SwitchOnAsync();
-
         // Strips get one LED as well. Yeelight cannot address their zones over
         // the LAN, and several LEDs would promise control nobody has.
         protected override void InitializeLeds(LedCollection.Builder leds)
