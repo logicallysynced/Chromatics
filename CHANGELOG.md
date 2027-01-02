@@ -9,114 +9,114 @@ All notable changes to Chromatics are documented here.
 - **New:** Added an "Identify" button to the Mappings tab. Turn it on and click a key to blink its light on your device. You can change the blink colour with "Identify Flash Color" in the Palette tab.
 - **New:** Added a search box to the Palette tab. It searches the category you picked in the filter.
 - If Chromatics can't detect which devices or layers to migrate to RGB.NET v4, it prompts you to select. You can adjust these selections using the new "Match devices" option in the Settings tab.
-- The Mappings tab now lists devices by name and shows which ones are not connected.
-- The keyboard in the Mappings tab now has the proportions of a real keyboard, and European (ISO) keyboards show their tall Enter key and both extra keys.
-- You can choose the keyboard's shape with the new "Keyboard Shape" option under Appearance & Language in Settings.
-- Fixed the Mappings tab, Keybinds layers and some effects lighting the wrong keys on AZERTY and QWERTZ keyboards. If you use one of these, check the keys on your layers.
-- The Mappings tab now shows the symbols printed on AZERTY and QWERTZ keyboards, such as "Ü" and "ù".
-- Mice, headsets and other devices in the Mappings tab now start with their lights in the right places, if the device reports them. Keys you moved stay where you put them.
-- Razer mice in the Mappings tab now show only the lights a Razer mouse can have, with names such as "Logo" and "Scroll wheel" instead of numbers.
-- The Console now tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Devices can now be unplugged and plugged back in while Chromatics is still running (hot plug support).
 - Chromatics now connects by itself when you start GHub, iCUE, OpenRGB server or another vendor app after it.
 - Logitech and OpenRGB devices now stay enabled when their app isn't running.
-- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%.
-- Fixed Nanoleaf panels going dark when only some of them changed colour.
-- Fixed a Yeelight background light showing the colour of the main light.
-- Fixed Philips Hue lights keeping an old colour when the bridge couldn't pass on the new one.
-- Fixed Yeelight lights not responding after many colour changes when they can't use Music Mode. Colours now change less often on these lights.
-- Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
-- Dynamic Lighting devices now go dark when you turn them off in Chromatics, instead of keeping their last colours.
-- Dynamic Lighting now takes over or lets go of a device by itself when you turn a vendor provider such as Razer off or on.
-- Fixed the window opening when Chromatics was set to start minimised to the tray.
-- Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
-- Fixed every device being set up again each time you opened Chromatics from the tray.
-- Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf device information, your Windows user name or your PC name.
-- Fixed a colour with a Japanese name showing in the Palette tab.
-- Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
-- Fixed the Audio Visualizer layer staying dark.
-- Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony unintentionally, and listing parts of a device that have no lights.
-- Fixed Alienware keyboards lighting the wrong keys on most laptops and on the AW510K and AW410K. If you moved keys to make up for this, check them in the Mappings tab.
-- Fixed Alienware devices missing some colour changes.
-- Layers that cover a whole Alienware keyboard now include its Fn, media and macro keys too. Chromatics saves a backup before it changes them.
-- Chromatics now shows a Windows notification when an update is available and you started it minimised to the tray.
-- Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
 - Fixed iCUE painting over Chromatics after you turned Corsair on in Settings. It used to stop only after a restart.
+- Fixed an issue for smart lights, QMK, Alienware, Redragon, EVision and Dynamic Lighting devices which were too dim when the brightness slider was below 100%.
+- Chromatics now finds Hue, LIFX and Nanoleaf devices again when your router gives them a new address.
+- Chromatics now reconnects to smart lights that were off or lost power, without you having to turn their provider off and on.
 - Fixed smart lights coming back on after you turned their provider off while it was still connecting.
 - Fixed smart lights keeping their Chromatics colour if you closed the app while they were still connecting, or installed an update.
-- Chromatics now reconnects to smart lights that were off or lost power, without you having to turn their provider off and on.
+- Philips Hue lights now get darker with dark colours, and fade more smoothly when you have several of them.
+- Turning Philips Hue off and on no longer asks you to pair again. To switch bridges, click "Use another bridge" when you choose your lights.
+- The Console now tells you when your Hue Bridge no longer accepts Chromatics, and how to pair it again.
+- Fixed Philips Hue lights keeping an old colour when the bridge couldn't pass on the new one.
+- Nanoleaf panels now go back to a plain colour too when you close Chromatics, and come back after they lost their connection.
+- Fixed Nanoleaf panels going dark when only some of them changed colour.
+- Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
+- Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.
+- Fixed "Background task ended early" messages in the Console after turning on LIFX.
+- Fixed searching again for LIFX or Yeelight lights adding the same light twice.
+- Fixed LIFX and Yeelight lights losing their saved address if they were off when you clicked "Save".
+- Fixed Yeelight light strips, lamps and cubes turning into ordinary bulbs after you saved your lights again.
+- Fixed a Yeelight light staying dark if it was off when Chromatics started.
+- Fixed a Yeelight background light showing the colour of the main light.
+- Fixed Yeelight lights not responding after many colour changes when they can't use Music Mode. Colours now change less often on these lights.
 - Yeelight lights and QMK keyboards now go back to how they looked before Chromatics when you close the app or turn them off in Chromatics.
 - Fixed QMK keyboards glowing faintly instead of going dark.
 - Fixed some QMK, Alienware and EVision lights showing colours from before Chromatics started.
 - Fixed Chromatics only lighting one of two identical EVision keyboards or Redragon mice.
-- Fixed a Yeelight light staying dark if it was off when Chromatics started.
-- Fixed LIFX strips only lighting their first zone when they didn't report how many zones they have.
-- Fixed LIFX lights sometimes turning on when you closed Chromatics, even though they were off before.
+- Fixed some Redragon mice and Alienware keyboards not accepting colours, and Redragon, EVision and Alienware devices staying undetected when Windows was still setting them up.
+- Layers that cover a whole Alienware keyboard now include its Fn, media and macro keys too. Chromatics saves a backup before it changes them.
+- Fixed the Alienware provider controlling ordinary keyboards and mice from Darfon and Chicony unintentionally, and listing parts of a device that have no lights.
+- Fixed Alienware keyboards lighting the wrong keys on most laptops and on the AW510K and AW410K. If you moved keys to make up for this, check them in the Mappings tab.
+- Fixed Alienware devices missing some colour changes.
+- Dynamic Lighting now takes over or lets go of a device by itself when you turn a vendor provider such as Razer off or on.
+- Dynamic Lighting devices now go dark when you turn them off in Chromatics, instead of keeping their last colours.
+- The Console now tells you when Windows gives your Dynamic Lighting devices to another app, and how to get them back.
 - Turning on Logitech now warns you when Windows Dynamic Lighting can control the same devices.
-- Fixed "Background task ended early" messages in the Console after turning on LIFX.
-- Fixed raid effects starting over when effects were turned off for one of your devices.
-- Fixed raid effects changing with the music on only one device.
-- Fixed the raid effect in Recollection never getting past its first moment.
-- Fixed Keybinds layers on two keyboards turning each other off.
-- Fixed Keybinds layers not showing the colours from the Palette tab for Sprint, Teleport, Map, items and other commands. This now works in every language of the game.
-- Fixed keys staying lit in Keybinds layers after you let go of Ctrl, Alt or Shift, or used Ctrl+Alt+Del.
-- Fixed the HP Tracker layer going dark at low HP instead of showing the critical colour.
+- Fixed Dynamic Lighting devices keeping another app's colours after Windows gave them back to Chromatics.
+- The Mappings tab now lists devices by name and shows which ones are not connected.
+- The keyboard in the Mappings tab now has the proportions of a real keyboard, and European (ISO) keyboards show their tall Enter key and both extra keys.
+- The keyboard in the Mappings tab now shows the same bottom row on every layout. The extra keys of Japanese and Korean keyboards appear if your keyboard lights them.
+- You can choose the keyboard's shape with the new "Keyboard Shape" option under Appearance & Language in Settings.
+- The Mappings tab now shows the symbols printed on AZERTY and QWERTZ keyboards, such as "Ü" and "ù".
+- Fixed the Mappings tab, Keybinds layers and some effects lighting the wrong keys on AZERTY and QWERTZ keyboards. If you use one of these, check the keys on your layers.
+- Mice, headsets and other devices in the Mappings tab now start with their lights in the right places, if the device reports them. Keys you moved stay where you put them.
+- Razer mice in the Mappings tab now show only the lights a Razer mouse can have, with names such as "Logo" and "Scroll wheel" instead of numbers.
+- You can now pick keys in the Mappings tab with Enter or Space, and screen readers read out every button.
+- When you copy layers, you can now pick a key for lights that have no match on the other device.
+- Fixed your key selection in the Mappings tab getting lost when you plugged in a device, chose another device or closed Chromatics while editing a layer.
+- Colour names, categories, layer modes, themes and the questions Chromatics asks are now translated. The search box in the Palette tab finds both the translated and the English names.
+- Fixed a colour with a Japanese name showing in the Palette tab.
 - Fixed the Arcadion M11 colours in the Palette tab being labelled "Arcadion M10".
-- Fixed the Target Castbar layer freezing when you no longer have a target.
-- Fixed Job Gauge layers going dark after you changed them in Fade mode, and keeping the old gauge after you switched to a job without one.
-- Fixed deleted layers staying lit on your devices.
-- Fixed Screen Capture still running in the background after you chose another layer.
-- Fixed the cutscene animation and the Duty Finder Bell stopping early when you changed a layer.
-- Fixed Vegas Mode stopping the background of devices that have effects turned off.
-- Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
-- Crash reports are now only sent when you click "Send Report". Before, closing the crash window with "Don't Send" still sent the error.
-- Chromatics now removes your Windows user name, IP addresses and device addresses from everything it sends, and no longer names your lights.
-- Lowered CPU and memory use, including for the Screen Capture layer.
+- Fixed your colour palette going back to default after an upgrade from an old version, or after the settings file was deleted.
 - Importing layers now only changes the devices in the file, and saves a backup of your current layers first. Chromatics tells you when a file has nothing to import.
 - Fixed importing layers from two keyboards giving each keyboard the layers of both.
-- Fixed Chromatics not starting, or going back to defaults, when one of its saved files was damaged. The damaged file is now kept in the settings folder under a new name.
-- Fixed your colour palette going back to default after an upgrade from an old version, or after the settings file was deleted.
 - Fixed layers from old versions of Chromatics being replaced with defaults when a device was slow to connect.
-- Fixed the sliders in the Mappings, Palette and Settings tabs stuttering while you drag them.
-- Fixed "Reset Chromatics" leaving some saved device information behind.
-- Fixed Chromatics closing without a message when another copy was running as administrator.
-- Fixed key presses in the game being delayed while the Chromatics window was busy.
-- Fixed Chromatics staying connected to a closed game when a second copy of FFXIV was open.
-- Job Gauge layers now light as many keys as the gauge has filled, instead of one too many.
-- Job Gauge layers now show the right gauge and length for Black Mage, Summoner, Dragoon, Monk, Pictomancer, Astrologian and Gunbreaker, and also work for Pugilist, Thaumaturge and Arcanist.
+- Fixed layers keeping old lights after you imported or copied layers while logged in.
+- Fixed deleted layers staying lit on your devices.
+- Fixed Keybinds layers not showing the colours from the Palette tab for Sprint, Teleport, Map, items and other commands. This now works in every language of the game.
+- Fixed keys staying lit in Keybinds layers after you let go of Ctrl, Alt or Shift, or used Ctrl+Alt+Del.
+- Fixed Keybinds layers on two keyboards turning each other off.
+- Fixed Keybinds layers ignoring actions on the "+" key.
 - HP, MP and Target HP layers now keep one key lit until the value reaches zero.
 - Bars now fill in the order of the numbers shown on the keys in the Mappings tab, even after you removed and added keys.
 - Fixed the Target HP layers showing an empty bar for enemies with a lot of HP.
 - Fixed the Target HP and Target Castbar layers showing random values for objects such as aetherytes.
+- Fixed the Target Castbar layer freezing when you no longer have a target.
+- Fixed the HP Tracker layer going dark at low HP instead of showing the critical colour.
 - Fixed the Enmity Tracker showing the wrong colour in Fade mode.
-- Fixed Keybinds layers ignoring actions on the "+" key.
 - Fixed the Experience Tracker showing a full bar in level-synced duties.
-- Fixed the damage flash playing when your maximum HP changes.
+- Job Gauge layers now show the right gauge and length for Black Mage, Summoner, Dragoon, Monk, Pictomancer, Astrologian and Gunbreaker, and also work for Pugilist, Thaumaturge and Arcanist.
+- Job Gauge layers now light as many keys as the gauge has filled, instead of one too many.
+- Fixed Job Gauge layers going dark after you changed them in Fade mode, and keeping the old gauge after you switched to a job without one.
+- The Audio Visualizer now follows when you switch to another sound output, and works on devices with one row of lights. The Console tells you if Chromatics can't hear your PC.
+- Fixed the Audio Visualizer layer staying dark.
+- Fixed Screen Capture still running in the background after you chose another layer.
+- Fixed raid effects starting over when effects were turned off for one of your devices.
+- Fixed raid effects changing with the music on only one device.
+- Fixed the raid effect in Recollection never getting past its first moment.
+- Fixed raid effects changing too early during loading screens.
 - Fixed the background staying dark after a raid effect ended.
 - Fixed highlight layers showing raid colours outside of raids.
+- Fixed the startup and title screen animations freezing on your devices when you turned them off. The lights now go dark, or show the layers underneath.
 - Fixed the title screen animation playing during long loading screens.
-- Fixed layers keeping old lights after you imported or copied layers while logged in.
-- Philips Hue lights now get darker with dark colours, and fade more smoothly when you have several of them.
-- Chromatics now finds Hue, LIFX and Nanoleaf devices again when your router gives them a new address.
-- The Console now tells you when your Hue Bridge no longer accepts Chromatics, and how to pair it again.
-- Nanoleaf panels now go back to a plain colour too when you close Chromatics, and come back after they lost their connection.
-- The Audio Visualizer now follows when you switch to another sound output, and works on devices with one row of lights. The Console tells you if Chromatics can't hear your PC.
+- Fixed the cutscene animation and the Duty Finder Bell stopping early when you changed a layer.
+- Fixed Vegas Mode stopping the background of devices that have effects turned off.
+- Fixed the damage flash playing when your maximum HP changes.
 - Fixed effects only lighting the keys you moved on mice, light strips and other devices in the Mappings tab.
-- Fixed some Redragon mice and Alienware keyboards not accepting colours, and Redragon, EVision and Alienware devices staying undetected when Windows was still setting them up.
-- Fixed fading lights getting stuck at full brightness after your PC was busy or asleep.
-- Turning Philips Hue off and on no longer asks you to pair again. To switch bridges, click "Use another bridge" when you choose your lights.
-- Colour names, categories, layer modes, themes and the questions Chromatics asks are now translated. The search box in the Palette tab finds both the translated and the English names.
-- You can now pick keys in the Mappings tab with Enter or Space, and screen readers read out every button.
-- The keyboard in the Mappings tab now shows the same bottom row on every layout. The extra keys of Japanese and Korean keyboards appear if your keyboard lights them.
-- When you copy layers, you can now pick a key for lights that have no match on the other device.
-- Closing the welcome window without clicking "Continue" now closes Chromatics, and the window comes back next time.
-- Fixed your key selection in the Mappings tab getting lost when you plugged in a device, chose another device or closed Chromatics while editing a layer.
-- Fixed searching again for LIFX or Yeelight lights adding the same light twice.
-- Fixed LIFX and Yeelight lights losing their saved address if they were off when you clicked "Save".
-- Fixed Yeelight light strips, lamps and cubes turning into ordinary bulbs after you saved your lights again.
 - Fixed two keys on European (ISO) keyboards staying dark in moving effects.
+- Fixed fading lights getting stuck at full brightness after your PC was busy or asleep.
+- Chromatics now shows a Windows notification when an update is available and you started it minimised to the tray.
+- Checking for updates now tells you when the update server couldn't be reached, instead of saying Chromatics is up to date.
+- Fixed the window opening when Chromatics was set to start minimised to the tray.
+- Fixed "Start Chromatics when Windows starts" doing nothing. If Chromatics already started with Windows, it still will.
+- Fixed every device being set up again each time you opened Chromatics from the tray.
+- Fixed Chromatics closing without a message when another copy was running as administrator.
+- Closing the welcome window without clicking "Continue" now closes Chromatics, and the window comes back next time.
 - Fixed some Chromatics windows opening behind another window.
-- Fixed raid effects changing too early during loading screens.
+- Fixed Chromatics not starting, or going back to defaults, when one of its saved files was damaged. The damaged file is now kept in the settings folder under a new name.
+- Fixed "Reset Chromatics" leaving some saved device information behind.
+- Fixed the sliders in the Mappings, Palette and Settings tabs stuttering while you drag them.
+- Fixed key presses in the game being delayed while the Chromatics window was busy.
+- Fixed Chromatics staying connected to a closed game when a second copy of FFXIV was open.
+- Lowered CPU and memory use, including for the Screen Capture layer.
+- Crash reports are now only sent when you click "Send Report". Before, closing the crash window with "Don't Send" still sent the error.
+- Chromatics now removes your Windows user name, IP addresses and device addresses from everything it sends, and no longer names your lights.
+- Logs saved with "Collect Logs" no longer contain your Hue or Nanoleaf device information, your Windows user name or your PC name.
+- Fixed Chromatics still sending an anonymous session count at launch with telemetry turned off.
 - The Console now tells you why Chromatics can't read the game or a part of it, and when your game is newer than the version Chromatics was checked with.
 - The Console and saved logs give more detail when a device or its app fails.
 - Choosing Chinese or Korean now tells you that Chromatics doesn't work with the Chinese and Korean versions of FFXIV.
